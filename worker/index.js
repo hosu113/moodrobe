@@ -1,4 +1,5 @@
 const page = /* STUDIO_HTML */ "";
+const designPages = /* DESIGN_PAGES */ {};
 const imageEndpoint = 'https://api.openai.com/v1/images/edits';
 const textEndpoint = 'https://api.openai.com/v1/responses';
 const categories = new Set(['아우터','상의','하의','신발','모자','가방']);
@@ -47,6 +48,7 @@ async function advice(req,env){
 }
 export default {async fetch(req,env){
  const url=new URL(req.url),path=url.pathname;
+ if(req.method==='GET'&&Object.hasOwn(designPages,path))return new Response(designPages[path],{headers:{'content-type':'text/html; charset=utf-8','Cache-Control':'private,no-cache'}});
  if((path==='/'||path==='/index.html')&&req.method==='GET')return new Response(page,{headers:{'content-type':'text/html; charset=utf-8','Cache-Control':'private,no-cache'}});
  if(path==='/api/status'&&req.method==='GET')return json({configured:Boolean(env.OPENAI_API_KEY)});
  if(!['/api/try-on','/api/advice'].includes(path))return error('페이지를 찾을 수 없어요.',404);

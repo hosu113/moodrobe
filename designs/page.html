@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="ko" data-edition="__EDITION__">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark"><title>무드로브 · __TITLE__</title>
+<style>/* DESIGN_CSS */</style>
+</head>
+<body>
+<a href="#main" class="skip">착장으로 이동</a>
+<div class="frame">
+<header class="mast">
+ <a class="brand" href="#main" aria-label="무드로브 오늘의 코디"></a>
+ <nav aria-label="주 메뉴"><button class="current" data-action="home"></button><button data-action="closet">내 옷장</button><button data-action="saved">저장한 룩</button></nav>
+ <button class="profile" data-action="model">내 모델 <span>/</span> 165 cm</button>
+</header>
+<main id="main" tabindex="-1"></main>
+<footer><span id="edition-label"></span><button class="compare" data-action="compare"></button></footer>
+</div>
+<dialog aria-labelledby="dialog-title"><div class="dialog-head"><h2 id="dialog-title"></h2><button class="close" aria-label="닫기" data-action="close">×</button></div><div id="dialog-body"></div></dialog>
+<div id="notice" class="notice" role="status" aria-live="polite"></div>
+<script>const media=/* MEDIA */ {};
+/* DESIGN_JS */
+</script>
+</body></html>
