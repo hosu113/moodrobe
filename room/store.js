@@ -1,0 +1,36 @@
+import {defaultProfile, initialPreset, dayKey, notify, normalizeSrc} from './common.js';
+
+const dbName='moodrobe-wardrobe', key='dressing-room-v5', fallbackKey='moodrobe.dressing-room.v5';
+let db=null;
+const fresh=()=>({profile:{...defaultProfile},models:[],userItems:[],edits:{},hidden:[],days:{},saved:[],history:{},photos:{},location:'배방읍',autoLocation:true,legacyCount:0});
+export const state=fresh();
+function readDB(key){return new Promise((resolve,reject)=>{const req=db.transaction('state').objectStore('state').get(key);req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});}
+function readLocal(name){try{return JSON.parse(localStorage.getItem(name)||'null')}catch{return null}}
+export async function load(){
+ let saved=readLocal(fallbackKey), legacy;
+ try {
+  db=await new Promise((resolve,reject)=>{const req=indexedDB.open(dbName,1);req.onupgradeneeded=()=>req.result.createObjectStore('state');req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});
+  const record=await readDB(key);if(record && (!saved || (record.updated||0)>=(saved.updated||0)))saved=record;
+  if(!saved)legacy=await readDB('wardrobe');
+ }catch{db=null;}
+ if(saved){Object.assign(state,saved);state.profile={...defaultProfile,...saved.profile};return;}
+ legacy=legacy||readLocal('moodrobe.prototype.v1');
+ if(!legacy)return;
+ state.userItems=(legacy.userItems||[]).filter(i=>i.id&&i.name&&normalizeSrc(i.img)).map(i=>({...i, brand:i.brand||'내 옷',warmth:i.warm==='겨울'?4:2,formality:i.style==='포멀'?5:2}));
+ state.models=(legacy.models||[]).filter(m=>m.id&&normalizeSrc(m.img)).map(m=>({...m,views:{front:m.img}}));
+ const modelId=legacy.preferredModel||legacy.modelId;
+ if(state.models.some(m=>m.id===modelId))state.profile.modelId=modelId;
+ for(const [day,comment] of Object.entries(legacy.briefs||{}))if(/^\d{4}-\d{2}-\d{2}$/.test(day))getDay(day).comment=String(comment);
+ state.legacyCount=legacy.looks?.length||0;
+ if(legacy.ctx?.city)state.location=String(legacy.ctx.city);
+ persist();
+}
+export function persist(){
+ state.updated=Date.now();
+ const fallback=()=>{try{localStorage.setItem(fallbackKey,JSON.stringify(state));}catch{notify('기기 저장 공간이 부족해요. 이번 변경은 이 창에서만 유지됩니다.');}};
+ if(!db){fallback();return;}
+ try{const tx=db.transaction('state','readwrite');tx.objectStore('state').put(state,key);tx.onabort=fallback;}catch{fallback();}
+}
+export function getDay(key=dayKey(new Date())){
+ return state.days[key]??=( {ids:[...initialPreset],mood:'꾸안꾸',automatic:true,comment:'',locks:[],reason:'',cycle:0} );
+}
