@@ -1,13 +1,16 @@
-import {findPreset,normalizeSrc,signature,defaultProfile} from './common.js';
+import {findPreset,normalizeSrc,basePhoto,hairChoices,defaultProfile} from './common.js';
 const sizes=['height','weight','build','gender','skin','hair'];
-export const stockModel = profile => (!profile.modelId || profile.modelId==='sample') && sizes.every(k=>String(profile[k])===String(defaultProfile[k]));
+export const stockModel = profile => (!profile.modelId || profile.modelId==='sample') && sizes.every(k=>String(profile[k])===String(k==='gender'?profile.gender:k==='hair'?hairChoices(profile.gender)[0]:defaultProfile[k]));
 export function photoKey(items,profile){
  return [profile.modelId||'sample',...sizes.map(k=>profile[k]),...items.map(i=>i.id+'@'+(i.revision||0)).sort()].join('|');
 }
 export function getViews(items,state){
  const key=photoKey(items,state.profile), cached=state.photos[key]||{};
- const preset=stockModel(state.profile)&&findPreset(items.map(i=>i.id));
- return Object.fromEntries(['front','side','back'].map(v=>[v,normalizeSrc(cached[v])||(preset?'/room/looks/'+preset.key+'/'+v+'.webp':'')]));
+ const preset=(!state.profile.modelId||state.profile.modelId==='sample')&&findPreset(items.map(i=>i.id));
+ const eligible=preset&&(preset.gender||'남성')===state.profile.gender;
+ const showHair=eligible&&['campus','field','tailored','w-campus','w-denim','w-knit'].includes(preset.key)&&state.profile.hair===hairChoices(state.profile.gender)[1];
+ const folder=showHair?'/room/hair/':'/room/looks/';
+ return Object.fromEntries(['front','side','back'].map(v=>[v,normalizeSrc(cached[v])||(eligible?folder+preset.key+'/'+v+'.webp':'')]));
 }
 const loadImage=src=>new Promise((resolve,reject)=>{const i=new Image();i.onload=()=>resolve(i);i.onerror=()=>reject(Error('사진을 읽을 수 없어요.'));i.src=src;});
 export async function imageUpload(file){
@@ -17,7 +20,7 @@ export async function imageUpload(file){
 }
 export function fitRefs(items,state){
  const model=state.models.find(m=>m.id===state.profile.modelId);
- const refs=[{kind:'model',src:model?.views?.front||model?.img||'/room/looks/coat/front.webp'}];
+ const refs=[{kind:'model',src:model?.views?.front||model?.img||basePhoto(state.profile)}];
  const groups=items.map(i=>{const a=i.photos||[];const front=a.find(p=>p.role==='정면')||a.find(p=>p.id===i.coverId)||a[0];return [front,...a.filter(p=>p!==front)].filter(Boolean).map(p=>({kind:'item',name:i.name,cat:i.cat,role:p.role||'디테일',src:p.src}));});
  for(let j=0;j<8;j++)for(const g of groups){if(g[j]&&refs.length<16)refs.push(g[j]);}
  return refs;

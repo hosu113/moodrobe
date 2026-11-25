@@ -14,7 +14,8 @@
     "img": "g01.webp",
     "detail": "g01-detail.webp",
     "detailRole": "디테일",
-    "credit": ""
+    "credit": "",
+    "gender": "남성"
   },
   {
     "id": "g02",
@@ -31,7 +32,8 @@
     "img": "g02.webp",
     "detail": "g02-detail.webp",
     "detailRole": "디테일",
-    "credit": ""
+    "credit": "",
+    "gender": "남성"
   },
   {
     "id": "g03",
@@ -48,7 +50,8 @@
     "img": "g03.webp",
     "detail": "g03-detail.webp",
     "detailRole": "디테일",
-    "credit": "Photo by Benjamin R. on Unsplash"
+    "credit": "",
+    "gender": "남성"
   },
   {
     "id": "g04",
@@ -65,7 +68,8 @@
     "img": "g04.webp",
     "detail": "g04-detail.webp",
     "detailRole": "디테일",
-    "credit": ""
+    "credit": "",
+    "gender": "남성"
   },
   {
     "id": "g05",
@@ -82,7 +86,8 @@
     "img": "g05.webp",
     "detail": "g05-detail.webp",
     "detailRole": "디테일",
-    "credit": ""
+    "credit": "",
+    "gender": "남성"
   },
   {
     "id": "g06",
@@ -99,7 +104,8 @@
     "img": "g06.webp",
     "detail": "g06-detail.webp",
     "detailRole": "디테일",
-    "credit": ""
+    "credit": "",
+    "gender": "남성"
   },
   {
     "id": "g07",
@@ -116,7 +122,8 @@
     "img": "g07.webp",
     "detail": "g07-detail.webp",
     "detailRole": "디테일",
-    "credit": ""
+    "credit": "",
+    "gender": "남성"
   },
   {
     "id": "g08",
@@ -133,7 +140,8 @@
     "img": "g08.webp",
     "detail": "g08-detail.webp",
     "detailRole": "디테일",
-    "credit": ""
+    "credit": "",
+    "gender": "남성"
   },
   {
     "id": "g09",
@@ -150,7 +158,8 @@
     "img": "g09.webp",
     "detail": "g09-detail.webp",
     "detailRole": "디테일",
-    "credit": ""
+    "credit": "",
+    "gender": "남성"
   },
   {
     "id": "g10",
@@ -167,7 +176,8 @@
     "img": "g10.webp",
     "detail": "g10-detail.webp",
     "detailRole": "디테일",
-    "credit": ""
+    "credit": "",
+    "gender": "남성"
   },
   {
     "id": "g11",
@@ -184,7 +194,8 @@
     "img": "g11.webp",
     "detail": "g11-detail.webp",
     "detailRole": "디테일",
-    "credit": ""
+    "credit": "",
+    "gender": "남성"
   },
   {
     "id": "g12",
@@ -200,8 +211,9 @@
     "style": "스트릿",
     "img": "g12.webp",
     "detail": "g12-detail.webp",
-    "detailRole": "디테일",
-    "credit": ""
+    "detailRole": "뒷면",
+    "credit": "",
+    "gender": "남성"
   },
   {
     "id": "g13",
@@ -218,7 +230,8 @@
     "img": "g13.webp",
     "detail": "g13-detail.webp",
     "detailRole": "디테일",
-    "credit": ""
+    "credit": "",
+    "gender": "남성"
   },
   {
     "id": "g14",
@@ -235,7 +248,8 @@
     "img": "g14.webp",
     "detail": "g14-detail.webp",
     "detailRole": "디테일",
-    "credit": ""
+    "credit": "",
+    "gender": "남성"
   },
   {
     "id": "g15",
@@ -252,7 +266,8 @@
     "img": "g15.webp",
     "detail": "g15-detail.webp",
     "detailRole": "디테일",
-    "credit": ""
+    "credit": "",
+    "gender": "남성"
   },
   {
     "id": "g16",
@@ -269,7 +284,8 @@
     "img": "g16.webp",
     "detail": "g16-detail.webp",
     "detailRole": "디테일",
-    "credit": ""
+    "credit": "",
+    "gender": "남성"
   },
   {
     "id": "g17",
@@ -286,7 +302,8 @@
     "img": "g17.webp",
     "detail": "g17-detail.webp",
     "detailRole": "디테일",
-    "credit": ""
+    "credit": "",
+    "gender": "남성"
   },
   {
     "id": "g18",
@@ -303,7 +320,8 @@
     "img": "g18.webp",
     "detail": "g18-detail.webp",
     "detailRole": "디테일",
-    "credit": ""
+    "credit": "",
+    "gender": "남성"
   },
   {
     "id": "g19",
@@ -320,7 +338,8 @@
     "img": "g19.webp",
     "detail": "g19-detail.webp",
     "detailRole": "디테일",
-    "credit": ""
+    "credit": "",
+    "gender": "남성"
   },
   {
     "id": "g20",
@@ -337,7 +356,8 @@
     "img": "g20.webp",
     "detail": "g20-detail.webp",
     "detailRole": "디테일",
-    "credit": ""
+    "credit": "",
+    "gender": "남성"
   },
   {
     "id": "g21",
@@ -354,7 +374,8 @@
     "img": "g21.webp",
     "detail": "g21-detail.webp",
     "detailRole": "디테일",
-    "credit": ""
+    "credit": "",
+    "gender": "남성"
   },
   {
     "id": "g22",
@@ -371,7 +392,8 @@
     "img": "g22.webp",
     "detail": "g22-detail.webp",
     "detailRole": "디테일",
-    "credit": ""
+    "credit": "",
+    "gender": "남성"
   },
   {
     "id": "g23",
@@ -388,7 +410,8 @@
     "img": "g23.webp",
     "detail": "g23-detail.webp",
     "detailRole": "디테일",
-    "credit": ""
+    "credit": "",
+    "gender": "남성"
   },
   {
     "id": "g24",
@@ -405,7 +428,8 @@
     "img": "g24.webp",
     "detail": "g24-detail.webp",
     "detailRole": "디테일",
-    "credit": ""
+    "credit": "",
+    "gender": "남성"
   },
   {
     "id": "g25",
@@ -422,7 +446,8 @@
     "img": "g25.webp",
     "detail": "g25-detail.webp",
     "detailRole": "디테일",
-    "credit": ""
+    "credit": "",
+    "gender": "남성"
   },
   {
     "id": "g26",
@@ -438,6 +463,223 @@
     "style": "스트릿",
     "img": "g26.webp",
     "detail": "g26-detail.webp",
+    "detailRole": "디테일",
+    "credit": "",
+    "gender": "남성"
+  },
+  {
+    "name": "투라인 크롭 트랙 재킷",
+    "cat": "아우터",
+    "kind": "track",
+    "color": "네이비",
+    "swatch": "#222c46",
+    "pattern": "배색",
+    "warmth": 2,
+    "formality": 2,
+    "style": "스트릿",
+    "id": "f01",
+    "gender": "여성",
+    "brand": "무드로브",
+    "img": "f01.webp",
+    "detail": "f01-detail.webp",
+    "detailRole": "디테일",
+    "credit": ""
+  },
+  {
+    "name": "크롭 데님 재킷",
+    "cat": "아우터",
+    "kind": "denim",
+    "color": "중청",
+    "swatch": "#6b88a3",
+    "pattern": "데님",
+    "warmth": 3,
+    "formality": 2,
+    "style": "시티보이",
+    "id": "f02",
+    "gender": "여성",
+    "brand": "무드로브",
+    "img": "f02.webp",
+    "detail": "f02-detail.webp",
+    "detailRole": "디테일",
+    "credit": ""
+  },
+  {
+    "name": "버터 크루넥 가디건",
+    "cat": "아우터",
+    "kind": "cardigan",
+    "color": "버터",
+    "swatch": "#e8d695",
+    "pattern": "니트",
+    "warmth": 3,
+    "formality": 3,
+    "style": "미니멀",
+    "id": "f03",
+    "gender": "여성",
+    "brand": "무드로브",
+    "img": "f03.webp",
+    "detail": "f03-detail.webp",
+    "detailRole": "디테일",
+    "credit": ""
+  },
+  {
+    "name": "화이트 크루넥 티",
+    "cat": "상의",
+    "kind": "tee",
+    "color": "화이트",
+    "swatch": "#f4f2ec",
+    "pattern": "무지",
+    "warmth": 1,
+    "formality": 2,
+    "style": "꾸안꾸",
+    "id": "f04",
+    "gender": "여성",
+    "brand": "무드로브",
+    "img": "f04.webp",
+    "detail": "f04-detail.webp",
+    "detailRole": "디테일",
+    "credit": ""
+  },
+  {
+    "name": "멜란지 골지 티",
+    "cat": "상의",
+    "kind": "tee",
+    "color": "멜란지 그레이",
+    "swatch": "#999999",
+    "pattern": "골지",
+    "warmth": 2,
+    "formality": 2,
+    "style": "꾸안꾸",
+    "id": "f05",
+    "gender": "여성",
+    "brand": "무드로브",
+    "img": "f05.webp",
+    "detail": "f05-detail.webp",
+    "detailRole": "디테일",
+    "credit": ""
+  },
+  {
+    "name": "아이보리 골지 탱크톱",
+    "cat": "상의",
+    "kind": "tank",
+    "color": "아이보리",
+    "swatch": "#e8e4d4",
+    "pattern": "골지",
+    "warmth": 1,
+    "formality": 2,
+    "style": "미니멀",
+    "id": "f06",
+    "gender": "여성",
+    "brand": "무드로브",
+    "img": "f06.webp",
+    "detail": "f06-detail.webp",
+    "detailRole": "디테일",
+    "credit": ""
+  },
+  {
+    "name": "라이트 워시 와이드 데님",
+    "cat": "하의",
+    "kind": "jeans",
+    "color": "연청",
+    "swatch": "#a3bed5",
+    "pattern": "데님",
+    "warmth": 3,
+    "formality": 2,
+    "style": "스트릿",
+    "id": "f07",
+    "gender": "여성",
+    "brand": "무드로브",
+    "img": "f07.webp",
+    "detail": "f07-detail.webp",
+    "detailRole": "디테일",
+    "credit": ""
+  },
+  {
+    "name": "블랙 A라인 롱스커트",
+    "cat": "하의",
+    "kind": "skirt",
+    "color": "블랙",
+    "swatch": "#252528",
+    "pattern": "무지",
+    "warmth": 2,
+    "formality": 4,
+    "style": "클래식",
+    "id": "f08",
+    "gender": "여성",
+    "brand": "무드로브",
+    "img": "f08.webp",
+    "detail": "f08-detail.webp",
+    "detailRole": "디테일",
+    "credit": ""
+  },
+  {
+    "name": "차콜 와이드 플리츠 슬랙스",
+    "cat": "하의",
+    "kind": "slacks",
+    "color": "차콜",
+    "swatch": "#505053",
+    "pattern": "무지",
+    "warmth": 3,
+    "formality": 4,
+    "style": "미니멀",
+    "id": "f09",
+    "gender": "여성",
+    "brand": "무드로브",
+    "img": "f09.webp",
+    "detail": "f09-detail.webp",
+    "detailRole": "디테일",
+    "credit": ""
+  },
+  {
+    "name": "실버 레트로 러너",
+    "cat": "신발",
+    "kind": "sneakers",
+    "color": "실버",
+    "swatch": "#b6b8b9",
+    "pattern": "배색",
+    "warmth": 2,
+    "formality": 1,
+    "style": "스트릿",
+    "id": "f10",
+    "gender": "여성",
+    "brand": "무드로브",
+    "img": "f10.webp",
+    "detail": "f10-detail.webp",
+    "detailRole": "디테일",
+    "credit": ""
+  },
+  {
+    "name": "블랙 메리제인 플랫",
+    "cat": "신발",
+    "kind": "flats",
+    "color": "블랙",
+    "swatch": "#242424",
+    "pattern": "무지",
+    "warmth": 1,
+    "formality": 4,
+    "style": "클래식",
+    "id": "f11",
+    "gender": "여성",
+    "brand": "무드로브",
+    "img": "f11.webp",
+    "detail": "f11-detail.webp",
+    "detailRole": "디테일",
+    "credit": ""
+  },
+  {
+    "name": "오프화이트 코트 스니커즈",
+    "cat": "신발",
+    "kind": "sneakers",
+    "color": "오프화이트",
+    "swatch": "#e8e7df",
+    "pattern": "무지",
+    "warmth": 2,
+    "formality": 2,
+    "style": "꾸안꾸",
+    "id": "f12",
+    "gender": "여성",
+    "brand": "무드로브",
+    "img": "f12.webp",
+    "detail": "f12-detail.webp",
     "detailRole": "디테일",
     "credit": ""
   }

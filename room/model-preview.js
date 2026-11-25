@@ -1,0 +1,95 @@
+import {defaultProfile,escapeHTML} from './common.js';
+
+// Keep a full-resolution source. The tinted layer is reused while a slider moves.
+const sources=new Map(), pending=new WeakMap();
+const clamp=(x,min,max)=>Math.min(max,Math.max(min,x));
+const smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t);};
+const rgb=hex=>[1,3,5].map(i=>parseInt(hex.slice(i,i+2),16));
+
+function loadSource(src){
+ if(sources.has(src))return sources.get(src);
+ const promise=new Promise((resolve,reject)=>{
+  const img=new Image();
+  img.onload=()=>resolve({img,tint:null,color:null});
+  img.onerror=()=>{sources.delete(src);reject(new Error('모델 사진을 불러오지 못했어요.'));};
+  img.src=src;
+ });
+ sources.set(src,promise);
+ if(sources.size>7)sources.delete(sources.keys().next().value);
+ return promise;
+}
+function skinLayer(asset,color){
+ if(!/^#[0-9a-f]{6}$/i.test(color)||color===defaultProfile.skin)return asset.img;
+ if(asset.color===color)return asset.tint;
+ const img=asset.img,w=img.naturalWidth,h=img.naturalHeight;
+ const layer=document.createElement('canvas');layer.width=w;layer.height=h;
+ const ctx=layer.getContext('2d',{willReadFrequently:true});ctx.drawImage(img,0,0);
+ const pixels=ctx.getImageData(0,0,w,h),data=pixels.data;
+ const target=rgb(color),original=rgb(defaultProfile.skin);
+ const gains=target.map((v,i)=>Math.pow(v/original[i],.86)-1);
+ for(let y=0;y<h;y++){
+  const v=y/h;
+  const head=1-smooth(.176,.24,v);
+  const arms=smooth(.23,.29,v)*(1-smooth(.58,.635,v));
+  // The summer polo also exposes the lower legs.
+  const legs=asset.img.src.includes('/m-polo/')?smooth(.62,.70,v)*(1-smooth(.89,.96,v)):0;
+  if(!head&&!arms&&!legs)continue;
+  for(let x=0,k=y*w*4;x<w;x++,k+=4){
+   if(data[k+3]<12)continue;
+   const r=data[k],g=data[k+1],b=data[k+2],offset=Math.abs(x/w-.5);
+   const region=Math.max(head,arms*smooth(.09,.19,offset),legs);
+   const chroma=smooth(3,15,r-g)*smooth(0,10,g-b)*(1-smooth(83,118,r-g));
+   const mask=region*chroma*smooth(28,62,r);
+   if(mask<.008)continue;
+   for(let c=0;c<3;c++)data[k+c]=data[k+c]*(1+gains[c]*mask);
+  }
+ }
+ ctx.putImageData(pixels,0,0);asset.color=color;asset.tint=layer;return layer;
+}
+
+export function bodyDimensions(profile){
+ const height=clamp(Number(profile.height)||165,140,210);
+ const bmi=(Number(profile.weight)||50)/(height/100)**2;
+ const mass=clamp((bmi-50/1.65**2)*.017,-.15,.40);
+ const build={슬림:[0,0,0,0],보통:[.035,.05,.04,.035],근육:[.17,.025,.05,.09],듬직:[.11,.18,.12,.085]}[profile.build]||[0,0,0,0];
+ const factors=[1,1,1+.14*mass,1+.76*mass+build[0],1+.93*mass+build[0]*.4,1+mass+build[1],1+.83*mass+build[2],1+.68*mass+build[3],1+.42*mass+build[3]*.7,1+.12*mass,1];
+ return {heightFraction:.76+(height-140)/70*.237,factors};
+}
+const landmarks=[0,.105,.165,.225,.31,.42,.51,.64,.77,.93,1];
+function widthAt(y,factors){
+ let j=1;while(j<landmarks.length-1&&landmarks[j]<y)j++;
+ const t=smooth(landmarks[j-1],landmarks[j],y);
+ return factors[j-1]*(1-t)+factors[j]*t;
+}
+export function modelFigure(src,label){
+ return '<div class="body-display" role="img" aria-label="'+escapeHTML(label)+'" data-source="'+escapeHTML(src)+'"><img class="figure-original" src="'+escapeHTML(src)+'" alt="" draggable="false"><canvas aria-hidden="true"></canvas></div>';
+}
+export function paintModel(host,profile){
+ if(!host)return;
+ const src=host.dataset.source, request={src,profile:{...profile}};
+ pending.set(host,request);
+ host.style.setProperty('--figure-height',(bodyDimensions(profile).heightFraction*100).toFixed(2)+'%');
+ if(host.dataset.queued)return;
+ host.dataset.queued='1';
+ requestAnimationFrame(async()=>{
+  delete host.dataset.queued;
+  const job=pending.get(host);
+  try{
+   const asset=await loadSource(job.src);
+   if(pending.get(host)!==job||!host.isConnected)return;
+   const canvas=host.querySelector('canvas'),base=asset.img,w=base.naturalWidth,h=base.naturalHeight;
+   const layer=skinLayer(asset,job.profile.skin),{factors}=bodyDimensions(job.profile);
+   const padded=Math.ceil(w*1.43);
+   if(canvas.width!==padded||canvas.height!==h){canvas.width=padded;canvas.height=h;}
+   const ctx=canvas.getContext('2d');ctx.clearRect(0,0,padded,h);
+   ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
+   if(factors.every(v=>Math.abs(v-1)<.0001))ctx.drawImage(layer,(padded-w)/2,0);
+   else for(let y=0;y<h;y++){
+    const width=w*widthAt((y+.5)/h,factors);
+    ctx.drawImage(layer,0,y,w,1,(padded-width)/2,y,width,1);
+   }
+   host.classList.add('painted');
+   host.dataset.rendered=[job.profile.gender,job.profile.height,job.profile.weight,job.profile.build,job.profile.skin,job.profile.hair].join('/');
+  }catch{if(pending.get(host)===job)host.classList.remove('painted');}
+ });
+}

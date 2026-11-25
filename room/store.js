@@ -1,4 +1,4 @@
-import {defaultProfile, initialPreset, dayKey, notify, normalizeSrc} from './common.js';
+import {defaultProfile, initialPreset, femaleInitial, hairChoices, dayKey, notify, normalizeSrc} from './common.js';
 
 const dbName='moodrobe-wardrobe', key='dressing-room-v5', fallbackKey='moodrobe.dressing-room.v5';
 let db=null;
@@ -13,7 +13,9 @@ export async function load(){
   const record=await readDB(key);if(record && (!saved || (record.updated||0)>=(saved.updated||0)))saved=record;
   if(!saved)legacy=await readDB('wardrobe');
  }catch{db=null;}
- if(saved){Object.assign(state,saved);state.profile={...defaultProfile,...saved.profile};return;}
+ if(saved){Object.assign(state,saved);state.profile={...defaultProfile,...saved.profile};
+  if(!hairChoices(state.profile.gender).includes(state.profile.hair))state.profile.hair=hairChoices(state.profile.gender)[0];
+  return;}
  legacy=legacy||readLocal('moodrobe.prototype.v1');
  if(!legacy)return;
  state.userItems=(legacy.userItems||[]).filter(i=>i.id&&i.name&&normalizeSrc(i.img)).map(i=>({...i, brand:i.brand||'내 옷',warmth:i.warm==='겨울'?4:2,formality:i.style==='포멀'?5:2}));
@@ -31,6 +33,9 @@ export function persist(){
  if(!db){fallback();return;}
  try{const tx=db.transaction('state','readwrite');tx.objectStore('state').put(state,key);tx.onabort=fallback;}catch{fallback();}
 }
-export function getDay(key=dayKey(new Date())){
- return state.days[key]??=( {ids:[...initialPreset],mood:'꾸안꾸',automatic:true,comment:'',locks:[],reason:'',cycle:0} );
+export function getDay(key=dayKey(new Date()),gender=state.profile.gender){
+ const storageKey=gender==='여성'?'여성/'+key:key;
+ if(state.days[storageKey])return state.days[storageKey];
+ const other=state.days[gender==='여성'?key:'여성/'+key];
+ return state.days[storageKey]={ids:[...(gender==='여성'?femaleInitial:initialPreset)],mood:other?.mood||'꾸안꾸',automatic:true,comment:other?.comment||'',manualWeather:other?.manualWeather,locks:[],reason:'',cycle:0};
 }

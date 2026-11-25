@@ -26,9 +26,25 @@ export const icon=(id,size=18)=>'<svg aria-hidden="true" width="'+size+'" height
 export function notify(text){ const bar=$('#notice');bar.textContent=text;bar.classList.add('visible');clearTimeout(notify.timer);notify.timer=setTimeout(()=>bar.classList.remove('visible'),3400); }
 export const normalizeSrc=src=>typeof src==='string' && (src.startsWith('/room/')||/^data:image\/(?:webp|png|jpeg);base64,/.test(src))?src:'';
 export const swatch=v=>/^#[0-9a-f]{3,8}$/i.test(v||'')?v:'#98948b';
-export const initialPreset=['g01','g13','g17','g21','g25'];
+export const initialPreset=['g12','g20','g21'];
+export const femaleInitial=['f01','f04','f07','f10'];
+export const hairChoices=gender=>gender==='여성'?['내린 머리','묶음']:['짧게','없음'];
+export function basePhoto(profile){
+ const sex=profile.gender==='여성'?'female':'male';
+ const hair=profile.hair===hairChoices(profile.gender)[1]?'alternate':'default';
+ return '/room/models/'+sex+'-'+hair+'.webp';
+}
+export function looksFor(gender){return presetLooks.filter(p=>(p.gender||'남성')===gender);}
+
 export const presetLooks=[
- {key:'coat',ids:initialPreset,title:'그레이 체크 코트와 케이블 니트',reason:'체크 코트 안에 케이블 니트를 겹쳐 입고, 베이지 치노로 색을 이어 줘요.'},
+ {key:'campus',ids:initialPreset,title:'후디와 미드 워시 데님',short:'후디 & 데님',reason:'넉넉한 후디에 일자로 떨어지는 청바지를 맞췄어요. 흰 스니커즈가 검은 상의와 균형을 잡아 줘요.'},
+ {key:'m-layer',ids:['g05','g10','g17','g22','g25'],title:'스트라이프 셔츠와 가디건',short:'가디건 레이어드',reason:'셔츠의 잔줄무늬가 보이도록 가디건을 열어 입고, 코튼 팬츠와 로퍼를 더했어요.'},
+ {key:'m-trucker',ids:['g06','g09','g16','g24','g26'],title:'데님 트러커와 메리노 니트',short:'트러커 & 니트',reason:'짧은 데님 재킷 아래로 니트 밑단이 살짝 보이게 입어요. 짙은 슬랙스가 재킷의 색을 살려 줘요.'},
+ {key:'m-polo',ids:['g14','g19','g21','g25'],title:'네이비 폴로와 코튼 쇼츠',short:'폴로 & 쇼츠',reason:'카라 티에 여유 있는 쇼츠와 낮은 스니커즈를 맞춘 가벼운 조합이에요.'},
+ {key:'w-campus',gender:'여성',ids:femaleInitial,title:'트랙 재킷과 와이드 데님',short:'트랙 & 데님',reason:'짧은 네이비 트랙 재킷에 밝은 와이드 데님을 입어요. 옆선의 흰 줄과 실버 러너가 가볍게 이어져요.'},
+ {key:'w-denim',gender:'여성',ids:['f02','f05','f08','f11'],title:'데님 재킷과 롱스커트',short:'데님 & 롱스커트',reason:'짧은 데님 재킷 아래로 검은 A라인 스커트를 길게 떨어뜨리고, 메리제인으로 마무리해요.'},
+ {key:'w-knit',gender:'여성',ids:['f03','f06','f09','f12'],title:'버터 가디건과 플리츠 슬랙스',short:'가디건 & 슬랙스',reason:'버터색 가디건과 아이보리 골지가 부드럽게 이어져요. 차콜 슬랙스의 주름이 실루엣을 정리해 줘요.'},
+ {key:'coat',ids:['g01','g13','g17','g21','g25'],title:'그레이 체크 코트와 케이블 니트',reason:'체크 코트 안에 케이블 니트를 겹쳐 입고, 베이지 치노로 색을 이어 줘요.'},
  {key:'tailored',ids:['g03','g07','g16','g22'],title:'네이비 블레이저와 옥스퍼드 셔츠',reason:'네이비 블레이저와 울 슬랙스의 선을 살리고, 밝은 셔츠로 얼굴 주변을 정돈해요.'},
  {key:'field',ids:['g04','g11','g18','g24'],title:'필드 재킷과 차콜 카고',reason:'필드 재킷과 와이드 카고를 겹쳐 입고 검은 워커로 발목을 잡아 줘요.'},
  {key:'puffer',ids:['g02','g08','g15','g23','g26'],title:'숏 패딩과 인디고 데님',reason:'볼륨 있는 패딩에 스트레이트 데님을 맞추고, 운동화로 편하게 마무리해요.'}
