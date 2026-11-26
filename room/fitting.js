@@ -1,4 +1,6 @@
 import {findPreset,normalizeSrc,basePhoto,hairChoices,defaultProfile} from './common.js';
+import {cached,loadBitmap,surface} from './photo-cutout.js';
+import {preparePortrait,screenVotes} from './portrait-matte.js';
 const sizes=['height','weight','build','gender','skin','hair'];
 export const stockModel = profile => (!profile.modelId || profile.modelId==='sample') && sizes.every(k=>String(profile[k])===String(k==='gender'?profile.gender:k==='hair'?hairChoices(profile.gender)[0]:defaultProfile[k]));
 export function photoKey(items,profile){
@@ -32,21 +34,52 @@ export function fitRefs(items,state,focusId){
  for(let j=0;j<8;j++)for(const g of groups){if(g[j]&&refs.length<16)refs.push(g[j]);}
  return refs;
 }
-async function refJpeg(src){
+async function refJpeg(src,votes){
  const im=await loadImage(src),c=document.createElement('canvas'),r=Math.min(1,1152/Math.max(im.width,im.height));
  c.width=Math.max(1,Math.round(r*im.width));c.height=Math.max(1,Math.round(r*im.height));const ctx=c.getContext('2d');ctx.fillStyle='#e3e1da';ctx.fillRect(0,0,c.width,c.height);ctx.drawImage(im,0,0,c.width,c.height);
+ if(votes){
+  const sample=surface(32,32).getContext('2d',{willReadFrequently:true});sample.drawImage(im,0,0,32,32);
+  const counts=screenVotes(sample.getImageData(0,0,32,32));
+  votes.green+=counts.green;votes.magenta+=counts.magenta;
+ }
  return new Promise((resolve,reject)=>c.toBlob(b=>b?resolve(b):reject(Error('참고 사진을 만들 수 없어요.')),'image/jpeg',.87));
 }
+const poseGuides=new Map();
+function poseGuide(gender){
+ const look=gender==='여성'?'w-knit':'puffer';
+ return cached(poseGuides,look,async()=>{
+  const sheet=surface(1536,1024),ctx=sheet.getContext('2d');
+  ctx.fillStyle='#e3e1da';ctx.fillRect(0,0,sheet.width,sheet.height);
+  const images=await Promise.all(['front','side','back'].map(a=>loadBitmap('/room/looks/'+look+'/'+a+'.webp')));
+  images.forEach((im,i)=>{
+   const scale=Math.min(512/im.width,1024/im.height),w=im.width*scale,h=im.height*scale;
+   ctx.drawImage(im,i*512+(512-w)/2,(1024-h)/2,w,h);
+  });
+  return new Promise((resolve,reject)=>sheet.toBlob(blob=>blob?resolve(blob):reject(Error('기본 착장 포즈를 읽을 수 없어요.')),'image/jpeg',.90));
+ },2);
+}
 export async function generateViews(items,state,signal,focusId){
- const form=new FormData();const refs=fitRefs(items,state,focusId);
+ const form=new FormData(),[model,...garments]=fitRefs(items,state,focusId);
+ // All garment fronts precede detail shots. Reserve one of the 16 inputs for the pose guide.
+ const refs=[model,{kind:'pose'},...garments.slice(0,14)],votes={green:0,magenta:0};
  form.set('references',JSON.stringify(refs.map(({src,...meta})=>meta)));form.set('views','triptych');
  form.set('profile',JSON.stringify(Object.fromEntries(sizes.map(k=>[k,state.profile[k]]))));
- for(const ref of refs)form.append('photo',await refJpeg(ref.src),'ref.jpg');
+ for(const ref of refs){
+  const photo=ref.kind==='pose'?await poseGuide(state.profile.gender):await refJpeg(ref.src,ref.kind==='item'?votes:null);
+  form.append('photo',photo,'ref.jpg');
+ }
+ const screen=votes.green<votes.magenta?'green':'magenta';form.set('screen',screen);
  const res=await fetch('/api/try-on',{method:'POST',body:form,signal});const data=await res.json().catch(()=>({}));
  if(!res.ok)throw Error(data.error||'착장 사진을 만들 수 없어요. 다시 시도해 주세요.');
  if(!normalizeSrc(data.photo))throw Error('착장 사진을 받지 못했어요.');
  const im=await loadImage(data.photo);if(im.width<=im.height)throw Error('세 방향 사진의 비율을 확인할 수 없어요.');
- return Object.fromEntries(['front','side','back'].map((v,j)=>{const x=Math.round(j*im.width/3),w=Math.round((j+1)*im.width/3)-x;const c=document.createElement('canvas');c.width=w;c.height=im.height;c.getContext('2d').drawImage(im,x,0,w,im.height,0,0,w,im.height);return [v,c.toDataURL('image/webp',.89)];}));
+ return Object.fromEntries(['front','side','back'].map((angle,j)=>{
+  const x=Math.round(j*im.width/3),w=Math.round((j+1)*im.width/3)-x,c=surface(w,im.height);
+  c.getContext('2d').drawImage(im,x,0,w,im.height,0,0,w,im.height);
+  const photo=preparePortrait(c,screen);
+  if(!photo)throw Error('착장 사진에서 모델과 배경을 구분하지 못했어요.');
+  return [angle,photo];
+ }));
 }
 export async function referenceSheet(items,state){
  const refs=fitRefs(items,state),cols=Math.min(4,refs.length),c=document.createElement('canvas');c.width=cols*280;c.height=100+Math.ceil(refs.length/cols)*335;
