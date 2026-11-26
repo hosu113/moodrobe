@@ -125,3 +125,27 @@
 .fit-figure img{height:var(--figure-height,88%);width:auto;max-width:100%;object-fit:contain;object-position:bottom center;user-select:none}
 .fit-figure img:not([src]),.mini-preview[data-legacy-src]:not([src]){visibility:hidden}
 .fit-figure::before{content:"";position:absolute;z-index:-1;left:50%;bottom:1.8%;height:1.5%;width:clamp(65px,14%,148px);transform:translateX(-50%);border-radius:50%;background:#0005;filter:blur(6px)}
+
+.updates-page{width:min(100% - 2.5rem,68rem);margin:0 auto;padding:clamp(2.2rem,5vw,5rem) 0 5rem;line-height:1.6;word-break:keep-all;overflow-wrap:anywhere}
+.updates-page>header{max-width:44rem;margin-bottom:2.8rem}
+.updates-page h1{font-size:clamp(2rem,4vw,3.2rem);letter-spacing:-.055em;line-height:1.18}
+.updates-page header p,.updates-page article p,.update-list p,.update-note p{color:var(--soft);font-size:max(16px,1rem)}
+.updates-page header p{margin-top:1rem}
+.updates-page>section+section{margin-top:2.6rem}
+.updates-page h2{font-size:1.45rem;margin-bottom:.85rem}
+.updates-page h2 small{font-size:max(13px,.85rem);color:var(--soft);margin-left:.35rem;font-weight:500}
+.update-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.8rem}
+.update-cards article{background:var(--surface);padding:1.4rem;border:1px solid var(--line);border-radius:14px}
+.update-cards h3{font-size:1.16rem;line-height:1.5;margin:0 0 .65rem}
+.update-list{border-top:1px solid var(--line)}
+.update-list details{border-bottom:1px solid var(--line)}
+.update-list summary{cursor:pointer;padding:1.05rem .3rem;font-size:max(16px,1rem);font-weight:650}
+.update-list summary::marker{color:var(--accent)}
+.update-list summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.update-list p{padding:0 .75rem 1.15rem 1.65rem;max-width:54rem}
+.update-note{max-width:51rem}
+.updates-entry{margin-top:1.4rem}
+@media(max-width:720px){.update-cards{grid-template-columns:1fr}.updates-page>header{margin-bottom:1.8rem}}
+.update-changes{margin:0}
+.update-changes>div{display:grid;grid-template-columns:minmax(5rem,7rem) 1fr;gap:1rem;padding:.9rem 0;border-top:1px solid var(--line);font-size:max(16px,1rem)}
+.update-changes dt{font-weight:700}.update-changes dd{margin:0;color:var(--soft)}

@@ -1,3 +1,4 @@
+import {updatesView} from './updates.js';
 import {$,escapeHTML as esc,icon,dayKey,dateAt,weekday,longDate,categories,moods,events,viewNames,looksFor,hairChoices,basePhoto,defaultProfile,findPreset,signature,notify,swatch,normalizeSrc} from './common.js';
 import {state,load,persist,getDay} from './store.js';
 import {scoreLook,occasionFor,weatherTip} from './styling.js';
@@ -9,7 +10,7 @@ import {weather,regions,briefWeather,season,startWeather,refreshWeather} from '.
 import {getViews,stockModel,photoKey,imageUpload,generateViews,referenceSheet} from './fitting.js';
 
 const today=dayKey(new Date()), orderedViews=Object.keys(viewNames);
-const pageFromHash=()=>({'#closet':'closet','#me':'me'}[location.hash]||'today');
+const pageFromHash=()=>({'#closet':'closet','#me':'me','#updates':'updates'}[location.hash]||'today');
 let page=pageFromHash(), selectedDay=today, angle='front', filter='전체', search='', catalog=[], tabScroll=0;
 let modal=null, focusReturn=null, albumIndex=0, draftPics=[], draftCover='', fileBusy=false;
 let sequence=0, briefBusy=false, savedSnapshot=null, apiReady=false;
@@ -236,7 +237,7 @@ function records(records,type){return records.length?records.map(rec=>{const src
 function profileView(){
  const p=state.profile,skins=['#e1c4a9','#d0a782','#b88a68','#86634e','#d9d5cc'];
  const sizes=[['상의','top',['XS','S','M','L','XL','XXL','3XL']],['허리','waist',Array.from({length:25},(_,i)=>24+i)],['신발','shoe',Array.from({length:27},(_,i)=>200+i*5)]];
- return '<section class="profile"><h1>내 모델</h1><div class="profile-workbench"><figure class="profile-stage">'+modelFigure(modelReference(p),p.gender+' 모델 전신 미리보기')+'<figcaption>'+(defaultModel(p)?'기본 티셔츠 · 스트레이트 팬츠':'등록한 전신 사진')+'</figcaption></figure><div class="profile-settings">'+profileChoices('성별','gender',['남성','여성'])+slider('키','height',p.height,140,210,'cm')+slider('몸무게','weight',p.weight,35,130,'kg')+profileChoices('체형','build',['슬림','보통','듬직'])+'<div class="group"><h2>피부 톤</h2><div class="skin-picker">'+skins.map((v,i)=>mk('profile-set','피부 톤 '+(i+1),'','','style="background:'+v+'" data-field="skin" data-value="'+v+'" aria-pressed="'+(p.skin===v)+'"')).join('')+'</div></div>'+profileChoices('헤어','hair',hairChoices(p.gender))+slider('체감','thermal',p.thermal,-8,8,'°')+'<div class="thermal-labels"><span>추위 많이 탐</span><span>더위 많이 탐</span></div><div class="size-grid">'+sizes.map(([label,k,opts])=>fields(label,'<select data-profile-select="'+k+'">'+opt(opts,p[k])+'</select>')).join('')+'</div><div class="group"><h2>전신 사진 <small>선택 · 이 기기에만 저장</small></h2><div class="profile-piclist">'+mk('model-photo','내 모델 전신 사진 선택',icon('upload')+'사진 올리기','btn')+(!stockModel(p)?mk('restore-model','기본 모델로 복원','기본 모델로 복원','btn'):'')+(state.models.length?'<label class="row">내 모델&nbsp; <select id="model-select"><option value="sample">기본 모델</option>'+state.models.map(m=>'<option value="'+esc(m.id)+'" '+(m.id===p.modelId?'selected':'')+'>'+esc(m.name)+'</option>').join('')+'</select></label>':'')+'</div></div></div></div><section class="secondary-area"><h2>저장한 룩</h2>'+records(state.saved,'saved')+(state.legacyCount?'<a class="savedlink" href="/studio-v4.html#saved">이전 스튜디오에서 저장한 룩 '+state.legacyCount+'개 보기</a>':'')+'</section><section class="secondary-area"><h2>착용 기록</h2>'+records(Object.values(state.history).sort((a,b)=>b.date.localeCompare(a.date)),'history')+'</section></section>';
+ return '<section class="profile"><h1>내 모델</h1><div class="profile-workbench"><figure class="profile-stage">'+modelFigure(modelReference(p),p.gender+' 모델 전신 미리보기')+'<figcaption>'+(defaultModel(p)?'기본 티셔츠 · 스트레이트 팬츠':'등록한 전신 사진')+'</figcaption></figure><div class="profile-settings">'+profileChoices('성별','gender',['남성','여성'])+slider('키','height',p.height,140,210,'cm')+slider('몸무게','weight',p.weight,35,130,'kg')+profileChoices('체형','build',['슬림','보통','듬직'])+'<div class="group"><h2>피부 톤</h2><div class="skin-picker">'+skins.map((v,i)=>mk('profile-set','피부 톤 '+(i+1),'','','style="background:'+v+'" data-field="skin" data-value="'+v+'" aria-pressed="'+(p.skin===v)+'"')).join('')+'</div></div>'+profileChoices('헤어','hair',hairChoices(p.gender))+slider('체감','thermal',p.thermal,-8,8,'°')+'<div class="thermal-labels"><span>추위 많이 탐</span><span>더위 많이 탐</span></div><div class="size-grid">'+sizes.map(([label,k,opts])=>fields(label,'<select data-profile-select="'+k+'">'+opt(opts,p[k])+'</select>')).join('')+'</div><div class="group"><h2>전신 사진 <small>선택 · 이 기기에만 저장</small></h2><div class="profile-piclist">'+mk('model-photo','내 모델 전신 사진 선택',icon('upload')+'사진 올리기','btn')+(!stockModel(p)?mk('restore-model','기본 모델로 복원','기본 모델로 복원','btn'):'')+(state.models.length?'<label class="row">내 모델&nbsp; <select id="model-select"><option value="sample">기본 모델</option>'+state.models.map(m=>'<option value="'+esc(m.id)+'" '+(m.id===p.modelId?'selected':'')+'>'+esc(m.name)+'</option>').join('')+'</select></label>':'')+'</div></div></div></div><section class="secondary-area"><h2>저장한 룩</h2>'+records(state.saved,'saved')+(state.legacyCount?'<a class="savedlink" href="/studio-v4.html#saved">이전 스튜디오에서 저장한 룩 '+state.legacyCount+'개 보기</a>':'')+'</section><section class="secondary-area"><h2>착용 기록</h2>'+records(Object.values(state.history).sort((a,b)=>b.date.localeCompare(a.date)),'history')+'</section><section class="secondary-area">'+mk('updates','업데이트 계획 보기','업데이트 계획','btn')+'</section></section>';
 }
 function updateLocation(){
  $('#location-chip').innerHTML=icon('pin',16)+esc(weather.place)+'<i class="'+(weather.live?'':'offline')+'"></i>';
@@ -246,7 +247,7 @@ function render(){
  const focused=document.activeElement, editing=focused?.id==='brief'?{v:focused.value,pos:focused.selectionStart}:null;
  const activeSlider=page==='me'&&focused?.dataset?.slider==='profile'?focused.dataset.field:null;
  const prior=$('.body-display');
- $('#main').innerHTML=page==='today'?todayView():page==='closet'?closetView():profileView();
+ $('#main').innerHTML=page==='today'?todayView():page==='closet'?closetView():page==='updates'?updatesView():profileView();
  showLegacyPortraits();
  let figure=$('.body-display');
  if(prior&&figure&&prior.dataset.source===figure.dataset.source&&prior.dataset.previewKey===figure.dataset.previewKey){
@@ -302,7 +303,7 @@ function settingsDialog(){
  const options=[['dark','다크 모드'],['light','라이트 모드']].map(([value,label])=>
   '<label class="theme-choice"><span class="theme-sample sample-'+value+'" aria-hidden="true"><i></i><i></i><i></i></span>'+
   '<span class="theme-caption">'+label+'<input type="radio" name="appearance" value="'+value+'" '+(selected===value?'checked':'')+'></span></label>');
- dialog('settings','설정','<fieldset class="theme-options"><legend>화면 테마</legend><div>'+options.join('')+'</div></fieldset>');
+ dialog('settings','설정','<fieldset class="theme-options"><legend>화면 테마</legend><div>'+options.join('')+'</div></fieldset>'+mk('updates','업데이트 계획 보기','업데이트 계획','btn updates-entry'));
 }
 function locationDialog(){
  const d=day().manualWeather||{};dialog('location','지역 및 날씨','<form id="loc-form"><label class="field">지역<select name="city"><option value="auto" '+(state.autoLocation?'selected':'')+'>현재 위치 사용</option>'+Object.keys(regions).map(c=>'<option '+(!state.autoLocation&&state.location===c?'selected':'')+'>'+c+'</option>').join('')+'</select></label><label class="row"><input type="checkbox" name="manual" '+(day().manualWeather?'checked':'')+'> 선택한 날짜의 날씨 직접 설정</label><div class="form-grid">'+fields('체감 기온 (°C)','<input type="number" name="feel" min="-55" max="60" value="'+esc(d.feel??weatherNow().feel??8)+'">')+fields('습도 (%)','<input type="number" name="humidity" min="0" max="100" value="'+esc(d.humidity??weatherNow().humidity??50)+'">')+fields('날씨','<select name="label">'+opt(['맑음','구름 조금','흐림','비','눈'],d.label||weatherNow().label)+'</select>')+'</div></form>',footerClose()+'<button class="btn primary" form="loc-form">적용</button>');
@@ -397,6 +398,7 @@ async function act(b){
  case 'event':return submitBrief(value);
  case 'location':return locationDialog();
  case 'settings':return settingsDialog();
+ case 'updates':go('updates');$('.updates-page h1')?.focus({preventScroll:true});return;
  case 'angle':angle=value;return render();
  case 'turn':{const a=availableAngles();if(a.length)angle=a[(a.indexOf(angle)+Number(value)+a.length)%a.length];return render();}
  case 'layer-view':innerPreview=!innerPreview;angle='front';return render();
@@ -439,7 +441,7 @@ document.addEventListener('click',e=>{
  if(btn.dataset.nav){savedSnapshot=null;return go(btn.dataset.nav);}
  if(btn.dataset.action)Promise.resolve(act(btn)).catch(e=>showError(e.message));
 });
-$('#drawer').addEventListener('close',()=>{modal=null;fileBusy=false;if(focusReturn?.isConnected)focusReturn.focus({preventScroll:true});else document.querySelector('nav [aria-current=page]')?.focus({preventScroll:true});});
+$('#drawer').addEventListener('close',()=>{modal=null;fileBusy=false;if(page==='updates')return $('.updates-page h1')?.focus({preventScroll:true});if(focusReturn?.isConnected)focusReturn.focus({preventScroll:true});else document.querySelector('nav [aria-current=page]')?.focus({preventScroll:true});});
 $('#drawer').addEventListener('click',e=>{if(e.target!==$('#drawer'))return;const box=e.target.getBoundingClientRect();if(e.clientX<box.left||e.clientX>box.right||e.clientY<box.top||e.clientY>box.bottom)closeDialog();});
 document.addEventListener('keydown',e=>{if(modal==='detail'&&['ArrowLeft','ArrowRight'].includes(e.key)&&e.target.type!=='range'){e.preventDefault();detail(detailId,albumIndex+(e.key==='ArrowLeft'?-1:1));}});
 document.addEventListener('input',e=>{const el=e.target;if(el.form?.id==='item-form'&&el.name==='name'&&!detailId&&!el.form.dataset.categoryChosen){
