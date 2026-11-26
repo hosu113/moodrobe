@@ -1,7 +1,7 @@
 import {$,escapeHTML as esc,icon,dayKey,dateAt,weekday,longDate,categories,moods,events,viewNames,looksFor,hairChoices,basePhoto,defaultProfile,findPreset,signature,notify,swatch,normalizeSrc} from './common.js';
 import {state,load,persist,getDay} from './store.js';
 import {modelFigure,paintModel} from './model-preview.js';
-import {weather,regions,season,startWeather,refreshWeather} from './weather.js';
+import {weather,regions,briefWeather,season,startWeather,refreshWeather} from './weather.js';
 import {getViews,stockModel,photoKey,imageUpload,generateViews,referenceSheet} from './fitting.js';
 
 const today=dayKey(new Date()), orderedViews=Object.keys(viewNames);
@@ -135,8 +135,14 @@ function quickLooks(){
  return '<section class="quick-looks"><h2>바로 입는 코디</h2><div class="look-picks">'+choices.map(p=>mk('preset',p.title+' 입어보기','<span class="look-sample"><img src="/room/looks/'+p.key+'/front.webp" alt=""></span><strong>'+esc(p.short||p.title.split('와 ')[0])+'</strong>','look-pick','data-value="'+p.key+'"')).join('')+'</div></section>';
 }
 function sideControls(){
+ const saved=Boolean(savedSnapshot?.weather),manual=Boolean(day().manualWeather)&&!saved;
+ const summary=briefWeather(weatherNow(),{
+  loading:!saved&&!manual&&weather.loading,
+  forecast:!saved&&!manual&&selectedDay>today,
+  source:saved?'저장한 날씨':manual?'직접 설정':''
+ });
  let cards='';for(let j=0;j<16;j++){const d=dayKey(dateAt(today,j));cards+=mk('date',longDate(d),'<span>'+(j?weekday(d):'오늘')+'</span><b>'+Number(d.slice(8))+'</b>','day '+(d===selectedDay?'on':''),'data-value="'+d+'" aria-pressed="'+(d===selectedDay)+'"');}
- return '<aside class="controls" aria-label="추천 조건"><div class="dates"><div class="date-strip" aria-label="코디 날짜 선택">'+cards+'</div><div class="dateheading">'+longDate(selectedDay)+'<label class="datepick">'+icon('calendar',18)+'<input type="date" id="date-picker" aria-label="코디 날짜" value="'+selectedDay+'" min="'+today+'" max="'+dayKey(dateAt(today,15))+'"></label></div></div>'+quickLooks()+'<section class="moodgroup"><h2>무드</h2><div class="chips">'+selectionButtons(moods,'mood',mood())+'</div></section><section class="eventgroup"><h2>오늘 일정 <small>선택</small></h2><form id="brief-form" class="submitrow"><input id="brief" maxlength="480" aria-label="오늘 일정" placeholder="엔비디아 면접, 신중하게" value="'+esc(brief())+'"><button class="btn primary" aria-label="일정 반영">'+icon('arrow')+'</button></form><div class="chips events">'+selectionButtons(events,'event',brief())+'</div></section></aside>';
+ return '<aside class="controls" aria-label="추천 조건"><div class="dates"><div class="date-strip" aria-label="코디 날짜 선택">'+cards+'</div><div class="dateheading">'+longDate(selectedDay)+'<label class="datepick">'+icon('calendar',18)+'<input type="date" id="date-picker" aria-label="코디 날짜" value="'+selectedDay+'" min="'+today+'" max="'+dayKey(dateAt(today,15))+'"></label></div><p class="brief-weather" aria-label="선택한 날짜의 날씨">'+esc(summary)+'</p></div>'+quickLooks()+'<section class="moodgroup"><h2>무드</h2><div class="chips">'+selectionButtons(moods,'mood',mood())+'</div></section><section class="eventgroup"><h2>오늘 일정 <small>선택</small></h2><form id="brief-form" class="submitrow"><input id="brief" maxlength="480" aria-label="오늘 일정" placeholder="엔비디아 면접, 신중하게" value="'+esc(brief())+'"><button class="btn primary" aria-label="일정 반영">'+icon('arrow')+'</button></form><div class="chips events">'+selectionButtons(events,'event',brief())+'</div></section></aside>';
 }
 function modelStage(){
  const v=views(), img=v[angle], curr=dayItemsKey(),busy=pendingFit?.key===curr, list=worn();
@@ -369,7 +375,7 @@ document.addEventListener('submit',async e=>{
  if(f.id==='loc-form'){prepareChange();const city=val('city');state.autoLocation=city==='auto';if(!state.autoLocation)state.location=city;
   if(data.has('manual')){const label=val('label'),glyph={'맑음':'sun','흐림':'cloud','비':'rain','눈':'snow','구름 조금':'partly'}[label];day().manualWeather={...weatherNow(),label,icon:glyph,feel:Number(val('feel')),humidity:Number(val('humidity')),example:false};}
   else delete day().manualWeather;
-  if(day().manualWeather&&day().automatic)suggest();persist();closeDialog();weather.place=state.location;render();void refreshWeather(state.location,state.autoLocation,weatherChanged);return;
+  if(day().manualWeather&&day().automatic)suggest();persist();closeDialog();weather.place=state.location;void refreshWeather(state.location,state.autoLocation,weatherChanged);render();return;
  }
  if(f.id==='item-form'){
   if(fileBusy)throw Error('사진을 처리하고 있어요.');if(!draftPics.length)throw Error('상품 사진을 한 장 이상 선택해 주세요.');if(!val('name'))throw Error('옷 이름을 입력해 주세요.');if(val('shop')&&!/^https?:\/\//i.test(val('shop')))throw Error('구매처 링크는 https:// 또는 http://로 시작해야 해요.');

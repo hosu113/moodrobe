@@ -42,3 +42,6 @@
 @media(min-width:601px) and (max-width:900px){.quick-looks{grid-column:1;grid-row:2/4}.look-sample{height:130px}}
 @media(max-width:760px){.profile-workbench{display:block}.profile-stage{top:var(--bar);height:clamp(220px,36svh,355px);min-height:0;z-index:2;border-radius:10px}.profile-settings{padding-top:1.25rem}.profile .secondary-area{position:relative;background:var(--bg)}}
 @media(max-width:600px){.look-sample{height:124px}.model-space .fit-callout{max-width:53%;font-size:12px}.profile-stage figcaption{font-size:.76rem;bottom:.42rem}}
+
+.dates .dateheading{margin-bottom:.15rem}
+.brief-weather{margin:0 0 .9rem;font-size:1rem;line-height:1.5;color:#c8c5be}
