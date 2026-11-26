@@ -115,3 +115,8 @@
  .navtabs button{padding-inline:.52rem}
  .nav-tools .place{padding-inline:.4rem}
 }
+
+.fit-status p{margin:.45rem auto 0}
+.fit-spinner{display:inline-block;width:1.45rem;height:1.45rem;margin-bottom:.6rem;border:2px solid var(--line);border-top-color:var(--accent,#9494ff);border-radius:50%;animation:fit-spin .9s linear infinite}
+@keyframes fit-spin{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.fit-spinner{animation:none}}

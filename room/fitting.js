@@ -18,10 +18,17 @@ export async function imageUpload(file){
  const url=URL.createObjectURL(file);
  try{const img=await loadImage(url),ratio=Math.min(1,1200/Math.max(img.width,img.height));const c=document.createElement('canvas');c.width=Math.max(1,Math.round(img.width*ratio));c.height=Math.max(1,Math.round(img.height*ratio));c.getContext('2d').drawImage(img,0,0,c.width,c.height);return c.toDataURL('image/webp',.88);}finally{URL.revokeObjectURL(url)}
 }
-export function fitRefs(items,state){
+export function fitRefs(items,state,focusId){
  const model=state.models.find(m=>m.id===state.profile.modelId);
  const refs=[{kind:'model',src:model?.views?.front||model?.img||basePhoto(state.profile)}];
- const groups=items.map(i=>{const a=i.photos||[];const front=a.find(p=>p.role==='정면')||a.find(p=>p.id===i.coverId)||a[0];return [front,...a.filter(p=>p!==front)].filter(Boolean).map(p=>({kind:'item',name:i.name,cat:i.cat,role:p.role||'디테일',src:p.src}));});
+ const ordered=focusId?[...items.filter(i=>i.id===focusId),...items.filter(i=>i.id!==focusId)]:items;
+ const groups=ordered.map(item=>{
+  const photos=(item.photos||[]).filter(p=>normalizeSrc(p.src));
+  if(!photos.length&&normalizeSrc(item.img))photos.push({role:'정면',src:item.img});
+  if(!photos.length)throw Error(item.name+'의 상품 사진을 다시 등록해 주세요.');
+  const front=photos.find(p=>p.role==='정면')||photos.find(p=>p.id===item.coverId)||photos[0];
+  return [front,...photos.filter(p=>p!==front)].map(p=>({kind:'item',name:item.name,cat:item.cat,role:p.role||'디테일',focus:item.id===focusId,src:p.src}));
+ });
  for(let j=0;j<8;j++)for(const g of groups){if(g[j]&&refs.length<16)refs.push(g[j]);}
  return refs;
 }
@@ -30,8 +37,8 @@ async function refJpeg(src){
  c.width=Math.max(1,Math.round(r*im.width));c.height=Math.max(1,Math.round(r*im.height));const ctx=c.getContext('2d');ctx.fillStyle='#e3e1da';ctx.fillRect(0,0,c.width,c.height);ctx.drawImage(im,0,0,c.width,c.height);
  return new Promise((resolve,reject)=>c.toBlob(b=>b?resolve(b):reject(Error('참고 사진을 만들 수 없어요.')),'image/jpeg',.87));
 }
-export async function generateViews(items,state,signal){
- const form=new FormData();const refs=fitRefs(items,state);
+export async function generateViews(items,state,signal,focusId){
+ const form=new FormData();const refs=fitRefs(items,state,focusId);
  form.set('references',JSON.stringify(refs.map(({src,...meta})=>meta)));form.set('views','triptych');
  form.set('profile',JSON.stringify(Object.fromEntries(sizes.map(k=>[k,state.profile[k]]))));
  for(const ref of refs)form.append('photo',await refJpeg(ref.src),'ref.jpg');
