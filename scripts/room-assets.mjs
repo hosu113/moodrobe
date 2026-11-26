@@ -1,14 +1,14 @@
 import {readdir, readFile} from 'node:fs/promises';
-import {join, extname} from 'node:path';
+import {posix as path} from 'node:path';
 const root=new URL('../room/',import.meta.url);
 const mimes={'.js':'text/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json; charset=utf-8','.webp':'image/webp'};
 export async function buildRoomAssets(){
  const assets={};
  async function walk(relative){
   for(const entry of await readdir(new URL(relative,root),{withFileTypes:true})){
-   const name=join(relative,entry.name);
+   const name=path.join(relative,entry.name);
    if(entry.isDirectory()){await walk(name+'/');continue;}
-   const mime=mimes[extname(name)];if(!mime)continue;
+   const mime=mimes[path.extname(name)];if(!mime)continue;
    assets['/room/'+name]={type:mime,data:(await readFile(new URL(name,root))).toString('base64')};
   }
  }

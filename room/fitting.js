@@ -8,7 +8,7 @@ export function getViews(items,state){
  const key=photoKey(items,state.profile), cached=state.photos[key]||{};
  const preset=(!state.profile.modelId||state.profile.modelId==='sample')&&findPreset(items.map(i=>i.id));
  const eligible=preset&&(preset.gender||'남성')===state.profile.gender;
- const showHair=eligible&&['campus','field','tailored','w-campus','w-denim','w-knit'].includes(preset.key)&&state.profile.hair===hairChoices(state.profile.gender)[1];
+ const showHair=eligible&&(preset.gender==='여성'||['campus','field','tailored','m-talk','m-family','m-guest'].includes(preset.key))&&state.profile.hair===hairChoices(state.profile.gender)[1];
  const folder=showHair?'/room/hair/':'/room/looks/';
  return Object.fromEntries(['front','side','back'].map(v=>[v,normalizeSrc(cached[v])||(eligible?folder+preset.key+'/'+v+'.webp':'')]));
 }

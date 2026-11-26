@@ -31,8 +31,8 @@ function skinLayer(asset,color){
   const v=y/h;
   const head=1-smooth(.176,.24,v);
   const arms=smooth(.23,.29,v)*(1-smooth(.58,.635,v));
-  // The summer polo also exposes the lower legs.
-  const legs=asset.img.src.includes('/m-polo/')?smooth(.62,.70,v)*(1-smooth(.89,.96,v)):0;
+  // Shorts and midi skirts expose skin below the hem.
+  const legs=/\/(?:m-polo|w-denim|w-guest|w-family)\//.test(asset.img.src)?smooth(.62,.70,v)*(1-smooth(.89,.96,v)):0;
   if(!head&&!arms&&!legs)continue;
   for(let x=0,k=y*w*4;x<w;x++,k+=4){
    if(data[k+3]<12)continue;
@@ -47,15 +47,19 @@ function skinLayer(asset,color){
  ctx.putImageData(pixels,0,0);asset.color=color;asset.tint=layer;return layer;
 }
 
-export function bodyDimensions(profile){
+export function bodyDimensions(profile,stockyPhoto=false){
  const height=clamp(Number(profile.height)||165,140,210);
  const bmi=(Number(profile.weight)||50)/(height/100)**2;
- const mass=clamp((bmi-50/1.65**2)*.017,-.15,.40);
- const build={슬림:[0,0,0,0],보통:[.035,.05,.04,.035],근육:[.17,.025,.05,.09],듬직:[.11,.18,.12,.085]}[profile.build]||[0,0,0,0];
- const factors=[1,1,1+.14*mass,1+.76*mass+build[0],1+.93*mass+build[0]*.4,1+mass+build[1],1+.83*mass+build[2],1+.68*mass+build[3],1+.42*mass+build[3]*.7,1+.12*mass,1];
+ const mass=clamp((bmi-50/1.65**2)*.012,-.11,.23);
+ const build=profile.build==='듬직' && !stockyPhoto ? .135 : profile.build==='보통' ? .043 : 0;
+ const trunk=1+mass+build;
+ // A single affine transform from the shoulder through the fingertips preserves
+ // the arm's original line. The hip and upper thigh carry the extra volume too.
+ const factors=[1,1,1+(trunk-1)*.10,trunk,trunk,
+  1+.95*mass+1.03*build,1+.78*mass+.95*build,1+.48*mass+.55*build,1+.12*mass+.12*build,1];
  return {heightFraction:.76+(height-140)/70*.237,factors};
 }
-const landmarks=[0,.105,.165,.225,.31,.42,.51,.64,.77,.93,1];
+const landmarks=[0,.128,.166,.216,.624,.675,.748,.844,.952,1];
 function widthAt(y,factors){
  let j=1;while(j<landmarks.length-1&&landmarks[j]<y)j++;
  const t=smooth(landmarks[j-1],landmarks[j],y);
@@ -78,7 +82,7 @@ export function paintModel(host,profile){
    const asset=await loadSource(job.src);
    if(pending.get(host)!==job||!host.isConnected)return;
    const canvas=host.querySelector('canvas'),base=asset.img,w=base.naturalWidth,h=base.naturalHeight;
-   const layer=skinLayer(asset,job.profile.skin),{factors}=bodyDimensions(job.profile);
+   const layer=skinLayer(asset,job.profile.skin),{factors}=bodyDimensions(job.profile,job.src.includes('-stocky-'));
    const padded=Math.ceil(w*1.43);
    if(canvas.width!==padded||canvas.height!==h){canvas.width=padded;canvas.height=h;}
    const ctx=canvas.getContext('2d');ctx.clearRect(0,0,padded,h);

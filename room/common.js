@@ -32,7 +32,7 @@ export const hairChoices=gender=>gender==='여성'?['내린 머리','묶음']:['
 export function basePhoto(profile){
  const sex=profile.gender==='여성'?'female':'male';
  const hair=profile.hair===hairChoices(profile.gender)[1]?'alternate':'default';
- return '/room/models/'+sex+'-'+hair+'.webp';
+ return '/room/models/'+sex+(profile.build==='듬직'?'-stocky-':'-')+hair+'.webp';
 }
 export function looksFor(gender){return presetLooks.filter(p=>(p.gender||'남성')===gender);}
 
@@ -44,6 +44,15 @@ export const presetLooks=[
  {key:'w-campus',gender:'여성',ids:femaleInitial,title:'트랙 재킷과 와이드 데님',short:'트랙 & 데님',reason:'짧은 네이비 트랙 재킷에 밝은 와이드 데님을 입어요. 옆선의 흰 줄과 실버 러너가 가볍게 이어져요.'},
  {key:'w-denim',gender:'여성',ids:['f02','f05','f08','f11'],title:'데님 재킷과 롱스커트',short:'데님 & 롱스커트',reason:'짧은 데님 재킷 아래로 검은 A라인 스커트를 길게 떨어뜨리고, 메리제인으로 마무리해요.'},
  {key:'w-knit',gender:'여성',ids:['f03','f06','f09','f12'],title:'버터 가디건과 플리츠 슬랙스',short:'가디건 & 슬랙스',reason:'버터색 가디건과 아이보리 골지가 부드럽게 이어져요. 차콜 슬랙스의 주름이 실루엣을 정리해 줘요.'},
+ {key:'m-talk',ids:['mg01','g16','g22'],title:'스카이블루 셔츠와 울 슬랙스',short:'옥스퍼드 & 슬랙스',reason:'연한 블루 셔츠가 얼굴 주변을 밝게 보여 줘요. 셔츠를 차콜 슬랙스 안으로 넣고 소매 끝을 단정하게 맞추세요.'},
+ {key:'m-family',ids:['g05','g07','g17','g22'],title:'오트밀 가디건과 베이지 치노',short:'가디건 & 치노',reason:'오트밀 가디건 밑으로 흰 셔츠 깃만 살짝 보여 주세요. 베이지 치노와 브라운 로퍼가 이어져 첫인상이 부드러워요.'},
+ {key:'m-guest',ids:['g03','g09','g16','mg02'],title:'체크 블레이저와 메리노 니트',short:'블레이저 & 더비',reason:'네이비 체크 안쪽은 짙은 메리노 니트 한 색으로 정리해요. 차콜 팬츠를 구두 위에 살짝 닿게 입으면 예식 사진에서도 선이 깔끔해요.'},
+ {key:'w-interview',gender:'여성',ids:['fw01','fw02','f09','fw03'],title:'네이비 블레이저와 화이트 옥스퍼드',short:'블레이저 & 로퍼',reason:'네이비 재킷에 흰 셔츠를 받치면 얼굴 쪽으로 시선이 모여요. 주름선이 곧은 차콜 슬랙스와 검은 로퍼로 단정하게 마무리해요.'},
+ {key:'w-talk',gender:'여성',ids:['fw04','f09','fw03'],title:'스카이블루 셔츠와 플리츠 슬랙스',short:'블루 셔츠 & 슬랙스',reason:'밝은 블루 셔츠가 상체에 포인트를 줘요. 셔츠 자락을 플리츠 슬랙스 안에 넣으면 움직일 때도 허리선이 정돈돼요.'},
+ {key:'w-family',gender:'여성',ids:['f03','f04','f08','f11'],title:'버터 가디건과 A라인 롱스커트',short:'가디건 & 메리제인',reason:'버터색 가디건 아래로 흰 티의 목선만 보이게 입어요. 검은 A라인 스커트와 메리제인이 부드러운 색감에 단정함을 더해요.'},
+ {key:'w-guest',gender:'여성',ids:['fw05','f08','f11'],title:'더스티 플럼 블라우스와 블랙 스커트',short:'플럼 블라우스 & 스커트',reason:'채도를 낮춘 플럼색이 예식에 어울리는 포인트예요. 블라우스의 타이는 느슨하게 묶고 스커트와 구두는 검정으로 이어 주세요.'},
+ {key:'w-winter',gender:'여성',ids:['ww01','ww02','f09','ww03'],title:'차콜 숏 패딩과 크림 케이블 니트',short:'패딩 & 첼시 부츠',reason:'숏 패딩 안으로 도톰한 케이블 니트를 겹쳐 보온을 챙겨요. 와이드 슬랙스 밑단이 첼시 부츠 위에 살짝 얹히도록 입어요.'},
+ {key:'w-summer',gender:'여성',ids:['f04','f07','f10'],title:'화이트 티와 라이트 워시 데님',short:'화이트 티 & 연청',reason:'밝은 데님에 흰 티를 가볍게 입고 실버 러너로 마무리해요. 티 앞부분만 살짝 넣으면 와이드 팬츠의 길이가 살아나요.'},
  {key:'coat',ids:['g01','g13','g17','g21','g25'],title:'그레이 체크 코트와 케이블 니트',reason:'체크 코트 안에 케이블 니트를 겹쳐 입고, 베이지 치노로 색을 이어 줘요.'},
  {key:'tailored',ids:['g03','g07','g16','g22'],title:'네이비 블레이저와 옥스퍼드 셔츠',reason:'네이비 블레이저와 울 슬랙스의 선을 살리고, 밝은 셔츠로 얼굴 주변을 정돈해요.'},
  {key:'field',ids:['g04','g11','g18','g24'],title:'필드 재킷과 차콜 카고',reason:'필드 재킷과 와이드 카고를 겹쳐 입고 검은 워커로 발목을 잡아 줘요.'},

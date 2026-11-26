@@ -14,6 +14,15 @@ export async function load(){
   if(!saved)legacy=await readDB('wardrobe');
  }catch{db=null;}
  if(saved){Object.assign(state,saved);state.profile={...defaultProfile,...saved.profile};
+  if(state.profile.build==='근육')state.profile.build='보통';
+  for(const r of [...state.saved,...Object.values(state.history)])if(r.profile?.build==='근육')r.profile.build='보통';
+  for(const d of Object.values(state.days)){
+   if(d.moodExplicit===undefined){
+    // The old default and an explicit 꾸안꾸 click had identical persisted values.
+    d.moodExplicit=d.mood!=='꾸안꾸'&&d.mood!=='알아서';
+    if(d.automatic&&!d.comment&&!d.moodExplicit)d.mood='알아서';
+   }
+  }
   if(!hairChoices(state.profile.gender).includes(state.profile.hair))state.profile.hair=hairChoices(state.profile.gender)[0];
   return;}
  legacy=legacy||readLocal('moodrobe.prototype.v1');
@@ -37,5 +46,5 @@ export function getDay(key=dayKey(new Date()),gender=state.profile.gender){
  const storageKey=gender==='여성'?'여성/'+key:key;
  if(state.days[storageKey])return state.days[storageKey];
  const other=state.days[gender==='여성'?key:'여성/'+key];
- return state.days[storageKey]={ids:[...(gender==='여성'?femaleInitial:initialPreset)],mood:other?.mood||'꾸안꾸',automatic:true,comment:other?.comment||'',manualWeather:other?.manualWeather,locks:[],reason:'',cycle:0};
+ return state.days[storageKey]={ids:[...(gender==='여성'?femaleInitial:initialPreset)],mood:other?.moodExplicit?other.mood:'알아서',moodExplicit:!!other?.moodExplicit,automatic:true,comment:other?.comment||'',manualWeather:other?.manualWeather,locks:[],reason:'',cycle:0};
 }
