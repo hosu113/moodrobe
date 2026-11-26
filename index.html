@@ -1,18 +1,24 @@
 <!doctype html>
-<html lang="ko">
+<html lang="ko" data-theme="dark">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#111110"><title>착장 · 무드로브</title>
+<script src="/room/theme.js"></script>
 <link rel="stylesheet" href="/room/room.css">
 </head>
 <body>
 <header class="navbar">
 <button class="brand" data-nav="today" aria-label="착장 홈"><svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M13.6 7a2.5 2.5 0 1 1 3.7 2.2c-1.2.7-1.5 1.1-1.5 2.5v1.2l12 8.6a.9.9 0 0 1-.5 1.6H4.9a.9.9 0 0 1-.5-1.6l11.4-8.6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 23h8v5h-8z" fill="#979aff"/></svg>착장</button>
 <nav class="navtabs" aria-label="주 메뉴"><button data-nav="today" aria-current="page">오늘</button><button data-nav="closet">옷장 <small id="nav-count"></small></button><button data-nav="me">나</button></nav>
+<div class="nav-tools">
 <button id="location-chip" class="place" data-action="location" aria-label="날씨 지역 설정"></button>
+<button type="button" class="settings-button" data-action="settings" aria-label="설정" aria-haspopup="dialog" aria-controls="drawer" title="설정">
+<svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linejoin="round"><path d="M9.26 5.39L10.15 5.09L10.38 2.79L13.62 2.79L13.85 5.09L14.74 5.39L15.58 5.81L17.36 4.34L19.66 6.64L18.19 8.43L18.61 9.26L18.91 10.15L21.21 10.38L21.21 13.62L18.91 13.85L18.61 14.74L18.19 15.57L19.66 17.36L17.36 19.66L15.58 18.19L14.74 18.61L13.85 18.91L13.62 21.21L10.38 21.21L10.15 18.91L9.26 18.61L8.43 18.19L6.64 19.66L4.34 17.36L5.81 15.57L5.39 14.74L5.09 13.85L2.79 13.62L2.79 10.38L5.09 10.15L5.39 9.26L5.81 8.42L4.34 6.64L6.64 4.34L8.42 5.81Z"/><circle cx="12" cy="12" r="3"/></svg>
+</button>
+</div>
 </header>
 <main id="main"></main>
-<dialog id="drawer" class="drawer"><div class="sheet-head"><h2 id="dialog-title"></h2><button data-action="close" class="icon-button" aria-label="닫기">×</button></div><div id="dialog-body"></div></dialog>
+<dialog id="drawer" class="drawer" aria-labelledby="dialog-title"><div class="sheet-head"><h2 id="dialog-title"></h2><button data-action="close" class="icon-button" aria-label="닫기">×</button></div><div id="dialog-body"></div></dialog>
 <div id="notice" role="status" aria-live="polite"></div>
 <script type="module" src="/room/app.js"></script>
 </body></html>

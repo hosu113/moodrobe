@@ -198,7 +198,7 @@ function render(){
 }
 function dialog(name,title,html,footer=''){
  const d=$('#drawer');if(!d.open)focusReturn=document.activeElement;
- modal=name;$('#dialog-title').textContent=title;
+ modal=name;d.dataset.panel=name;$('#dialog-title').textContent=title;
  $('#dialog-body').innerHTML='<div class="sheet-scroll">'+html+'</div>'+(footer?'<div class="sheet-footer">'+footer+'</div>':'');
  if(!d.open)d.showModal();$('.sheet-scroll').scrollTop=0;
 }
@@ -230,6 +230,13 @@ function addForm(id){
  $('#draft-photos').after(note);
 }
 function renderDraft(){const box=$('#draft-photos');if(!box)return;box.innerHTML=draftPics.map(p=>'<div class="uploadpic"><img src="'+esc(p.src)+'" alt="'+esc(p.role)+'">'+mk('drop-photo','사진 제거','×','rm','data-id="'+esc(p.id)+'"')+mk('cover-photo','대표 지정',p.id===draftCover?'● 대표':'대표 지정','','data-id="'+esc(p.id)+'"')+'<select data-photo-role="'+esc(p.id)+'" aria-label="사진 구분">'+opt(['정면','옆면','뒷면','디테일','착용컷'],p.role)+'</select></div>').join('');}
+function settingsDialog(){
+ const selected=document.documentElement.dataset.theme;
+ const options=[['dark','다크 모드'],['light','라이트 모드']].map(([value,label])=>
+  '<label class="theme-choice"><span class="theme-sample sample-'+value+'" aria-hidden="true"><i></i><i></i><i></i></span>'+
+  '<span class="theme-caption">'+label+'<input type="radio" name="appearance" value="'+value+'" '+(selected===value?'checked':'')+'></span></label>');
+ dialog('settings','설정','<fieldset class="theme-options"><legend>화면 테마</legend><div>'+options.join('')+'</div></fieldset>');
+}
 function locationDialog(){
  const d=day().manualWeather||{};dialog('location','지역 및 날씨','<form id="loc-form"><label class="field">지역<select name="city"><option value="auto" '+(state.autoLocation?'selected':'')+'>현재 위치 사용</option>'+Object.keys(regions).map(c=>'<option '+(!state.autoLocation&&state.location===c?'selected':'')+'>'+c+'</option>').join('')+'</select></label><label class="row"><input type="checkbox" name="manual" '+(day().manualWeather?'checked':'')+'> 선택한 날짜의 날씨 직접 설정</label><div class="form-grid">'+fields('체감 기온 (°C)','<input type="number" name="feel" min="-55" max="60" value="'+esc(d.feel??weatherNow().feel??8)+'">')+fields('습도 (%)','<input type="number" name="humidity" min="0" max="100" value="'+esc(d.humidity??weatherNow().humidity??50)+'">')+fields('날씨','<select name="label">'+opt(['맑음','구름 조금','흐림','비','눈'],d.label||weatherNow().label)+'</select>')+'</div></form>',footerClose()+'<button class="btn primary" form="loc-form">적용</button>');
 }
@@ -291,6 +298,7 @@ async function act(b){
  case 'mood':return setMood(value);
  case 'event':return submitBrief(value);
  case 'location':return locationDialog();
+ case 'settings':return settingsDialog();
  case 'angle':angle=value;return render();
  case 'turn':angle=orderedViews[(orderedViews.indexOf(angle)+Number(value)+3)%3];return render();
  case 'filter':filter=value;return render();
@@ -341,7 +349,7 @@ document.addEventListener('click',e=>{
  if(btn.dataset.action)Promise.resolve(act(btn)).catch(e=>showError(e.message));
 });
 $('#drawer').addEventListener('close',()=>{modal=null;fileBusy=false;if(focusReturn?.isConnected)focusReturn.focus({preventScroll:true});else document.querySelector('nav [aria-current=page]')?.focus({preventScroll:true});});
-$('#drawer').addEventListener('click',e=>{if(e.target!==$('#drawer'))return;const box=e.target.getBoundingClientRect();if(e.clientX<box.left||e.clientX>box.right)closeDialog();});
+$('#drawer').addEventListener('click',e=>{if(e.target!==$('#drawer'))return;const box=e.target.getBoundingClientRect();if(e.clientX<box.left||e.clientX>box.right||e.clientY<box.top||e.clientY>box.bottom)closeDialog();});
 document.addEventListener('keydown',e=>{if(modal==='detail'&&['ArrowLeft','ArrowRight'].includes(e.key)&&e.target.type!=='range'){e.preventDefault();detail(detailId,albumIndex+(e.key==='ArrowLeft'?-1:1));}});
 document.addEventListener('input',e=>{const el=e.target;if(el.id==='search'){search=el.value;$('#closet-grid').innerHTML=gridContents();}if(el.dataset.slider)el.parentElement.querySelector('output').textContent=el.value+(el.dataset.unit||'');
  if(el.dataset.slider==='profile'&&['height','weight'].includes(el.dataset.field))paintModel($('.profile-stage .body-display'),{...state.profile,[el.dataset.field]:Number(el.value)});});
