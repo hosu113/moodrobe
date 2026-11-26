@@ -29,6 +29,10 @@ const families = [
   ['모자', /비니|beanie/i, '스트릿',4,1],
   ['가방', /브리프|서류|레더|가죽/i, '클래식',1,4]
 ];
+export function suggestedSlot(name){
+ if(/패딩|다운\s*(?:재킷|자켓|점퍼|베스트)|푸퍼|블레이저|코트|트러커\s*(?:재킷|자켓)|puffer|down jacket/i.test(name)&&!/바지|팬츠|부츠|슈즈|슬리퍼|백팩|가방|스커트|모자|머플러/i.test(name))return '아우터';
+ return '';
+}
 export const garmentStyles=['미니멀','클래식','시티보이','스트릿','고프코어','꾸안꾸'];
 const defaults={'아우터':['미니멀',3,3],'상의':['꾸안꾸',2,2],'하의':['미니멀',2,3],'신발':['꾸안꾸',2,2],'모자':['꾸안꾸',1,1],'가방':['미니멀',1,2]};
 const limit=v=>Math.min(5,Math.max(1,v));

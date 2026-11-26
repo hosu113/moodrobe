@@ -65,12 +65,12 @@ function widthAt(y,factors){
  const t=smooth(landmarks[j-1],landmarks[j],y);
  return factors[j-1]*(1-t)+factors[j]*t;
 }
-export function modelFigure(src,label){
- return '<div class="body-display" role="img" aria-label="'+escapeHTML(label)+'" data-source="'+escapeHTML(src)+'"><img class="figure-original" src="'+escapeHTML(src)+'" alt="" draggable="false"><canvas aria-hidden="true"></canvas></div>';
+export function modelFigure(src,label,previewKey=''){
+ return '<div class="body-display" role="img" aria-label="'+escapeHTML(label)+'" data-source="'+escapeHTML(src)+'"'+(previewKey?' data-preview-key="'+escapeHTML(previewKey)+'"':'')+'>'+(previewKey?'':'<img class="figure-original" src="'+escapeHTML(src)+'" alt="" draggable="false">')+'<canvas aria-hidden="true"></canvas></div>';
 }
-export function paintModel(host,profile){
+export function paintModel(host,profile,compose=null){
  if(!host)return;
- const src=host.dataset.source, request={src,profile:{...profile}};
+ const src=host.dataset.source, request={src,profile:{...profile},compose};
  pending.set(host,request);
  host.style.setProperty('--figure-height',(bodyDimensions(profile).heightFraction*100).toFixed(2)+'%');
  if(host.dataset.queued)return;
@@ -81,8 +81,11 @@ export function paintModel(host,profile){
   try{
    const asset=await loadSource(job.src);
    if(pending.get(host)!==job||!host.isConnected)return;
-   const canvas=host.querySelector('canvas'),base=asset.img,w=base.naturalWidth,h=base.naturalHeight;
-   const layer=skinLayer(asset,job.profile.skin),{factors}=bodyDimensions(job.profile,job.src.includes('-stocky-'));
+   const canvas=host.querySelector('canvas'),base=skinLayer(asset,job.profile.skin);
+   const layer=job.compose?await job.compose(base):base;
+   if(pending.get(host)!==job||!host.isConnected)return;
+   const w=layer.naturalWidth||layer.width,h=layer.naturalHeight||layer.height;
+   const {factors}=bodyDimensions(job.profile,job.src.includes('-stocky-'));
    const padded=Math.ceil(w*1.43);
    if(canvas.width!==padded||canvas.height!==h){canvas.width=padded;canvas.height=h;}
    const ctx=canvas.getContext('2d');ctx.clearRect(0,0,padded,h);
@@ -92,8 +95,14 @@ export function paintModel(host,profile){
     const width=w*widthAt((y+.5)/h,factors);
     ctx.drawImage(layer,0,y,w,1,(padded-width)/2,y,width,1);
    }
-   host.classList.add('painted');
+   host.classList.add('painted');host.dataset.previewStatus='ready';
    host.dataset.rendered=[job.profile.gender,job.profile.height,job.profile.weight,job.profile.build,job.profile.skin,job.profile.hair].join('/');
-  }catch{if(pending.get(host)===job)host.classList.remove('painted');}
+  }catch{
+   if(pending.get(host)===job){
+    host.classList.remove('painted');host.dataset.previewStatus='error';
+    const message=host.parentElement?.querySelector('[data-preview-message]');
+    if(job.compose&&message)message.textContent='상품 사진을 읽을 수 없어요. 옷장에서 사진을 다시 선택해 주세요.';
+   }
+  }
  });
 }
