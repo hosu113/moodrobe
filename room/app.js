@@ -185,8 +185,12 @@ function plannerPiece(item,tag){
 const ownedIds=()=>new Set(state.userItems.map(i=>i.id));
 function walkDialog(){
  const walk=day().walk||{},hour=walk.hour??Number((day().plan?.[1]?.time||'19:00').slice(0,2)),minutes=walk.minutes??15;
- const select=(id,label,values,value,suffix)=>fields(label,'<select id="'+id+'">'+values.map(n=>'<option value="'+n+'" '+(n===value?'selected':'')+'>'+n+suffix+'</option>').join('')+'</select>');
- dialog('walk','걷는 시간에 맞는 겉옷','<p>'+longDate(selectedDay)+'</p><div class="planner-inputs">'+select('walk-hour','출발 시각',Array.from({length:24},(_,n)=>n),hour,'시')+select('walk-minutes','야외에서 걷는 시간',walkingMinutes,minutes,'분')+'</div><div id="walk-result" aria-live="polite"></div>',footerClose());
+ const select=(id,label,values,value,suffix)=>{
+  const options=values.map(n=>'<option value="'+n+'" '+(n===value?'selected':'')+'>'+n+suffix+'</option>').join('');
+  return '<div class="walk-field"><label for="'+id+'">'+label+'</label><div class="planner-select"><select id="'+id+'">'+options+'</select></div></div>';
+ };
+ const date='<p class="walk-date">'+icon('calendar',16)+'<time datetime="'+esc(selectedDay)+'">'+esc(longDate(selectedDay))+'</time></p>';
+ dialog('walk','걷는 시간에 맞는 겉옷',date+'<div class="planner-inputs">'+select('walk-hour','출발 시각',Array.from({length:24},(_,n)=>n),hour,'시')+select('walk-minutes','야외에서 걷는 시간',walkingMinutes,minutes,'분')+'</div><section id="walk-result" aria-live="polite" aria-atomic="true"></section>',footerClose());
  updateWalk();
 }
 function walkSelection(){
@@ -194,10 +198,14 @@ function walkSelection(){
  return {hour,minutes,...walkingLayer({weather:weatherNow(),date:selectedDay,thermal:state.profile.thermal,hour,minutes,wardrobe:items(),ownedIds:ownedIds(),mood:mood()})};
 }
 function updateWalk(){
- const {layer,target,reason}=walkSelection();
+ const {layer,target,summary,advice}=walkSelection();
  const locked=day().locks.find(id=>itemById(id)?.cat==='아우터'&&id!==layer?.id);
- $('#walk-result').innerHTML='<p>'+esc(reason)+'</p>'+(layer?plannerPiece(layer,stockItems.has(layer.id)?'샘플':'내 옷'): '<p>'+(target?'추천할 겉옷이 옷장에 없어요.':'겉옷 없이 입기')+'</p>')+
-  (layer||!target?mk('apply-walk','오늘 착장에 적용',locked?'고정한 겉옷을 바꾸고 적용':'오늘 착장에 적용','btn primary'):'');
+ const piece=layer?plannerPiece(layer,stockItems.has(layer.id)?'샘플':'내 옷')
+  :'<p class="walk-empty">'+(target?'추천할 겉옷이 옷장에 없어요.':'겉옷 없이 입기')+'</p>';
+ const label=locked?'고정한 겉옷을 바꾸고 적용':'오늘 착장에 적용';
+ const apply=layer||!target?mk('apply-walk',label,label,'btn primary'):'';
+ $('#walk-result').innerHTML='<h3>추천 겉옷</h3><div class="walk-card"><p class="walk-conditions">'+esc(summary)+'</p>'+piece+
+  (advice?'<p class="walk-advice">'+esc(advice)+'</p>':'')+'</div>'+apply;
 }
 function applyWalk(){
  const {hour,minutes,layer,target}=walkSelection();if(target&&!layer)return;
@@ -215,7 +223,7 @@ function combosDialog(selected='',resume=false){
  comboBasis=selected;
  if(!resume){exampleCategory='';pickedExamples.clear();}
  const choices=state.candidates.map(i=>'<option value="'+esc(i.id)+'" '+(selected===i.id?'selected':'')+'>'+esc(i.name)+'</option>').join('');
- const selector='<div class="combo-filter"><label for="combo-candidate">조합 기준</label><div class="combo-select"><select id="combo-candidate" aria-describedby="combo-help"><option value="">내 옷만 사용</option>'+choices+'</select></div><p id="combo-help"></p></div>';
+ const selector='<div class="combo-filter"><label for="combo-candidate">조합 기준</label><div class="planner-select"><select id="combo-candidate"><option value="">내 옷만 사용</option>'+choices+'</select></div></div>';
  dialog('combos','추가 구매 없이 입을 수 있는 조합',selector+'<div id="combo-result"></div>',footerClose());
  updateCombos();
 }
@@ -244,10 +252,9 @@ function updateCombos(){
  fittingLooks=looks.map(look=>[...look,...pickedExamples.values()].sort((a,b)=>categories.indexOf(a.cat)-categories.indexOf(b.cat)));
  comboResults=candidate||missing.length?[]:looks;
  if(!missing.includes(exampleCategory))exampleCategory='';
- $('#combo-help').textContent=candidate?'선택한 후보 한 벌에 등록한 내 옷을 맞춰요.':'직접 등록했거나 구매를 완료한 옷끼리 조합해요.';
  const heading=missing.length?'부족한 품목':candidate?'후보 한 벌로 완성하는 조합':'내 옷으로 완성하는 조합';
  const buttons=missing.map(cat=>mk('style-examples',cat+' 추천 보기',esc(cat)+(pickedExamples.has(cat)?' ✓':'')+'<i aria-hidden="true"></i>','missing-chip','data-value="'+esc(cat)+'" aria-controls="style-examples" aria-expanded="'+(exampleCategory===cat)+'"')).join('');
- const missingPanel=missing.length?'<p class="combo-hint">품목을 누르면 이 조합에 어울리는 옷을 볼 수 있어요.</p><div class="missing-options">'+buttons+'</div><div id="style-examples" aria-live="polite">'+missingExamples(exampleCategory,(fittingLooks[0]||[]).filter(i=>i.cat!==exampleCategory),context)+'</div>':'';
+ const missingPanel=missing.length?'<div class="missing-options">'+buttons+'</div><div id="style-examples" aria-live="polite">'+missingExamples(exampleCategory,(fittingLooks[0]||[]).filter(i=>i.cat!==exampleCategory),context)+'</div>':'';
  const groups=fittingLooks.map((look,n)=>{
   if(!look.length)return '';
   const pieces=look.map(i=>{
@@ -258,9 +265,9 @@ function updateCombos(){
   const fitting=comboFitting.actionFor(look,gender);
   const actions=mk('try-combo','조합 '+(n+1)+' '+fitting.label,esc(fitting.label),'btn primary','data-value="'+n+'" data-generate="'+!!fitting.generate+'"')+
    (comboResults.length?mk('apply-combo','조합 '+(n+1)+' 적용','오늘 착장에 적용','btn','data-value="'+n+'"'):'');
-  return '<article class="combo-look"><h3>'+(missing.length?'피팅할 조합':'조합 '+(n+1))+'</h3>'+pieces+'<div class="combo-look-actions">'+actions+'</div>'+(fitting.generate?'<p class="combo-fit-cost">모델과 선택한 옷 사진으로 새 착장을 만들어요. 저장된 착장은 무료로 다시 볼 수 있어요.</p>':'')+'</article>';
+  return '<article class="combo-look"><h3>'+(missing.length?'피팅할 조합':'조합 '+(n+1))+'</h3>'+pieces+'<div class="combo-look-actions">'+actions+'</div></article>';
  }).join('');
- const register=missing.length?'<div class="combo-register"><span>이미 가지고 있는 옷인가요?</span>'+mk('register-owned','내 옷 등록',icon('plus',15)+'내 옷 등록','btn')+'</div>':'';
+ const register=missing.length?'<div class="combo-register">'+mk('register-owned','내 옷 등록',icon('plus',15)+'내 옷 등록','btn')+'</div>':'';
  const focused=document.activeElement?.closest('.missing-chip,.example-pick')?.dataset;
  $('#combo-result').innerHTML='<section class="combo-section"><h2>'+heading+'</h2>'+missingPanel+'</section>'+groups+register;
  if(focused)Array.from($('#combo-result').querySelectorAll('.missing-chip,.example-pick')).find(el=>el.dataset.action===focused.action&&el.dataset.id===focused.id&&el.dataset.value===focused.value)?.focus({preventScroll:true});

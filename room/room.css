@@ -198,7 +198,22 @@
 .fit-album-photo{display:grid;place-items:center}
 .fit-album-photo img{width:100%;height:min(55vh,32rem);object-fit:contain}
 .planner-entry{margin:.7rem 0}
-.planner-inputs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.7rem}
+.walk-date{display:flex;align-items:center;gap:.45rem;color:var(--soft);font-size:.94rem;font-weight:600;margin:0 0 1.35rem}
+.planner-inputs{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,8.75rem),1fr));gap:1rem}
+.walk-field{display:grid;align-content:start;min-width:0;gap:.45rem}
+.walk-field label{font-size:.9rem;font-weight:650;color:var(--soft);line-height:1.4}
+#walk-result{margin-top:1.5rem;padding-top:1.25rem;border-top:1px solid var(--line);display:grid;gap:.8rem}
+#walk-result h3{margin:0;font-size:1.1rem;letter-spacing:-.02em}
+.walk-card{display:grid;gap:.8rem;padding:1rem;border-radius:14px;border:1px solid var(--line);background:var(--surface)}
+.walk-conditions,.walk-advice,.walk-empty{margin:0}
+.walk-conditions,.walk-advice{font-size:.9rem;color:var(--soft)}
+.walk-conditions{font-variant-numeric:tabular-nums}
+.walk-card .planner-piece{margin:0;gap:.8rem}
+.walk-card .planner-piece img{width:3.5rem;height:3.5rem;flex:none}
+.walk-card .planner-piece small{font-size:.82rem;margin-bottom:.2rem}
+.walk-card .planner-piece strong,.walk-empty{font-size:1rem;font-weight:700;line-height:1.4}
+#walk-result .btn{justify-self:start}
+@media(max-width:480px){#walk-result .btn{justify-self:stretch}}
 .planner-piece{display:flex;align-items:center;gap:.7rem;margin:.55rem 0}
 .planner-piece img{width:3.2rem;height:3.2rem;object-fit:cover;border-radius:8px;background:var(--surface)}
 .planner-piece small,.planner-piece strong{display:block}.planner-piece small{color:var(--soft)}
@@ -206,20 +221,19 @@
 #combo-result h2{font-size:1.12rem}#walk-result p,#combo-result p{line-height:1.55}
 
 /* Wardrobe combinations */
-.drawer[data-panel="combos"] .sheet-scroll{padding:clamp(16px,2vw,28px);word-break:keep-all;overflow-wrap:anywhere}
+.drawer:is([data-panel="combos"],[data-panel="walk"]) .sheet-scroll{padding:clamp(16px,2vw,28px);word-break:keep-all;overflow-wrap:anywhere}
 .combo-filter{display:grid;gap:8px;margin-bottom:24px}
 .combo-filter label,.example-heading span{color:var(--soft);font-size:14px}
 .combo-filter label{font-weight:650}
-.combo-select{position:relative;min-width:0}
-.combo-select select{appearance:none;width:100%;min-height:46px;font-weight:650;font-size:16px;padding:10px 42px 10px 14px;text-overflow:ellipsis;border-radius:12px}
-.combo-select::after,.missing-chip i{width:7px;height:7px;border-right:1.6px solid currentColor;border-bottom:1.6px solid currentColor;transform:rotate(45deg);pointer-events:none}
-.combo-select::after{content:"";position:absolute;top:calc(50% - 5px);right:18px;color:var(--soft)}
-#combo-help,.combo-hint,.example-card p{color:var(--soft);font-size:14px;line-height:1.55;margin:0}
+.planner-select{position:relative;min-width:0}
+.planner-select select{appearance:none;width:100%;min-height:46px;font-weight:650;font-size:16px;padding:10px 42px 10px 14px;text-overflow:ellipsis;border-radius:12px}
+.planner-select::after,.missing-chip i{width:7px;height:7px;border-right:1.6px solid currentColor;border-bottom:1.6px solid currentColor;transform:rotate(45deg);pointer-events:none}
+.planner-select::after{content:"";position:absolute;top:calc(50% - 5px);right:18px;color:var(--soft)}
+.example-card p{color:var(--soft);font-size:14px;line-height:1.55;margin:0}
 #combo-result{display:grid;gap:20px}
 #combo-result h2,#combo-result h3,#combo-result h4{margin:0;line-height:1.4}
 #combo-result h2{font-size:20px;letter-spacing:-.025em}
 #combo-result h3{font-size:17px}
-#combo-result .combo-hint{margin-top:5px}
 .missing-options{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
 .missing-chip{display:inline-flex;gap:12px;align-items:center;min-height:42px;border:1px solid var(--line);border-radius:24px;background:var(--surface);color:var(--white);padding:8px 15px;font-size:15px;font-weight:650}
 .missing-chip i{margin-top:-3px;color:var(--soft)}
@@ -249,7 +263,6 @@
 .combo-picked-row{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .combo-picked-row .planner-piece{min-width:0}
 .combo-look-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:16px}
-.combo-fit-cost{margin:8px 0 0;color:var(--soft);font-size:13px}
 .combo-fit-stage{display:grid;grid-template-rows:minmax(0,1fr) auto;justify-items:center;gap:6px;height:clamp(290px,52svh,640px);margin:0;background:var(--studio,var(--surface));border:1px solid var(--line);border-radius:14px;padding:10px;overflow:hidden}
 .combo-fit-stage figcaption,.combo-fit-status p{color:var(--soft);font-size:14px}
 .combo-fit-photo{height:100%;width:100%;min-height:0;object-fit:contain}
