@@ -26,7 +26,10 @@ export function walkingLayer({weather, date, thermal, hour, minutes, wardrobe, o
   if (!target) tip = '겉옷 없이 가볍게 걷기 좋은 조건이에요.';
   else if (carry) tip = '일교차가 커요. 따뜻한 시간에는 벗어 들고 쌀쌀해지면 걸쳐요.';
   else if (minutes >= 30 && c.feel < 20) tip = '밖에서 오래 걷는 점을 고려해 보온을 높였어요.';
-  const reason = source + ' · 도보 ' + minutes + '분. ' + tip + (c.wet || c.snow ? ' 비나 눈에 대비해 우산도 챙기세요.' : '');
+  const summary = source + ' · 도보 ' + minutes + '분';
+  const rainTip = c.wet || c.snow ? '비나 눈에 대비해 우산도 챙기세요.' : '';
+  const advice = [target && (carry || (minutes >= 30 && c.feel < 20)) ? tip : '', rainTip].filter(Boolean).join(' ');
+  const reason = summary + '. ' + [tip, rainTip].filter(Boolean).join(' ');
 
   function score(item) {
     let value = -Math.abs((item.warmth || 2) - target) * 6;
@@ -36,7 +39,7 @@ export function walkingLayer({weather, date, thermal, hour, minutes, wardrobe, o
     return value;
   }
   const layer = target ? wardrobe.filter(item => item.cat === '아우터').sort((a, b) => score(b) - score(a))[0] : null;
-  return {target, layer, reason};
+  return {target, layer, reason, summary, advice};
 }
 
 export function wardrobeCombos({owned, candidate, gender, weather, date, thermal, mood, brief}) {
