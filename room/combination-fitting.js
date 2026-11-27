@@ -1,5 +1,5 @@
 import {escapeHTML as esc, hairChoices, normalizeSrc, viewNames} from './common.js';
-import {getViews, photoKey, stockModel} from './fitting.js';
+import {getViews, photoKey, stockModel, personalModel} from './fitting.js';
 import {completeFit, ensureFit} from './fit-library.js';
 
 export function createCombinationFitting({state, dialog, isOpen, persist}) {
@@ -9,9 +9,8 @@ export function createCombinationFitting({state, dialog, isOpen, persist}) {
 
   function profileFor(gender) {
     const profile = {...state.profile};
-    if (profile.gender !== gender) {
+    if (!personalModel(profile) && profile.gender !== gender) {
       profile.gender = gender;
-      profile.modelId = 'sample';
       profile.hair = state.hairByGender?.[gender] || hairChoices(gender)[0];
     }
     return profile;

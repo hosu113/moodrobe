@@ -24,7 +24,7 @@ export async function load(){
     if(d.automatic&&!d.comment&&!d.moodExplicit)d.mood='알아서';
    }
   }
-  if(!hairChoices(state.profile.gender).includes(state.profile.hair))state.profile.hair=hairChoices(state.profile.gender)[0];
+  if((!state.profile.modelId||state.profile.modelId==='sample')&&!hairChoices(state.profile.gender).includes(state.profile.hair))state.profile.hair=hairChoices(state.profile.gender)[0];
   return;}
  legacy=legacy||readLocal('moodrobe.prototype.v1');
  if(!legacy)return;

@@ -20,9 +20,22 @@ export async function imageUpload(file){
  const url=URL.createObjectURL(file);
  try{const img=await loadImage(url),ratio=Math.min(1,1200/Math.max(img.width,img.height));const c=document.createElement('canvas');c.width=Math.max(1,Math.round(img.width*ratio));c.height=Math.max(1,Math.round(img.height*ratio));c.getContext('2d').drawImage(img,0,0,c.width,c.height);return c.toDataURL('image/webp',.88);}finally{URL.revokeObjectURL(url)}
 }
+export const personalModel = profile => Boolean(profile.modelId && profile.modelId !== 'sample');
+export function modelPhoto(profile, models) {
+ if (!personalModel(profile)) return basePhoto(profile);
+ const model = models.find(m => m.id === profile.modelId);
+ return normalizeSrc(model?.views?.front) || normalizeSrc(model?.img);
+}
+const appearanceFields = ['height','weight','build','skin','hair'];
+export const appearanceOf = profile => Object.fromEntries(appearanceFields.map(k => [k,profile[k]]));
+export function personalAdjustments(profile, model) {
+ const baseline = model?.originalSettings || {...defaultProfile,hair:hairChoices(profile.gender)[0]};
+ return Object.fromEntries(appearanceFields.filter(k => String(profile[k]) !== String(baseline[k])).map(k => [k,profile[k]]));
+}
 export function fitRefs(items,state,focusId){
- const model=state.models.find(m=>m.id===state.profile.modelId);
- const refs=[{kind:'model',src:model?.views?.front||model?.img||basePhoto(state.profile)}];
+ const src=modelPhoto(state.profile,state.models);
+ if(!src)throw Error('등록한 전신 사진을 찾을 수 없어요. 나에서 피팅 모델을 다시 선택해 주세요.');
+ const refs=[{kind:'model',src}];
  const ordered=focusId?[...items.filter(i=>i.id===focusId),...items.filter(i=>i.id!==focusId)]:items;
  const groups=ordered.map(item=>{
   const photos=(item.photos||[]).filter(p=>normalizeSrc(p.src));
@@ -65,7 +78,10 @@ export async function requestFitSheet(items,state,signal,focusId,comparisonPose)
  const refs=[model,{kind:'pose'},...garments.slice(0,14)],votes={green:0,magenta:0};
  form.set('references',JSON.stringify(refs.map(({src,...meta})=>meta)));form.set('views','triptych');
  if(comparisonPose)form.set('comparison','true');
- form.set('profile',JSON.stringify(Object.fromEntries(sizes.map(k=>[k,state.profile[k]]))));
+ const personal=personalModel(state.profile);
+ if(personal)form.set('identity','personal');
+ const attributes=personal?personalAdjustments(state.profile,state.models.find(m=>m.id===state.profile.modelId)):Object.fromEntries(sizes.map(k=>[k,state.profile[k]]));
+ form.set('profile',JSON.stringify(attributes));
  for(const ref of refs){
   const photo=ref.kind==='pose'?(comparisonPose?await poseSheet(comparisonPose):await poseGuide(state.profile.gender)):await refJpeg(ref.src,ref.kind==='item'?votes:null);
   form.append('photo',photo,'ref.jpg');
