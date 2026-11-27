@@ -172,3 +172,22 @@
 .compare-angles button[aria-pressed=true]{background:var(--white);color:var(--bg)}
 .compare-fit p{margin:.65rem 0;line-height:1.55}.drawer[data-panel="compare"] .sheet-footer{flex-wrap:wrap}
 .update-cards .btn{margin-top:1rem}
+
+.plan-slot .custom-activity{grid-column:1/-1}
+.plan-slot .custom-activity[hidden],.fixed-thumb img[hidden]{display:none}
+.fixed-field{display:grid;align-content:start;gap:.4rem;min-width:0;font-weight:650}
+.fixed-picker{min-width:0}
+.compare-fixed .fixed-picker summary{display:flex;align-items:center;justify-content:space-between;gap:.5rem;list-style:none;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:.78rem .94rem;font-weight:500}
+.fixed-picker summary::-webkit-details-marker{display:none}
+.fixed-picker summary::after{content:"";width:.45rem;height:.45rem;flex:none;border:solid var(--soft);border-width:0 2px 2px 0;transform:rotate(45deg)}
+.fixed-picker[open] summary::after{transform:rotate(225deg)}
+.fixed-picker summary:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.fixed-menu{margin-top:.35rem;padding:.35rem;display:grid;grid-template-columns:minmax(0,1fr) clamp(58px,8vw,94px);gap:.45rem;align-items:start;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+.fixed-list{min-width:0;max-height:14rem;overflow-y:auto;overscroll-behavior:contain}
+.fixed-list button{width:100%;display:block;min-height:2.6rem;padding:.45rem .55rem;text-align:left;white-space:normal;overflow-wrap:anywhere;color:var(--white);font-weight:500}
+.fixed-list button[aria-pressed=true]{font-weight:750;box-shadow:inset 3px 0 var(--accent)}
+.fixed-list button:is(:hover,:focus-visible){background:var(--bg);outline-offset:-2px}
+.fixed-thumb{aspect-ratio:1;display:grid;place-items:center;overflow:hidden;border-radius:8px}
+.fixed-thumb:has(img:not([hidden])){background:var(--bg)}
+.fixed-thumb img{width:100%;height:100%;object-fit:contain}
+@media(max-width:570px){.compare-fixed>div{grid-template-columns:minmax(0,1fr)}}

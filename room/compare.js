@@ -1,4 +1,4 @@
-import {categories,escapeHTML as esc,viewNames} from './common.js';
+import {categories,escapeHTML as esc,normalizeSrc,viewNames} from './common.js';
 import {photoKey,getViews,stockModel,generateViews} from './fitting.js';
 
 export function comparisonOutfits(candidate,base,common){
@@ -36,13 +36,20 @@ export function createComparison({state,items,candidateById,stockItems,worn,dial
  const complete=views=>Object.keys(viewNames).every(a=>views[a]);
  function draw(){
   const s=session,c=s.candidate,all=items(),p=pair(),busy=p&&generating.has(p.rightKey);
-  const choice=(cat,value,shared=false)=>{
-   const optional=shared&&!['상의','하의','신발'].includes(cat);
-   const options=all.filter(i=>i.cat===cat).map(i=>'<option value="'+esc(i.id)+'" '+(value===i.id?'selected':'')+'>'+esc(i.name)+(stockItems().has(i.id)?' · 샘플':' · 내 옷')+'</option>');
-   if(optional)options.unshift('<option value="">사용 안 함</option>');
-   return '<label>'+esc(shared?cat:'비교할 '+cat)+'<select data-compare-slot="'+esc(shared?cat:'base')+'" '+(busy?'disabled':'')+'>'+options.join('')+'</select></label>';
+  const itemLabel=i=>i.name+(stockItems().has(i.id)?' · 샘플':' · 내 옷');
+  const baseOptions=all.filter(i=>i.cat===c.cat).map(i=>'<option value="'+esc(i.id)+'" '+(s.base===i.id?'selected':'')+'>'+esc(itemLabel(i))+'</option>');
+  let body='<label>'+esc('비교할 '+c.cat)+'<select data-compare-slot="base" '+(busy?'disabled':'')+'>'+baseOptions.join('')+'</select></label>';
+  const fixedPicker=cat=>{
+   const available=all.filter(i=>i.cat===cat),current=available.find(i=>i.id===s.fixed[cat]);
+   const title=current?itemLabel(current):'사용 안 함';
+   const option=(id,name)=>'<button type="button" data-action="fixed-choice" data-slot="'+esc(cat)+'" data-value="'+esc(id)+'" aria-pressed="'+((current?.id||'')===id)+'" '+(busy?'disabled':'')+'>'+esc(name)+'</button>';
+   const options=available.map(item=>option(item.id,itemLabel(item)));
+   if(!['상의','하의','신발'].includes(cat))options.unshift(option('','사용 안 함'));
+   const src=normalizeSrc(current?.img);
+   return '<div class="fixed-field"><span>'+esc(cat)+'</span><details class="fixed-picker" name="compare-fixed-choice" data-slot="'+esc(cat)+'">'+
+    '<summary aria-label="'+esc(cat+' 선택, '+title)+'">'+esc(title)+'</summary><div class="fixed-menu"><div class="fixed-list" aria-label="'+esc(cat)+'">'+options.join('')+'</div>'+
+    '<div class="fixed-thumb"><img '+(src?'src="'+esc(src)+'" alt="'+esc(current.name)+'"':'alt="" hidden')+'></div></div></details></div>';
   };
-  let body=choice(c.cat,s.base);
   if(!p){dialog('compare','내 옷과 비교',body+'<p class="empty">옷장에 같은 종류의 옷을 한 벌 추가한 뒤 비교해 주세요.</p>');return;}
   const [left,right]=existing(p);
   const pairReady=complete(left)&&complete(right),showModels=pairReady&&s.mode==='model';
@@ -52,7 +59,7 @@ export function createComparison({state,items,candidateById,stockItems,worn,dial
   const fixed=p.left.filter(i=>i.cat!==c.cat);
   body+='<div class="compare-pair">'+preview(stockItems().has(base.id)?'옷장 샘플':'내 옷',base,showModels?left:{})+preview('구매 후보',c,showModels?right:{})+'</div>';
   if(showModels)body+='<div class="compare-angles">'+Object.entries(viewNames).map(([a,label])=>'<button data-action="compare-angle" data-value="'+a+'" aria-pressed="'+(a===s.angle)+'">'+label+'</button>').join('')+'</div>';
-  body+='<details class="compare-fixed"><summary>두 착장에 고정한 옷</summary><p>'+esc(fixed.map(i=>i.name).join(' · '))+'</p><div>'+categories.filter(k=>k!==c.cat&&all.some(i=>i.cat===k)).map(k=>choice(k,s.fixed[k],true)).join('')+'</div></details>';
+  body+='<details class="compare-fixed"><summary>두 착장에 고정한 옷</summary><p>'+esc(fixed.map(i=>i.name).join(' · '))+'</p><div>'+categories.filter(k=>k!==c.cat&&all.some(i=>i.cat===k)).map(fixedPicker).join('')+'</div></details>';
   const needed=Number(!complete(left))+Number(!complete(right));
   if(needed)body+='<div class="compare-fit"><p>모델과 옷 사진을 OpenAI로 보내요. 새 착장 '+needed+'건을 생성하면 사이트의 API 크레딧을 사용해요.</p><button type="button" data-action="compare-fit" class="btn primary" '+(busy?'disabled':'')+'>'+(busy?'착장 생성 중…':'AI 착장 '+needed+'건 만들기')+'</button></div>';
   if(s.error)body+='<p class="error" role="alert">'+esc(s.error)+'</p>';
@@ -78,13 +85,30 @@ export function createComparison({state,items,candidateById,stockItems,worn,dial
   }catch(error){s.error=error.name==='TimeoutError'?'생성 시간이 초과됐어요. 저장된 사진은 다시 사용할 수 있어요.':(error.message||'생성하지 못했어요. 다시 시도해 주세요.');}
   finally{generating.delete(p.rightKey);if(isOpen()&&session)draw();}
  }
+ function previewOption(button){
+  const slot=button.closest('.fixed-picker'),img=slot?.querySelector('.fixed-thumb img');
+  if(!img||img.dataset.previewId===button.dataset.value)return;
+  const item=items().find(i=>i.id===button.dataset.value);
+  const src=normalizeSrc(item?.img);
+  img.dataset.previewId=button.dataset.value;
+  img.alt=src?item.name:'';
+  img.hidden=!src;
+  if(src)img.src=src;else img.removeAttribute('src');
+ }
  function select(slot,id){
   if(!session||generating.has(pair()?.rightKey))return;
   if(slot==='base')session.base=id;else session.fixed[slot]=id;
+  const previousScroll=document.querySelector('#drawer .sheet-scroll')?.scrollTop||0;
   session.error='';session.angle='front';draw();
+  if(slot!=='base'){
+   const fixed=document.querySelector('#drawer .compare-fixed');if(!fixed)return;
+   fixed.open=true;
+   fixed.closest('.sheet-scroll').scrollTop=previousScroll;
+   fixed.querySelector('.fixed-picker[data-slot="'+CSS.escape(slot)+'"] summary')?.focus({preventScroll:true});
+  }
  }
  function mode(value){if(value==='product'||value==='model'){session.mode=value;draw();}}
  function angle(value){if(viewNames[value]){session.angle=value;draw();}}
  function decision(value){const c=candidateById(session.candidate.id);if(c){c.decision=value;persist();draw();notify('비교 결과를 저장했어요.');}}
- return {start,fit,select,angle,mode,decision};
+ return {start,fit,select,previewOption,angle,mode,decision};
 }

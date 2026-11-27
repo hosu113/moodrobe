@@ -1,5 +1,5 @@
 import {createComparison} from './compare.js';
-import {activities,makePlan,planLabel,scorePlan,planReason} from './day-plan.js';
+import {activities,otherActivity,activityTextLimit,makePlan,planLabel,scorePlan,planReason} from './day-plan.js';
 import {updatesView} from './updates.js';
 import {$,escapeHTML as esc,icon,dayKey,dateAt,weekday,longDate,categories,moods,events,viewNames,looksFor,hairChoices,basePhoto,defaultProfile,findPreset,signature,notify,swatch,normalizeSrc} from './common.js';
 import {state,load,persist,getDay} from './store.js';
@@ -162,7 +162,13 @@ function quickLooks(){
 }
 function planDialog(){
  const [a,b]=day().plan||[{activity:'수업',time:'09:00'},{activity:'소개팅',time:'19:00'}];
- const row=(label,key,event)=>'<fieldset class="plan-slot"><legend>'+label+'</legend>'+fields('시간','<input type="time" name="'+key+'Time" value="'+esc(event.time)+'" required>')+fields('일정','<select name="'+key+'">'+opt(activities,event.activity)+'</select>')+'</fieldset>';
+ const row=(label,key,event)=>{
+  const custom=event.activity===otherActivity;
+  return '<fieldset class="plan-slot"><legend>'+label+'</legend>'+
+   fields('시간','<input type="time" name="'+key+'Time" value="'+esc(event.time)+'" required>')+
+   fields('일정','<select name="'+key+'" data-plan-activity>'+opt(activities,event.activity)+'</select>')+
+   '<label class="custom-activity" '+(custom?'':'hidden')+'>일정 직접 입력<input name="'+key+'Text" aria-label="'+label+' 직접 입력" maxlength="'+activityTextLimit+'" placeholder="예: 동아리 공연" value="'+esc(event.description||'')+'" '+(custom?'required':'disabled')+'></label></fieldset>';
+ };
  dialog('day-plan','두 일정에 한 벌', '<form id="plan-form"><p class="muted">갈아입기 어려운 날의 두 약속을 시간순으로 골라 주세요.</p>'+row('첫 번째 일정','first',a)+row('두 번째 일정','second',b)+'<p class="error" role="alert" id="form-error"></p></form>',
   (day().plan?mk('clear-plan','두 일정 해제','일정 해제','btn'):footerClose())+'<button class="btn primary" form="plan-form">한 벌 추천받기</button>');
 }
@@ -465,6 +471,7 @@ async function act(b){
  case 'edit':return addForm(detailId);
  case 'compare':return comparison.start(detailId);
  case 'compare-mode':return comparison.mode(value);
+ case 'fixed-choice':return comparison.select(b.dataset.slot,value);
  case 'compare-angle':return comparison.angle(value);
  case 'compare-fit':return comparison.fit();
  case 'compare-decision':return comparison.decision(value);
@@ -490,6 +497,33 @@ async function act(b){
  case 'remove-record':{if(type==='saved')state.saved=state.saved.filter(r=>r.id!==id);else for(const [k,r] of Object.entries(state.history))if(r.id===id)delete state.history[k];persist();return render();}
  }
 }
+const drawer=$('#drawer');
+function previewFixedOption(event){
+ const button=event.target.closest('[data-action="fixed-choice"]');
+ if(button)comparison.previewOption(button);
+}
+drawer.addEventListener('pointerover',previewFixedOption);
+drawer.addEventListener('focusin',previewFixedOption);
+drawer.addEventListener('toggle',event=>{
+ const picker=event.target;
+ if(picker.matches?.('.fixed-picker[open]')){
+  const selected=picker.querySelector('[aria-pressed="true"]');
+  if(selected)comparison.previewOption(selected);
+ }
+},true);
+drawer.addEventListener('keydown',event=>{
+ const picker=event.target.closest('.fixed-picker[open]');if(!picker)return;
+ if(event.key==='Escape'){
+  event.preventDefault();event.stopPropagation();picker.open=false;picker.querySelector('summary').focus();return;
+ }
+ const keys=['ArrowDown','ArrowUp','Home','End'];
+ if(!keys.includes(event.key))return;
+ const options=[...picker.querySelectorAll('button:not(:disabled)')];
+ if(!options.length)return;
+ event.preventDefault();const index=options.indexOf(event.target);
+ const next=event.key==='Home'?0:event.key==='End'?options.length-1:event.key==='ArrowDown'?(index+1)%options.length:(index<=0?options.length-1:index-1);
+ options[next].focus();
+});
 document.addEventListener('click',e=>{
  const btn=e.target.closest('button');if(!btn)return;
  if(btn.dataset.nav){savedSnapshot=null;return go(btn.dataset.nav);}
@@ -505,6 +539,12 @@ document.addEventListener('input',e=>{const el=e.target;if(el.form?.id==='item-f
  if(el.dataset.slider==='profile'&&['height','weight'].includes(el.dataset.field))paintModel($('.profile-stage .body-display'),{...state.profile,[el.dataset.field]:Number(el.value)});});
 document.addEventListener('change',async e=>{
  const el=e.target;try{
+ if(el.matches('[data-plan-activity]')){
+  const input=el.form.elements[el.name+'Text'],show=el.value===otherActivity;
+  input.closest('label').hidden=!show;input.disabled=!show;input.required=show;
+  if(show)input.focus();
+  return;
+ }
  if(el.dataset.compareSlot)return comparison.select(el.dataset.compareSlot,el.value);
  if(el.form?.id==='item-form'&&el.name==='cat')el.form.dataset.categoryChosen='1';
  if(el.id==='date-picker')return setDate(el.value);
@@ -531,7 +571,7 @@ document.addEventListener('submit',async e=>{
  const f=e.target;e.preventDefault();const data=new FormData(f);const val=k=>String(data.get(k)||'').trim();
  try{
  if(f.id==='plan-form'){
-  const plan=makePlan(val('first'),val('firstTime'),val('second'),val('secondTime'));
+  const plan=makePlan(val('first'),val('firstTime'),val('second'),val('secondTime'),val('firstText'),val('secondText'));
   prepareChange();day().plan=plan;day().comment=planLabel(plan);day().automatic=true;
   suggest();persist();closeDialog();render();notify('두 일정에 맞는 한 벌을 골랐어요.');return;
  }
