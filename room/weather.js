@@ -28,7 +28,9 @@ export async function refreshWeather(place,auto,change){
   for(const [i,day] of daily.time.entries()){
    const j=hourly.time.indexOf(day+'T12:00'),now=day===current.time.slice(0,10);
    const code=now?current.weather_code:daily.weather_code[i];
-   fresh[day]={code,label:Number.isFinite(code)?codes(code)[0]:'',icon:codes(code)[1],high:num(daily.temperature_2m_max[i]),low:num(daily.temperature_2m_min[i]),feel:num(now?current.apparent_temperature:hourly.apparent_temperature[j]),humidity:num(now?current.relative_humidity_2m:hourly.relative_humidity_2m[j]),rain:num(daily.precipitation_probability_max[i]),wind:num(now?current.wind_speed_10m:hourly.wind_speed_10m[j]),example:false};
+   const first=hourly.time.indexOf(day+'T00:00');
+   const hourlyFeels=first<0?[]:hourly.apparent_temperature.slice(first,first+24).map(num);
+   fresh[day]={hourlyFeels,code,label:Number.isFinite(code)?codes(code)[0]:'',icon:codes(code)[1],high:num(daily.temperature_2m_max[i]),low:num(daily.temperature_2m_min[i]),feel:num(now?current.apparent_temperature:hourly.apparent_temperature[j]),humidity:num(now?current.relative_humidity_2m:hourly.relative_humidity_2m[j]),rain:num(daily.precipitation_probability_max[i]),wind:num(now?current.wind_speed_10m:hourly.wind_speed_10m[j]),example:false};
   }
   weather.days=fresh;weather.loading=false;weather.place=name;weather.source=source;weather.live=true;change();
  };

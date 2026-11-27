@@ -13,14 +13,15 @@ const upcoming = [
   ['입어본 뒤 다음 추천에 반영', '수업부터 저녁 약속까지 실제로 입었는지, 추웠거나 너무 차려입은 느낌이었는지 짧게 남겨 다음 추천에 반영해요.']
 ];
 export function updatesView() {
-  const cards = priorities.map(([title, body]) => '<article><h3>'+title+'</h3><p>'+body+'</p></article>').join('');
+  const actions=['<button class="btn" data-nav="candidates">구매 후보 열기</button>','<button class="btn" data-action="open-day-plan">두 일정 입력하기</button>','<button class="btn" data-nav="candidates">비교할 후보 고르기</button>'];
+  const cards=priorities.map(([title,body],i)=>'<article><h3>'+title+'</h3><p>'+body+'</p>'+actions[i]+'</article>').join('');
   const list = upcoming.map(([title, body]) => '<details><summary>'+title+'</summary><p>'+body+'</p></details>').join('');
-  return '<section class="updates-page"><header><h1 tabindex="-1">업데이트 계획</h1><p>수업이 끝나고 바로 약속에 가는 날, 지금 가진 옷으로 충분한지 알아보는 기능을 준비하고 있어요.</p></header>'+
-    '<section><h2>먼저 준비할 기능 <small>3가지</small></h2><div class="update-cards">'+cards+'</div></section>'+
+  return '<section class="updates-page"><header><h1 tabindex="-1">업데이트 계획</h1><p>지금 사용할 수 있는 기능과 다음 업데이트를 확인하세요.</p></header>'+
+    '<section><h2>지금 사용할 수 있는 기능 <small>3가지</small></h2><div class="update-cards">'+cards+'</div></section>'+
     '<section><h2>이후 추가할 기능 <small>7가지</small></h2><div class="update-list">'+list+'</div></section>'+
-    '<section><h2>기존 화면은 이렇게 개선할 예정이에요</h2><dl class="update-changes">'+
-    '<div><dt>오늘</dt><dd>시작할 때 ‘오늘 뭐 입지’와 ‘살까 말까 · 내 옷과 비교’ 중에서 고를 수 있게 해요. 일정에는 낮과 저녁 약속을 각각 입력해요.</dd></div>'+
+    '<section><h2>화면별 사용 방법</h2><dl class="update-changes">'+
+    '<div><dt>오늘</dt><dd>‘두 일정에 한 벌’에서 두 약속의 시간과 종류를 정하고 한 벌을 추천받아요.</dd></div>'+
     '<div><dt>옷장</dt><dd>쇼핑몰에서 가져온 상품은 구매 후보로 저장해요. 비교 뒤에는 ‘기존 옷 입기’, ‘후보 보관’, ‘구매했어요’ 중 하나를 선택해요.</dd></div>'+
     '<div><dt>피팅 화면</dt><dd>두 착장의 모델·배경·화면 배율을 맞춰요. 앞·옆·뒤를 누르면 두 모델이 함께 돌아가고, 바꿔 입힌 옷 이름을 표시해요.</dd></div></dl></section>'+
-    '<section class="update-note"><h2>피팅 이용 방식</h2><p>상품 사진 비교와 날씨·일정 추천은 무료로 이용하고, AI 모델 피팅은 비용을 확인한 뒤 건별로 선택하는 방향으로 준비해요. 저장된 결과는 다시 열어볼 수 있게 할 예정이에요.</p></section></section>';
+    '<section class="update-note"><h2>피팅 이용 방식</h2><p>상품 사진 비교와 두 일정 추천은 무료예요. 비교에서 AI 피팅을 선택하면 표시된 건수만큼 사이트 API 크레딧을 써요. 같은 조건으로 저장된 결과는 다시 열어볼 수 있어요.</p></section></section>';
 }

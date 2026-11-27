@@ -2,7 +2,7 @@ import {defaultProfile, initialPreset, femaleInitial, hairChoices, dayKey, notif
 
 const dbName='moodrobe-wardrobe', key='dressing-room-v5', fallbackKey='moodrobe.dressing-room.v5';
 let db=null;
-const fresh=()=>({profile:{...defaultProfile},models:[],userItems:[],edits:{},hidden:[],days:{},saved:[],history:{},photos:{},location:'배방읍',autoLocation:true,legacyCount:0});
+const fresh=()=>({profile:{...defaultProfile},models:[],userItems:[],candidates:[],edits:{},hidden:[],days:{},saved:[],history:{},photos:{},location:'배방읍',autoLocation:true,legacyCount:0});
 export const state=fresh();
 function readDB(key){return new Promise((resolve,reject)=>{const req=db.transaction('state').objectStore('state').get(key);req.onsuccess=()=>resolve(req.result);req.onerror=()=>reject(req.error);});}
 function readLocal(name){try{return JSON.parse(localStorage.getItem(name)||'null')}catch{return null}}
@@ -46,5 +46,5 @@ export function getDay(key=dayKey(new Date()),gender=state.profile.gender){
  const storageKey=gender==='여성'?'여성/'+key:key;
  if(state.days[storageKey])return state.days[storageKey];
  const other=state.days[gender==='여성'?key:'여성/'+key];
- return state.days[storageKey]={ids:[...(gender==='여성'?femaleInitial:initialPreset)],mood:other?.moodExplicit?other.mood:'알아서',moodExplicit:!!other?.moodExplicit,automatic:true,comment:other?.comment||'',manualWeather:other?.manualWeather,locks:[],reason:'',cycle:0};
+ return state.days[storageKey]={ids:[...(gender==='여성'?femaleInitial:initialPreset)],mood:other?.moodExplicit?other.mood:'알아서',moodExplicit:!!other?.moodExplicit,automatic:true,comment:other?.comment||'',plan:other?.plan?.map(e=>({...e})),manualWeather:other?.manualWeather,locks:[],reason:'',cycle:0};
 }

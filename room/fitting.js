@@ -47,25 +47,27 @@ async function refJpeg(src,votes){
 const poseGuides=new Map();
 function poseGuide(gender){
  const look=gender==='여성'?'w-knit':'puffer';
- return cached(poseGuides,look,async()=>{
+ return cached(poseGuides,look,()=>poseSheet(Object.fromEntries(['front','side','back'].map(a=>[a,'/room/looks/'+look+'/'+a+'.webp']))),2);
+}
+async function poseSheet(views){
   const sheet=surface(1536,1024),ctx=sheet.getContext('2d');
   ctx.fillStyle='#e3e1da';ctx.fillRect(0,0,sheet.width,sheet.height);
-  const images=await Promise.all(['front','side','back'].map(a=>loadBitmap('/room/looks/'+look+'/'+a+'.webp')));
+  const images=await Promise.all(['front','side','back'].map(a=>loadBitmap(views[a])));
   images.forEach((im,i)=>{
    const scale=Math.min(512/im.width,1024/im.height),w=im.width*scale,h=im.height*scale;
    ctx.drawImage(im,i*512+(512-w)/2,(1024-h)/2,w,h);
   });
   return new Promise((resolve,reject)=>sheet.toBlob(blob=>blob?resolve(blob):reject(Error('기본 착장 포즈를 읽을 수 없어요.')),'image/jpeg',.90));
- },2);
 }
-export async function generateViews(items,state,signal,focusId){
+export async function generateViews(items,state,signal,focusId,comparisonPose){
  const form=new FormData(),[model,...garments]=fitRefs(items,state,focusId);
  // All garment fronts precede detail shots. Reserve one of the 16 inputs for the pose guide.
  const refs=[model,{kind:'pose'},...garments.slice(0,14)],votes={green:0,magenta:0};
  form.set('references',JSON.stringify(refs.map(({src,...meta})=>meta)));form.set('views','triptych');
+ if(comparisonPose)form.set('comparison','true');
  form.set('profile',JSON.stringify(Object.fromEntries(sizes.map(k=>[k,state.profile[k]]))));
  for(const ref of refs){
-  const photo=ref.kind==='pose'?await poseGuide(state.profile.gender):await refJpeg(ref.src,ref.kind==='item'?votes:null);
+  const photo=ref.kind==='pose'?(comparisonPose?await poseSheet(comparisonPose):await poseGuide(state.profile.gender)):await refJpeg(ref.src,ref.kind==='item'?votes:null);
   form.append('photo',photo,'ref.jpg');
  }
  const screen=votes.green<votes.magenta?'green':'magenta';form.set('screen',screen);
