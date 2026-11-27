@@ -69,6 +69,19 @@ const outlines={
 function clipFallback(ctx,cat,d){
  const points=outlines[cat];ctx.beginPath();points.forEach(([x,y],i)=>ctx[i?'lineTo':'moveTo'](d.x+x*d.w,d.y+y*d.h));ctx.closePath();ctx.clip();
 }
+// A flat-lay pullover may have its empty hood standing upright. Compress that
+// portion into the collar so the shoulder seam meets the model's shoulders.
+function uprightHoodHeight(image){
+ if(!image.getContext)return 0;
+ const {width:w,height:h}=image;
+ const data=image.getContext('2d').getImageData(0,0,w,h).data;
+ for(let y=0;y<h*.4;y+=2){
+  let left=w,right=-1;
+  for(let x=0;x<w;x++)if(data[(y*w+x)*4+3]>96){left=Math.min(left,x);right=x;}
+  if(right-left>w*.54)return y>h*.10?y:0;
+ }
+ return 0;
+}
 function drawProduct(ctx,item,cut,profile,angle){
  const d=dimensions(item.cat,item.name,profile,angle),img=cut.image;
  ctx.save();
@@ -76,13 +89,22 @@ function drawProduct(ctx,item,cut,profile,angle){
  if(item.cat==='아우터'||item.cat==='상의'){
   // Bring the flat-lay cuffs closer to the wrists while preserving the center print and zipper.
   // Sleeves keep their own photographed proportions; the body and collar share one centre line.
+  const hood=angle==='front'&&cut.clear&&/후디|후드티|후드|hood/i.test(item.name)?uprightHoodHeight(img):0;
+  const collar=hood?d.h*.075:0;
+  const sourceY=y=>hood?(y<collar?hood*y/collar:hood+(img.height-hood)*(y-collar)/(d.h-collar)):y*img.height/d.h;
   for(let y=0;y<d.h;y+=5){
-   const t=y/d.h,width=d.w*(1-.085*Math.max(0,(t-.26)/.74));
-   const sy=t*img.height;
+   const t=y/d.h,width=d.w*(hood?1.12:1)*(1-.085*Math.max(0,(t-.26)/.74));
+   const sy=sourceY(y);
    const band=Math.min(5,d.h-y);
-   ctx.drawImage(img,0,sy,img.width,band*img.height/d.h,d.x+(d.w-width)/2,d.y+y,width,band+.25);
+   ctx.drawImage(img,0,sy,img.width,sourceY(y+band)-sy,d.x+(d.w-width)/2,d.y+y,width,band+.25);
   }
  }else if(item.cat==='신발'&&angle==='front'){
+  if(item.pairedFront){
+   const half=Math.floor(img.width/2),foot=d.w*.35;
+   ctx.drawImage(img,0,0,half,img.height,d.x+8,d.y,foot,d.h);
+   ctx.drawImage(img,half,0,img.width-half,img.height,d.x+d.w-foot-8,d.y,foot,d.h);
+   ctx.restore();return;
+  }
   const pair=img.width/img.height>1.12;
   const sampleWidth=pair?Math.ceil(img.width*.54):img.width;
   const foot=d.w*.35;
