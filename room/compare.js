@@ -1,5 +1,7 @@
 import {categories,escapeHTML as esc,normalizeSrc,viewNames} from './common.js';
-import {photoKey,getViews,stockModel,generateViews} from './fitting.js';
+import {photoKey,getViews,stockModel} from './fitting.js';
+
+import {ensureFit,completeFit} from './fit-library.js';
 
 export function comparisonOutfits(candidate,base,common){
  const shared=common.filter(item=>item&&item.cat!==candidate.cat);
@@ -27,13 +29,13 @@ export function createComparison({state,items,candidateById,stockItems,worn,dial
   const base=byId.get(session.base);if(!base)return null;
   const [left,right]=comparisonOutfits(session.candidate,base,Object.values(session.fixed).map(id=>byId.get(id)).filter(Boolean));
   const profile={...state.profile},leftKey=photoKey(left,profile),rightKey=photoKey(right,profile);
-  return {left,right,profile,leftKey,rightKey:'compare::'+leftKey+'::'+rightKey};
+  return {left,right,profile,leftKey,rightKey};
  }
  function existing(p){
   const left=stockModel(p.profile)?getViews(p.left,{...state,profile:p.profile}):state.photos[p.leftKey]||{};
   return [left,state.photos[p.rightKey]||{}];
  }
- const complete=views=>Object.keys(viewNames).every(a=>views[a]);
+ const complete=completeFit;
  function draw(){
   const s=session,c=s.candidate,all=items(),p=pair(),busy=p&&generating.has(p.rightKey);
   const itemLabel=i=>i.name+(stockItems().has(i.id)?' · 샘플':' · 내 옷');
@@ -75,12 +77,10 @@ export function createComparison({state,items,candidateById,stockItems,worn,dial
    const snapshot={...state,profile:p.profile};
    let [left,right]=existing(p);
    if(!complete(left)){
-    left=await generateViews(p.left,snapshot,AbortSignal.timeout(240000),referenceId);
-    state.photos[p.leftKey]={...left,origins:{front:'pose',side:'pose',back:'pose'},at:Date.now()};persist();
+    left=await ensureFit({items:p.left,state:snapshot,focusId:referenceId,existing:left,signal:AbortSignal.timeout(240000)});persist();
    }
    if(!complete(right)){
-    right=await generateViews(p.right,snapshot,AbortSignal.timeout(240000),focus,left);
-    state.photos[p.rightKey]={...right,at:Date.now()};persist();
+    await ensureFit({items:p.right,state:snapshot,focusId:focus,comparisonPose:left,existing:right,signal:AbortSignal.timeout(240000)});persist();
    }
   }catch(error){s.error=error.name==='TimeoutError'?'생성 시간이 초과됐어요. 저장된 사진은 다시 사용할 수 있어요.':(error.message||'생성하지 못했어요. 다시 시도해 주세요.');}
   finally{generating.delete(p.rightKey);if(isOpen()&&session)draw();}

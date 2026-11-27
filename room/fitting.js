@@ -59,7 +59,7 @@ async function poseSheet(views){
   });
   return new Promise((resolve,reject)=>sheet.toBlob(blob=>blob?resolve(blob):reject(Error('기본 착장 포즈를 읽을 수 없어요.')),'image/jpeg',.90));
 }
-export async function generateViews(items,state,signal,focusId,comparisonPose){
+export async function requestFitSheet(items,state,signal,focusId,comparisonPose){
  const form=new FormData(),[model,...garments]=fitRefs(items,state,focusId);
  // All garment fronts precede detail shots. Reserve one of the 16 inputs for the pose guide.
  const refs=[model,{kind:'pose'},...garments.slice(0,14)],votes={green:0,magenta:0};
@@ -74,7 +74,10 @@ export async function generateViews(items,state,signal,focusId,comparisonPose){
  const res=await fetch('/api/try-on',{method:'POST',body:form,signal});const data=await res.json().catch(()=>({}));
  if(!res.ok)throw Error(data.error||'착장 사진을 만들 수 없어요. 다시 시도해 주세요.');
  if(!normalizeSrc(data.photo))throw Error('착장 사진을 받지 못했어요.');
- const im=await loadImage(data.photo);if(im.width<=im.height)throw Error('세 방향 사진의 비율을 확인할 수 없어요.');
+ return {photo:data.photo,screen};
+}
+export async function splitFitSheet({photo:sheet,screen}){
+ const im=await loadImage(sheet);if(im.width<=im.height)throw Error('세 방향 사진의 비율을 확인할 수 없어요.');
  return Object.fromEntries(['front','side','back'].map((angle,j)=>{
   const x=Math.round(j*im.width/3),w=Math.round((j+1)*im.width/3)-x,c=surface(w,im.height);
   c.getContext('2d').drawImage(im,x,0,w,im.height,0,0,w,im.height);
