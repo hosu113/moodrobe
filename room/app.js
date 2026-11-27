@@ -210,7 +210,7 @@ let comboResults=[];
 let exampleCategory='', comboBasis='', comboGender='';
 const pickedExamples=new Map();
 let offeredExamples=[], fittingLooks=[];
-const comboFitting=createCombinationFitting({state,catalog:()=>stockItems,dialog,isOpen:()=>modal==='combo-fitting',persist});
+const comboFitting=createCombinationFitting({state,dialog,isOpen:()=>modal==='combo-fitting',persist});
 function combosDialog(selected='',resume=false){
  comboBasis=selected;
  if(!resume){exampleCategory='';pickedExamples.clear();}
@@ -255,9 +255,10 @@ function updateCombos(){
    return '<div class="combo-picked-row">'+plannerPiece(i,picked?'AI 추천':i.id===candidate?.id?'구매 후보':'내 옷')+
     (picked?mk('unpick-example',i.name+' 선택 해제',icon('close',16),'icon-button','data-cat="'+esc(i.cat)+'"'):'')+'</div>';
   }).join('');
-  const actions=mk('try-combo','조합 '+(n+1)+' 모델에 입혀보기','모델에 입혀보기','btn primary','data-value="'+n+'"')+
+  const fitting=comboFitting.actionFor(look,gender);
+  const actions=mk('try-combo','조합 '+(n+1)+' '+fitting.label,esc(fitting.label),'btn primary','data-value="'+n+'" data-generate="'+!!fitting.generate+'"')+
    (comboResults.length?mk('apply-combo','조합 '+(n+1)+' 적용','오늘 착장에 적용','btn','data-value="'+n+'"'):'');
-  return '<article class="combo-look"><h3>'+(missing.length?'피팅할 조합':'조합 '+(n+1))+'</h3>'+pieces+'<div class="combo-look-actions">'+actions+'</div></article>';
+  return '<article class="combo-look"><h3>'+(missing.length?'피팅할 조합':'조합 '+(n+1))+'</h3>'+pieces+'<div class="combo-look-actions">'+actions+'</div>'+(fitting.generate?'<p class="combo-fit-cost">모델과 선택한 옷 사진으로 새 착장을 만들어요. 저장된 착장은 무료로 다시 볼 수 있어요.</p>':'')+'</article>';
  }).join('');
  const register=missing.length?'<div class="combo-register"><span>이미 가지고 있는 옷인가요?</span>'+mk('register-owned','내 옷 등록',icon('plus',15)+'내 옷 등록','btn')+'</div>':'';
  const focused=document.activeElement?.closest('.missing-chip,.example-pick')?.dataset;
@@ -569,7 +570,7 @@ async function act(b){
   return updateCombos();
  }
  case 'unpick-example':pickedExamples.delete(cat);return updateCombos();
- case 'try-combo':return comboFitting.open(fittingLooks[Number(value)],comboGender);
+ case 'try-combo':return comboFitting.open(fittingLooks[Number(value)],comboGender,b.dataset.generate==='true');
  case 'combo-edit':return combosDialog(comboBasis,true);
  case 'combo-fit-angle':return comboFitting.setAngle(value);
  case 'combo-fit-ai':return comboFitting.generate();

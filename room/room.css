@@ -249,15 +249,15 @@
 .combo-picked-row{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .combo-picked-row .planner-piece{min-width:0}
 .combo-look-actions{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin-top:16px}
-.combo-fit-stage{position:relative;display:grid;place-items:center;height:clamp(290px,52svh,640px);background:var(--studio,var(--surface));border:1px solid var(--line);border-radius:14px;padding:0 10px 32px;overflow:hidden}
-.combo-fit-stage [data-preview-message]{position:absolute;bottom:8px;text-align:center;padding:0 12px;color:var(--soft);font-size:13px}
-.combo-fit-photo{height:100%;min-height:0;max-width:100%;object-fit:contain}
+.combo-fit-cost{margin:8px 0 0;color:var(--soft);font-size:13px}
+.combo-fit-stage{display:grid;grid-template-rows:minmax(0,1fr) auto;justify-items:center;gap:6px;height:clamp(290px,52svh,640px);margin:0;background:var(--studio,var(--surface));border:1px solid var(--line);border-radius:14px;padding:10px;overflow:hidden}
+.combo-fit-stage figcaption,.combo-fit-status p{color:var(--soft);font-size:14px}
+.combo-fit-photo{height:100%;width:100%;min-height:0;object-fit:contain}
 .combo-fit-names{margin:14px 0;font-weight:650;line-height:1.55}
-.combo-fit-generate{border-top:1px solid var(--line);padding-top:14px;display:grid;justify-items:start;gap:9px}
-.combo-fit-generate p{font-size:14px;color:var(--soft);line-height:1.6}
+.combo-fit-status{display:grid;justify-items:center;gap:10px;text-align:center;padding:42px 16px;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+.combo-fit-status p{margin:0}
+.combo-fit-spinner{height:24px;width:24px;border-radius:50%;border:2px solid var(--line);border-top-color:var(--accent);animation:combo-spin 1s linear infinite}
+@keyframes combo-spin{to{transform:rotate(1turn)}}
+@media(prefers-reduced-motion:reduce){.combo-fit-spinner{animation:none}}
 .example-card:has(.example-pick){position:relative}
 .example-pick::after{content:"";position:absolute;inset:0;border-radius:14px}
-
-.combo-fit-stage{grid-template-rows:minmax(0,1fr);grid-template-columns:minmax(0,1fr)}
-.combo-fit-stage .body-display{min-height:0;min-width:0;overflow:hidden}
-.combo-fit-stage [data-preview-message]{z-index:1;left:8px;right:8px;min-height:18px;margin:0}

@@ -1,72 +1,92 @@
 import {escapeHTML as esc, hairChoices, normalizeSrc, viewNames} from './common.js';
-import {getViews, photoKey} from './fitting.js';
+import {getViews, photoKey, stockModel} from './fitting.js';
 import {completeFit, ensureFit} from './fit-library.js';
-import {localPlan, composeLocal} from './local-fit.js';
-import {modelFigure, paintModel} from './model-preview.js';
 
-export function createCombinationFitting({state, catalog, dialog, isOpen, persist}) {
+export function createCombinationFitting({state, dialog, isOpen, persist}) {
   let session;
   const generating = new Set();
+  const angles = Object.keys(viewNames);
 
-  function open(items, gender) {
-    if (!items?.length) return;
+  function profileFor(gender) {
     const profile = {...state.profile};
     if (profile.gender !== gender) {
       profile.gender = gender;
       profile.modelId = 'sample';
       profile.hair = state.hairByGender?.[gender] || hairChoices(gender)[0];
     }
-    session = {items, profile, angle:'front', key:photoKey(items, profile), error:''};
+    return profile;
+  }
+
+  function wornPhotos(items, profile) {
+    const archive = state.photos[photoKey(items, profile)] || {};
+    const views = getViews(items, {...state, profile});
+    const defaultHair = hairChoices(profile.gender)[0];
+    const stockBody = stockModel({...profile, hair:defaultHair}) && items.every(item => !Number(item.revision));
+    return Object.fromEntries(angles.map(angle => {
+      const preset = views[angle];
+      const matchingHair = profile.hair === defaultHair || preset.startsWith('/room/hair/');
+      return [angle, normalizeSrc(archive[angle]) || (stockBody && matchingHair ? preset : '')];
+    }));
+  }
+
+  function actionFor(items, gender) {
+    const profile = profileFor(gender);
+    if (Object.values(wornPhotos(items, profile)).some(Boolean)) return {label:'착장 사진 보기'};
+    if (generating.has(photoKey(items, profile))) return {label:'생성 중인 착장 보기'};
+    return {label:'AI로 모델에 입혀보기 · 크레딧 사용', generate:true};
+  }
+
+  function open(items, gender, allowGeneration) {
+    if (!items?.length) return;
+    const profile = profileFor(gender);
+    const photos = wornPhotos(items, profile);
+    const angle = angles.find(a => photos[a]);
+    session = {items, profile, angle:angle || 'front', key:photoKey(items, profile), error:''};
+    if (allowGeneration && !angle && !generating.has(session.key)) return generate();
     draw();
   }
 
   function draw() {
-    const {items, profile, key, angle, error} = session;
-    const saved = getViews(items, {...state, profile});
-    const source = normalizeSrc(saved[angle]);
-    const plan = source ? null : localPlan(items, profile, angle, catalog(), state.models.find(m => m.id === profile.modelId));
+    const {items, profile, key, error} = session;
+    const saved = wornPhotos(items, profile);
+    const available = angles.filter(a => saved[a]);
+    const angle = saved[session.angle] ? session.angle : available[0];
     const names = items.map(i => i.name).join(' · ');
-    const label = names + ' 착장 ' + viewNames[angle] + '모습';
-    const visual = source ? '<img class="combo-fit-photo" src="'+esc(source)+'" alt="'+esc(label)+'">'
-      : plan ? modelFigure(plan.reference, label, plan.key) : '';
-    const angles = Object.keys(viewNames).filter(a => saved[a] || a === 'front');
-    const controls = angles.length > 1 ? '<div class="gallery-tabs">'+angles.map(a =>
-      '<button class="chip" data-action="combo-fit-angle" data-value="'+a+'" aria-pressed="'+(angle===a)+'">'+viewNames[a]+'</button>').join('')+'</div>' : '';
     const busy = generating.has(key);
-    const generate = completeFit(saved) ? '' : '<div class="combo-fit-generate"><p>AI로 전신 착장 사진을 만들면 API 크레딧을 사용해요. 같은 조합의 사진은 저장돼요.</p><button type="button" class="btn" data-action="combo-fit-ai" '+(busy?'disabled':'')+'>'+(busy?'사진 생성 중…':'AI 착장 사진 만들기')+'</button></div>';
-    const status = !visual ? '미리보기에 사용할 모델 사진을 찾을 수 없어요.' : !source ? '상품 사진으로 합성한 정면 미리보기' : '저장된 착장 사진';
-    dialog('combo-fitting', '조합 입어보기',
-      '<div class="combo-fit-stage">'+visual+'<p data-preview-message role="status">'+status+'</p></div>'+controls+
-      '<p class="combo-fit-names">'+esc(names)+'</p>'+generate+(error?'<p role="alert" class="error">'+esc(error)+'</p>':''),
+    const photo = angle ? '<figure class="combo-fit-stage"><img class="combo-fit-photo" src="'+esc(saved[angle])+'" alt="'+esc(names+' 착장 '+viewNames[angle]+'모습')+'"><figcaption>'+viewNames[angle]+'모습</figcaption></figure>' : '';
+    const tabs = available.length > 1 ? '<div class="gallery-tabs">'+available.map(a =>
+      '<button type="button" class="chip" data-action="combo-fit-angle" data-value="'+a+'" aria-pressed="'+(angle===a)+'">'+viewNames[a]+'</button>').join('')+'</div>' : '';
+    const progress = busy ? '<div class="combo-fit-status" role="status"><span class="combo-fit-spinner" aria-hidden="true"></span><strong>모델이 이 조합을 입은 사진을 만들고 있어요.</strong><p>완성된 앞·옆·뒤 사진은 이 브라우저에 저장돼요.</p></div>' : '';
+    const generateButton = !busy && !completeFit(saved) ? '<button type="button" class="btn primary" data-action="combo-fit-ai">'+(error?'다시 생성하기':angle?'다른 방향도 만들기':'AI로 모델에 입혀보기')+' · 크레딧 사용</button>' : '';
+    dialog('combo-fitting', '조합 입어보기', photo+tabs+progress+
+      (error?'<p role="alert" class="error">'+esc(error)+'</p>':'')+
+      '<p class="combo-fit-names">'+esc(names)+'</p>'+generateButton,
       '<button type="button" class="btn" data-action="combo-edit">조합 다시 고르기</button><button type="button" class="btn primary" data-action="close">닫기</button>');
-    if (plan) paintModel(document.querySelector('.combo-fit-stage .body-display'), profile, base => composeLocal(plan, base));
   }
 
   function setAngle(angle) {
-    if (!session || !Object.hasOwn(viewNames, angle)) return;
+    if (!session || !wornPhotos(session.items, session.profile)[angle]) return;
     session.angle = angle;
     draw();
   }
 
   async function generate() {
-    const current = session;
-    if (!current || generating.has(current.key)) return;
-    const {items, profile, key} = current;
-    const snapshot = {...state, profile};
-    const existing = getViews(items, snapshot);
+    if (!session || generating.has(session.key)) return;
+    const {items, profile, key} = session;
+    const existing = wornPhotos(items, profile);
     if (completeFit(existing)) return draw();
     generating.add(key);
-    current.error = '';
+    session.error = '';
     draw();
     try {
-      await ensureFit({items, state:snapshot, existing, signal:AbortSignal.timeout(240000)});
+      await ensureFit({items, state:{...state, profile}, existing, signal:AbortSignal.timeout(240000)});
       persist();
     } catch (error) {
-      current.error = error.name === 'TimeoutError' ? '생성 시간이 초과됐어요. 다시 시도해 주세요.' : error.message;
+      if (session?.key === key) session.error = error.name === 'TimeoutError' ? '생성 시간이 초과됐어요. 다시 시도해 주세요.' : error.message;
     } finally {
       generating.delete(key);
       if (isOpen() && session?.key === key) draw();
     }
   }
-  return {open, setAngle, generate};
+  return {actionFor, open, setAngle, generate};
 }
