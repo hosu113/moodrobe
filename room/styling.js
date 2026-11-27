@@ -33,7 +33,7 @@ export function occasionFor(text=''){
   return occasions.find(([,pattern])=>pattern.test(text));
 }
 
-function conditions(reading, date, thermal){
+export function conditions(reading, date, thermal){
   const w=reading?.example ? {} : (reading||{});
   const month=Number(date.slice(5,7));
   const seasonal=[0,1,8,15,20,25,28,28,23,16,8,2];
