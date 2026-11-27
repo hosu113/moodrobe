@@ -1,3 +1,4 @@
+import {walkingLayer,walkingMinutes,wardrobeCombos} from './wardrobe-planner.js';
 import {createComparison} from './compare.js';
 import {activities,otherActivity,activityTextLimit,makePlan,planLabel,scorePlan,planReason} from './day-plan.js';
 import {updatesView} from './updates.js';
@@ -140,6 +141,8 @@ function weatherChanged(){
  }
  if(page==='today')render();
  else updateLocation();
+ if(modal==='walk'&&$('#walk-result'))updateWalk();
+ if(modal==='combos'&&$('#combo-result'))updateCombos();
 }
 function setDate(d){if(!/^\d{4}-\d{2}-\d{2}$/.test(d)||d<today||d>dayKey(dateAt(today,15)))return;prepareChange();const storageKey=state.profile.gender==='여성'?'여성/'+d:d;const fresh=!state.days[storageKey];selectedDay=d;getDay(d);if(fresh||day().automatic||!day().ids.length)suggest();angle='front';persist();render();document.querySelector('.day.on')?.scrollIntoView({block:'nearest',inline:'nearest'});}
 function setMood(m){prepareChange();day().automatic=true;day().mood=m;day().moodExplicit=m!=='알아서';suggest();persist();render();}
@@ -174,6 +177,56 @@ function planDialog(){
  dialog('day-plan','두 일정에 한 벌', '<form id="plan-form"><p class="muted">갈아입기 어려운 날의 두 약속을 시간순으로 골라 주세요.</p>'+row('첫 번째 일정','first',a)+row('두 번째 일정','second',b)+'<p class="error" role="alert" id="form-error"></p></form>',
   (day().plan?mk('clear-plan','두 일정 해제','일정 해제','btn'):footerClose())+'<button class="btn primary" form="plan-form">한 벌 추천받기</button>');
 }
+function plannerPiece(item,tag){
+ return '<div class="planner-piece"><img src="'+esc(item.img)+'" alt=""><div><small>'+esc(item.cat)+' · '+esc(tag)+'</small><strong>'+esc(item.name)+'</strong></div></div>';
+}
+const ownedIds=()=>new Set(state.userItems.map(i=>i.id));
+function walkDialog(){
+ const walk=day().walk||{},hour=walk.hour??Number((day().plan?.[1]?.time||'19:00').slice(0,2)),minutes=walk.minutes??15;
+ const select=(id,label,values,value,suffix)=>fields(label,'<select id="'+id+'">'+values.map(n=>'<option value="'+n+'" '+(n===value?'selected':'')+'>'+n+suffix+'</option>').join('')+'</select>');
+ dialog('walk','걷는 시간에 맞는 겉옷','<p>'+longDate(selectedDay)+'</p><div class="planner-inputs">'+select('walk-hour','출발 시각',Array.from({length:24},(_,n)=>n),hour,'시')+select('walk-minutes','야외에서 걷는 시간',walkingMinutes,minutes,'분')+'</div><div id="walk-result" aria-live="polite"></div>',footerClose());
+ updateWalk();
+}
+function walkSelection(){
+ const hour=Number($('#walk-hour').value),minutes=Number($('#walk-minutes').value);
+ return {hour,minutes,...walkingLayer({weather:weatherNow(),date:selectedDay,thermal:state.profile.thermal,hour,minutes,wardrobe:items(),ownedIds:ownedIds(),mood:mood()})};
+}
+function updateWalk(){
+ const {layer,target,reason}=walkSelection();
+ const locked=day().locks.find(id=>itemById(id)?.cat==='아우터'&&id!==layer?.id);
+ $('#walk-result').innerHTML='<p>'+esc(reason)+'</p>'+(layer?plannerPiece(layer,stockItems.has(layer.id)?'샘플':'내 옷'): '<p>'+(target?'추천할 겉옷이 옷장에 없어요.':'겉옷 없이 입기')+'</p>')+
+  (layer||!target?mk('apply-walk','오늘 착장에 적용',locked?'고정한 겉옷을 바꾸고 적용':'오늘 착장에 적용','btn primary'):'');
+}
+function applyWalk(){
+ const {hour,minutes,layer,target}=walkSelection();if(target&&!layer)return;
+ prepareChange();const d=day();d.walk={hour,minutes};d.automatic=false;
+ d.locks=d.locks.filter(id=>id===layer?.id||itemById(id)?.cat!=='아우터');
+ const ids=d.ids.filter(id=>itemById(id)?.cat!=='아우터');if(layer)ids.push(layer.id);
+ selectOutfit(ids);go('today');notify('걷는 시간에 맞춰 착장을 적용했어요.');
+}
+let comboResults=[];
+function combosDialog(selected=''){
+ const choices=state.candidates.map(i=>'<option value="'+esc(i.id)+'" '+(selected===i.id?'selected':'')+'>'+esc(i.name)+'</option>').join('');
+ dialog('combos','추가 구매 없이 입을 수 있는 조합',fields('조합 기준','<select id="combo-candidate"><option value="">내 옷만 사용</option>'+choices+'</select>')+'<div id="combo-result" aria-live="polite"></div>',footerClose());
+ updateCombos();
+}
+function updateCombos(){
+ const candidate=candidateById($('#combo-candidate').value);
+ const gender=candidate?.gender&&candidate.gender!=='공용'?candidate.gender:state.profile.gender;
+ const ids=ownedIds();
+ const {looks,missing}=wardrobeCombos({owned:allItems().filter(i=>ids.has(i.id)),candidate,gender,weather:weatherNow(),date:selectedDay,thermal:state.profile.thermal,mood:mood(),brief:brief()});
+ comboResults=candidate||missing.length?[]:looks;
+ const intro=candidate?'이 후보 한 벌을 산다고 가정하고, 나머지는 등록한 내 옷에서 골라요.':'직접 등록했거나 구매 완료한 내 옷으로 조합해요.';
+ const heading=missing.length?'완성하려면 더 필요한 옷':candidate?'후보 외 추가 구매 없이 가능':'지금 가진 옷으로 완성';
+ const groups=looks.filter(look=>look.length).map((look,n)=>'<article class="combo-look"><h3>'+(missing.length?'현재 맞출 수 있는 옷':'조합 '+(n+1))+'</h3>'+look.map(i=>plannerPiece(i,i.id===candidate?.id?'구매 후보':'내 옷')).join('')+(comboResults.length?mk('apply-combo','조합 '+(n+1)+' 적용','오늘 착장에 적용','btn','data-value="'+n+'"'):'')+'</article>').join('');
+ $('#combo-result').innerHTML='<p>'+intro+'</p><h2>'+heading+'</h2>'+(missing.length?'<p>등록한 옷 기준으로 '+esc(missing.join(' · '))+' 항목이 비어 있어요. 이미 가진 옷이 있다면 등록하세요.</p>'+mk('register-owned','내 옷 등록','내 옷 등록','btn'):'')+groups;
+}
+function applyCombo(index){
+ const look=comboResults[index];if(!look)return;
+ const ids=look.map(i=>i.id);
+ prepareChange();day().locks=day().locks.filter(id=>ids.includes(id));day().automatic=false;
+ selectOutfit(ids);go('today');notify('내 옷으로 고른 조합을 적용했어요.');
+}
 function sideControls(){
  const saved=Boolean(savedSnapshot?.weather),manual=Boolean(day().manualWeather)&&!saved;
  const summary=briefWeather(weatherNow(),{
@@ -182,7 +235,7 @@ function sideControls(){
   source:saved?'저장한 날씨':manual?'직접 설정':''
  });
  let cards='';for(let j=0;j<16;j++){const d=dayKey(dateAt(today,j));cards+=mk('date',longDate(d),'<span>'+(j?weekday(d):'오늘')+'</span><b>'+Number(d.slice(8))+'</b>','day '+(d===selectedDay?'on':''),'data-value="'+d+'" aria-pressed="'+(d===selectedDay)+'"');}
- return '<aside class="controls" aria-label="추천 조건"><div class="dates"><div class="date-strip" aria-label="코디 날짜 선택">'+cards+'</div><div class="dateheading">'+longDate(selectedDay)+'<label class="datepick">'+icon('calendar',18)+'<input type="date" id="date-picker" aria-label="코디 날짜" value="'+selectedDay+'" min="'+today+'" max="'+dayKey(dateAt(today,15))+'"></label></div><p class="brief-weather" aria-label="선택한 날짜의 날씨">'+esc(summary)+'</p></div><div class="day-plan-entry">'+mk('day-plan','두 일정에 한 벌',icon('calendar',17)+'두 일정에 한 벌','btn')+(day().plan&&!savedSnapshot?'<p>'+esc(planLabel(day().plan))+'</p>':'')+'</div>'+quickLooks()+'<section class="moodgroup"><h2>무드</h2><div class="chips">'+selectionButtons(moods,'mood',mood())+'</div></section><section class="eventgroup"><h2>오늘 일정 <small>선택</small></h2><form id="brief-form" class="submitrow"><input id="brief" maxlength="480" aria-label="오늘 일정" placeholder="엔비디아 면접, 신중하게" value="'+esc(brief())+'"><button class="btn primary" aria-label="일정 반영">'+icon('arrow')+'</button></form><div class="chips events">'+selectionButtons(events,'event',brief())+'</div></section></aside>';
+ return '<aside class="controls" aria-label="추천 조건"><div class="dates"><div class="date-strip" aria-label="코디 날짜 선택">'+cards+'</div><div class="dateheading">'+longDate(selectedDay)+'<label class="datepick">'+icon('calendar',18)+'<input type="date" id="date-picker" aria-label="코디 날짜" value="'+selectedDay+'" min="'+today+'" max="'+dayKey(dateAt(today,15))+'"></label></div><p class="brief-weather" aria-label="선택한 날짜의 날씨">'+esc(summary)+'</p></div><div class="day-plan-entry">'+mk('day-plan','두 일정에 한 벌',icon('calendar',17)+'두 일정에 한 벌','btn')+(day().plan&&!savedSnapshot?'<p>'+esc(planLabel(day().plan))+'</p>':'')+'</div><div class="day-plan-entry">'+mk('walk','걷는 시간에 맞는 겉옷','걷는 시간에 맞는 겉옷','btn')+'</div>'+quickLooks()+'<section class="moodgroup"><h2>무드</h2><div class="chips">'+selectionButtons(moods,'mood',mood())+'</div></section><section class="eventgroup"><h2>오늘 일정 <small>선택</small></h2><form id="brief-form" class="submitrow"><input id="brief" maxlength="480" aria-label="오늘 일정" placeholder="엔비디아 면접, 신중하게" value="'+esc(brief())+'"><button class="btn primary" aria-label="일정 반영">'+icon('arrow')+'</button></form><div class="chips events">'+selectionButtons(events,'event',brief())+'</div></section></aside>';
 }
 function previewPlan(a){
  const profile=usedProfile();
@@ -257,7 +310,7 @@ function gridContents(){
 function closetView(){
  const shelves=[['closet','내 옷장'],['candidates','구매 후보']];
  const tabs='<div class="shelf-tabs" aria-label="옷장 구분">'+shelves.map(([route,label])=>'<button type="button" data-nav="'+route+'" aria-pressed="'+(page===route)+'">'+label+'</button>').join('')+'</div>';
- const all=shelfItems(),cats=['전체',...categories.filter(c=>all.some(i=>i.cat===c)||c===filter)];return '<section class="closet"><div class="shelf-title"><h1>옷장</h1>'+tabs+'</div><div class="closet-head"><div class="chips" aria-label="옷 종류">'+cats.map(c=>mk('filter',c,esc(c)+' <small>'+(c==='전체'?all.length:all.filter(i=>i.cat===c).length)+'</small>','chip '+(filter===c?'on':''),'data-value="'+esc(c)+'" aria-pressed="'+(filter===c)+'"')).join('')+'</div><label class="searchbox">'+icon('search',17)+'<input id="search" type="search" placeholder="검색" aria-label="옷 검색" value="'+esc(search)+'"></label></div><div id="closet-grid">'+gridContents()+'</div></section>';
+ const all=shelfItems(),cats=['전체',...categories.filter(c=>all.some(i=>i.cat===c)||c===filter)];return '<section class="closet"><div class="shelf-title"><h1>옷장</h1>'+tabs+'</div><div class="planner-entry">'+mk('combos','추가 구매 없이 입을 수 있는 조합','추가 구매 없이 입을 수 있는 조합','btn')+'</div><div class="closet-head"><div class="chips" aria-label="옷 종류">'+cats.map(c=>mk('filter',c,esc(c)+' <small>'+(c==='전체'?all.length:all.filter(i=>i.cat===c).length)+'</small>','chip '+(filter===c?'on':''),'data-value="'+esc(c)+'" aria-pressed="'+(filter===c)+'"')).join('')+'</div><label class="searchbox">'+icon('search',17)+'<input id="search" type="search" placeholder="검색" aria-label="옷 검색" value="'+esc(search)+'"></label></div><div id="closet-grid">'+gridContents()+'</div></section>';
 }
 function profileChoices(label,field,options){return '<div class="group"><h2>'+esc(label)+'</h2><div class="choices">'+options.map(v=>mk('profile-set',v,esc(v),state.profile[field]===v?'on':'','data-field="'+field+'" data-value="'+esc(v)+'" aria-pressed="'+(state.profile[field]===v)+'"')).join('')+'</div></div>';}
 function slider(label,key,val,min,max,unit='',context='profile'){return '<label class="slider-row"><span>'+esc(label)+'</span><input type="range" class="range" data-slider="'+context+'" data-field="'+key+'" data-unit="'+unit+'" min="'+min+'" max="'+max+'" step="1" value="'+esc(val)+'"><output>'+esc(val)+unit+'</output></label>';}
@@ -329,7 +382,7 @@ function detail(id,index=0){
  const link=i.shop&&/^https?:\/\//i.test(i.shop)?'<a href="'+esc(i.shop)+'" target="_blank" rel="noopener noreferrer">구매처 보기</a>':'';
  const photoLinks=outfit?'<div class="gallery-tabs">'+[...new Set(photos.map(p=>p.role))].map(role=>mk('photo-index',role,esc(role),'chip '+(ph.role===role?'on':''),'data-value="'+photos.findIndex(p=>p.role===role)+'" aria-pressed="'+(ph.role===role)+'"')).join('')+'</div>':'';
  if(candidate){
-  dialog('detail',i.name,gallery+meta+link+mk('edit','후보 수정','후보 수정','btn updates-entry'),
+  dialog('detail',i.name,gallery+meta+link+mk('candidate-combos','이 후보와 내 옷 조합 보기','이 후보와 내 옷 조합 보기','btn updates-entry')+mk('edit','후보 수정','후보 수정','btn updates-entry'),
    mk('ask-remove','후보 삭제','삭제','btn')+mk('purchased','구매했어요','구매했어요','btn')+mk('compare','내 옷과 비교','내 옷과 비교','btn primary'));
   return;
  }
@@ -461,6 +514,12 @@ async function act(b){
  case 'date':return setDate(value);
  case 'mood':return setMood(value);
  case 'open-day-plan':go('today');return planDialog();
+ case 'walk':if(page!=='today'||savedSnapshot){savedSnapshot=null;go('today');}return walkDialog();
+ case 'apply-walk':return applyWalk();
+ case 'combos':return combosDialog();
+ case 'candidate-combos':return combosDialog(detailId);
+ case 'apply-combo':return applyCombo(Number(value));
+ case 'register-owned':go('closet');return addForm();
  case 'day-plan':return planDialog();
  case 'clear-plan':closeDialog();return submitBrief('');
  case 'event':return submitBrief(value);
@@ -545,7 +604,7 @@ document.addEventListener('click',e=>{
  if(btn.dataset.nav){savedSnapshot=null;return go(btn.dataset.nav);}
  if(btn.dataset.action)Promise.resolve(act(btn)).catch(e=>showError(e.message));
 });
-$('#drawer').addEventListener('close',()=>{modal=null;fileBusy=false;if(page==='updates')return $('.updates-page h1')?.focus({preventScroll:true});if(focusReturn?.isConnected)focusReturn.focus({preventScroll:true});else document.querySelector('nav [aria-current=page]')?.focus({preventScroll:true});});
+$('#drawer').addEventListener('close',()=>{if(drawer.open)return;modal=null;fileBusy=false;if(page==='updates')return $('.updates-page h1')?.focus({preventScroll:true});if(focusReturn?.isConnected)focusReturn.focus({preventScroll:true});else document.querySelector('nav [aria-current=page]')?.focus({preventScroll:true});});
 $('#drawer').addEventListener('click',e=>{if(e.target!==$('#drawer'))return;const box=e.target.getBoundingClientRect();if(e.clientX<box.left||e.clientX>box.right||e.clientY<box.top||e.clientY>box.bottom)closeDialog();});
 document.addEventListener('keydown',e=>{if(modal==='detail'&&['ArrowLeft','ArrowRight'].includes(e.key)&&e.target.type!=='range'){e.preventDefault();detail(detailId,albumIndex+(e.key==='ArrowLeft'?-1:1));}});
 document.addEventListener('input',e=>{const el=e.target;if(el.form?.id==='item-form'&&el.name==='name'&&!detailId&&!el.form.dataset.categoryChosen){
@@ -555,6 +614,8 @@ document.addEventListener('input',e=>{const el=e.target;if(el.form?.id==='item-f
  if(el.dataset.slider==='profile'&&['height','weight'].includes(el.dataset.field))paintModel($('.profile-stage .body-display'),{...state.profile,[el.dataset.field]:Number(el.value)});});
 document.addEventListener('change',async e=>{
  const el=e.target;try{
+ if(el.id==='walk-hour'||el.id==='walk-minutes')return updateWalk();
+ if(el.id==='combo-candidate')return updateCombos();
  if(el.matches('[data-plan-activity]')){
   const input=el.form.elements[el.name+'Text'],show=el.value===otherActivity;
   input.closest('label').hidden=!show;input.disabled=!show;input.required=show;
