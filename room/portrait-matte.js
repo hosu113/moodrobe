@@ -2,6 +2,7 @@
 import {cached,loadBitmap,surface} from './photo-cutout.js';
 
 const legacyCache=new Map();
+const thumbnailCache=new Map();
 const clamp=value=>Math.min(1,Math.max(0,value));
 const dominance=(r,g,b,key)=>key==='green'?g-Math.max(r,b):Math.min(r,b)-g;
 
@@ -92,6 +93,23 @@ function clearOldStudio(data,w,h){
  return true;
 }
 
+function portraitBounds(data,w,h){
+ let left=w,top=h,right=-1,bottom=-1;
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+  if(data[(y*w+x)*4+3]<96)continue;
+  left=Math.min(left,x);right=Math.max(right,x);top=Math.min(top,y);bottom=Math.max(bottom,y);
+ }
+ return right<=left||bottom<=top?null:{x:left,y:top,w:right-left+1,h:bottom-top+1};
+}
+
+function framePortrait(source,box,width,height){
+ const out=surface(width,height);
+ const scale=Math.min(height*.95/box.h,width*.96/box.w);
+ const w=box.w*scale,h=box.h*scale;
+ out.getContext('2d').drawImage(source,box.x,box.y,box.w,box.h,(width-w)/2,height*.975-h,w,h);
+ return out.toDataURL('image/webp',.94);
+}
+
 export function preparePortrait(canvas,key){
  const w=canvas.width,h=canvas.height,ctx=canvas.getContext('2d',{willReadFrequently:true});
  const pixels=ctx.getImageData(0,0,w,h),data=pixels.data;
@@ -105,17 +123,30 @@ export function preparePortrait(canvas,key){
    if(!clearOldStudio(data,w,h))return null;
   }
  }
- let left=w,top=h,right=-1,bottom=-1;
- for(let y=0;y<h;y++)for(let x=0;x<w;x++){
-  if(data[(y*w+x)*4+3]<96)continue;
-  left=Math.min(left,x);right=Math.max(right,x);top=Math.min(top,y);bottom=Math.max(bottom,y);
- }
- if(right<=left||bottom-top<h*.45)return null;
+ const box=portraitBounds(data,w,h);
+ if(!box||box.h-1<h*.45)return null;
  ctx.putImageData(pixels,0,0);
- // Match the stock photos' ground line and margins, uniformly scaling all body parts.
- const out=surface(w,h),factor=Math.min(h*.95/(bottom-top+1),w*.96/(right-left+1));
- out.getContext('2d').drawImage(canvas,w/2-(left+right+1)/2*factor,h*.975-(bottom+1)*factor,w*factor,h*factor);
- return out.toDataURL('image/webp',.94);
+ return framePortrait(canvas,box,w,h);
+}
+
+// Every portrait card shares one thumbnail coordinate system. Archive records
+// keep their original high-resolution images for the fitting room and export.
+export function cardPortrait(image,studio){
+ const key=(studio?'studio:':'photo:')+image.src;
+ return cached(thumbnailCache,key,()=>{
+  const scale=Math.min(1,540/Math.max(image.naturalWidth,image.naturalHeight));
+  const w=Math.max(1,Math.round(image.naturalWidth*scale)),h=Math.max(1,Math.round(image.naturalHeight*scale));
+  const canvas=surface(w,h),ctx=canvas.getContext('2d',{willReadFrequently:true});
+  ctx.drawImage(image,0,0,w,h);
+  const pixels=ctx.getImageData(0,0,w,h),data=pixels.data;
+  let transparent=0;
+  for(let i=3;i<data.length;i+=4)if(data[i]<16)transparent++;
+  const hasAlpha=transparent>w*h*.03;
+  const cleared=!hasAlpha&&studio&&w>1&&h>1&&clearOldStudio(data,w,h);
+  if(cleared)ctx.putImageData(pixels,0,0);
+  const box=(hasAlpha||cleared)&&portraitBounds(data,w,h);
+  return framePortrait(canvas,box||{x:0,y:0,w,h},216,288);
+ },32);
 }
 
 export function legacyPortrait(src){

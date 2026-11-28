@@ -79,13 +79,34 @@ export function moodAffinity(design, mood) {
 
 function nearestStyle(parts) {
  const slot = cat => parts.find(item => item.cat === cat);
- const design = {outer:slot('아우터'), top:slot('상의'), bottom:slot('하의'), shoe:slot('신발')};
+ const design = {outer:slot('아우터'), top:slot('상의'), bottom:slot('하의')};
  let best = '', score = 0;
  for (const style of Object.keys(styleRules)) {
   const value = moodAffinity(design, style);
   if (value > score) { best = style; score = value; }
  }
  return best;
+}
+const clothingKey = parts => itemKey(parts.filter(i=>['아우터','상의','하의'].includes(i.cat)).map(i=>i.id));
+
+function wardrobeAlternatives(byId,gender,mood,assigned) {
+ const pieces=[...byId.values()].filter(i=>(i.gender||'남성')===gender||i.gender==='공용');
+ function choices(category,slot){
+  return pieces.filter(i=>i.cat===category)
+   .sort((a,b)=>moodAffinity({[slot]:b},mood)-moodAffinity({[slot]:a},mood)).slice(0,3);
+ }
+ const tops=choices('상의','top'),bottoms=choices('하의','bottom');
+ const shoe=choices('신발','shoe')[0],outers=[null,...choices('아우터','outer')];
+ if(!shoe)return [];
+ const result=[];
+ for(const top of tops)for(const bottom of bottoms)for(const outer of outers){
+  const parts=[outer,top,bottom,shoe].filter(Boolean);
+  const family=parts.some(i=>Number(i.revision))?nearestStyle(parts):assigned.get(clothingKey(parts))||nearestStyle(parts);
+  if(family!==mood)continue;
+  const ids=parts.map(i=>i.id);
+  result.push({ids,key:'mix-'+ids.join('-'),title:(outer||top).name+' · '+bottom.name});
+ }
+ return result;
 }
 
 export function optionsForMood(base, gender, mood, byId) {
@@ -94,13 +115,16 @@ export function optionsForMood(base, gender, mood, byId) {
  const looks = new Map();
  const assigned = new Map();
  for (const [style, rows] of Object.entries(families[gender])) {
-  for (const ids of rows) assigned.set(itemKey(ids), style);
+  for (const ids of rows) {
+   const parts=ids.map(id=>byId.get(id));
+   if(parts.every(Boolean))assigned.set(clothingKey(parts),style);
+  }
  }
  for (const look of base) {
   const parts = look.parts || look.ids.map(id => byId.get(id));
-  if (!parts.length || parts.some(i => !i)) continue;
+  if (!parts.length || parts.some(i => !i) || !['상의','하의','신발'].every(cat=>parts.some(i=>i.cat===cat))) continue;
   const signature = itemKey(look.ids);
-  const family = parts.some(i => Number(i.revision)) ? nearestStyle(parts) : assigned.get(signature) || nearestStyle(parts);
+  const family = parts.some(i => Number(i.revision)) ? nearestStyle(parts) : assigned.get(clothingKey(parts)) || nearestStyle(parts);
   if (family === mood && (!looks.has(signature) || look.exactModel)) looks.set(signature, look);
  }
  for (const ids of recipes) {
@@ -114,5 +138,5 @@ export function optionsForMood(base, gender, mood, byId) {
   if (parts.some(i => Number(i.revision)) && nearestStyle(parts) !== mood) continue;
   looks.set(signature, {key:'mix-'+ids.join('-'), ids, title:anchor.name+' · '+bottom.name});
  }
- return looks.size ? [...looks.values()] : base;
+ return looks.size ? [...looks.values()] : wardrobeAlternatives(byId,gender,mood,assigned);
 }
