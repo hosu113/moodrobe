@@ -296,8 +296,13 @@ function quickLooks(){
   if(!choices.includes(p))choices.push(p);
  }
  const cards=choices.map(p=>{
-  const garments=p.parts||p.ids.map(itemById),photo=p.design?state.photos[p.key].front:getViews(garments,photoState()).front;
-  const visual=photo?cardPhoto(photo):garments.slice(0,4).map(i=>'<img src="'+esc(i.img)+'" alt="">').join('');
+  const garments=garmentsOf(p),profile=usedProfile();
+  let photo=p.design?state.photos[p.key].front:getViews(garments,photoState()).front;
+  if(!photo&&!personalModel(profile)&&!hasUploadedItem(garments)){
+   const plan=localPlan(garments,profile,'front',stockItems,chosenModel(profile));
+   if(plan)photo=()=>loadBitmap(plan.reference).then(reference=>composeLocal(plan,reference));
+  }
+  const visual=photo?cardPhoto(photo,profile):garments.slice(0,4).map(i=>'<img src="'+esc(i.img)+'" alt="">').join('');
   const title='<strong>'+esc(p.short||p.title)+'</strong>';
   const source=p.design?'<small>'+esc(archiveCaption(p))+'</small>':'';
   return mk(p.design?'apply-album':'preset',p.title+' 입어보기','<span class="look-sample'+(photo?'':' look-garments')+'">'+visual+'</span><span class="look-caption">'+title+source+'</span>','look-pick','data-value="'+esc(p.key)+'"');
