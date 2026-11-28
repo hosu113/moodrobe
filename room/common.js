@@ -8,6 +8,11 @@ export const categories = ['아우터','상의','하의','신발','모자','가�
 export const moods = ['알아서','미니멀','클래식','시티보이','스트릿','고프코어','꾸안꾸'];
 export const events = ['면접','발표','상견례','데이트','하객','여행','출근'];
 export const viewNames={front:'앞',side:'옆',back:'뒤'};
+export const thermalOffset=3;
+export function normalizeThermal(value){
+ const offset=Number(value);
+ return Number.isFinite(offset)?Math.sign(offset)*thermalOffset:0;
+}
 export const defaultProfile={gender:'남성',height:165,weight:50,build:'슬림',skin:'#e1c4a9',hair:'짧게',thermal:0,top:'M',waist:'28',shoe:'255',modelId:'sample'};
 const glyphs={
  pin:'M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 0 1 14 0Zm-4.5 0a2.5 2.5 0 1 1-5 0 2.5 2.5 0 0 1 5 0Z',
