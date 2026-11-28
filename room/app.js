@@ -367,7 +367,7 @@ function thermalChoices(current){
  const buttons=options.map(([value,label])=>mk('profile-set',label,label,current===value?'on':'',
   'data-field="thermal" data-value="'+value+'" aria-pressed="'+(current===value)+'"')).join('');
  return '<div class="group"><h2 id="thermal-title">추위·더위 성향</h2><div class="choices" role="group" aria-labelledby="thermal-title" aria-describedby="thermal-hint">'+buttons+'</div>'+
-  '<p id="thermal-hint" class="thermal-hint">같은 날씨에도 추위를 많이 타면 도톰한 옷을, 더위를 많이 타면 얇고 가벼운 옷을 먼저 추천해요.</p></div>';
+  '<p id="thermal-hint" class="thermal-hint">추위엔 도톰하게, 더위엔 가볍게 추천해요.</p></div>';
 }
 function profileView(){
  const p=state.profile,skins=['#e1c4a9','#d0a782','#b88a68','#86634e','#d9d5cc'];
