@@ -49,6 +49,45 @@ function generated(record){
  return record?.aiFit||angles.some(a=>record?.origins?.[a]==='pose')||
   (angles.every(a=>record?.[a]?.startsWith('data:image/webp;base64,'))&&!angles.some(a=>record.origins?.[a]));
 }
+// Remove photo references as well as the old comparison and diary copies that can
+// otherwise re-import a deleted fitting when this browser starts again.
+export function forgetFits(state,keys,deletedAt=Infinity){
+ const removed=new Set(keys);
+ for(const key of Object.keys(state.photos)){
+  const canonical=key.startsWith('compare::')?key.split('::').at(-1):key;
+  if(removed.has(canonical)&&!(state.photos[key]?.at>deletedAt))delete state.photos[key];
+ }
+ for(const record of [...state.saved,...Object.values(state.history)]){
+  const key=record.archiveKey||(record.items&&record.profile&&photoKey(record.items,record.profile));
+  if(removed.has(key)&&!(record.photos?.at>deletedAt)){delete record.archiveKey;record.photos={};}
+ }
+ for(const d of Object.values(state.days)){
+  if(removed.has(d.archiveKey)){delete d.archiveKey;d.automatic=true;d.reason='';}
+ }
+ for(const key of removed)unsavedSheets.delete(key);
+}
+export async function deleteFits(state,selection){
+ const available=new Map(savedFits(state.photos));
+ const keys=[...new Set(selection)].filter(key=>available.has(key)).sort();
+ if(!keys.length)return [];
+ const remove=async()=>{
+  // A marker has no image data. It also protects against old snapshots from another tab.
+  await write(['views','sheets'],tx=>{
+   for(const key of keys){
+    tx.objectStore('views').put({deleted:true,at:Date.now()},key);
+    tx.objectStore('sheets').delete(key);
+   }
+  });
+  forgetFits(state,keys);
+ };
+ const lock=async i=>{
+  if(i===keys.length)return remove();
+  return navigator.locks.request('moodrobe-fit:'+keys[i],()=>lock(i+1));
+ };
+ if(globalThis.navigator?.locks)await lock(0);
+ else{await Promise.allSettled(keys.map(k=>pending.get(k)));await remove();}
+ return keys;
+}
 export async function loadFitLibrary(state){
  // Previously the comparison screen saved a candidate under the pair's key.
  const originals=Object.entries(state.photos);
@@ -70,6 +109,7 @@ export async function loadFitLibrary(state){
    req.onsuccess=()=>{
     const cursor=req.result;if(!cursor){resolve();return;}
     const local=state.photos[cursor.key],saved=cursor.value;
+    if(saved.deleted){forgetFits(state,[cursor.key],saved.at);cursor.continue();return;}
     if(!local||!local.at||Number(local.at)<=saved.at){
      if(!saved.items&&local?.items){state.photos[cursor.key]={...saved,items:local.items};}
      else{state.photos[cursor.key]=saved;archived.add(saved);}
@@ -80,7 +120,13 @@ export async function loadFitLibrary(state){
   // Import old paid results without duplicating their photos in future wardrobe saves.
   const old=Object.entries(state.photos).filter(([key,r])=>!key.startsWith('compare::')&&!isArchived(r)&&generated(r)&&completeFit(r));
   if(old.length){
-   await write(['views'],tx=>{for(const [key,r] of old)tx.objectStore('views').put(r,key);});
+   await write(['views'],tx=>{
+    const store=tx.objectStore('views');
+    for(const [key,r] of old){
+     const req=store.get(key);
+     req.onsuccess=()=>{if(req.result?.deleted)forgetFits(state,[key],req.result.at);else if(!req.result||!req.result.at||Number(r.at)>=req.result.at)store.put(r,key);};
+    }
+   });
    for(const [,r] of old)archived.add(r);
   }
  }catch{/* Previous device-local wardrobe photos remain usable when the archive is unavailable. */}
@@ -122,7 +168,8 @@ export function ensureFit({items,state,focusId,comparisonPose,existing={},replac
   const local=mergeViews(state.photos[key],existing);
   const needsReplace=(a,record)=>!!replace[a]&&record[a]===replace[a]&&record.origins?.[a]!=='pose'&&record.origins?.[a]!=='upload';
   if(completeFit(local)&&!angles.some(a=>needsReplace(a,local)))return local;
-  const disk=await read('views',key).catch(()=>{throw Error(storageError);});
+  const saved=await read('views',key).catch(()=>{throw Error(storageError);});
+  const disk=saved?.deleted?null:saved;
   const current=disk&&(!local.at||disk.at>=local.at)?mergeViews(disk,local):mergeViews(local,disk);
   if(completeFit(current)&&!angles.some(a=>needsReplace(a,current))){
    state.photos[key]=current;return current;
