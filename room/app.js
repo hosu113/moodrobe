@@ -15,7 +15,7 @@ import {legacyPortrait} from './portrait-matte.js';
 import {weather,regions,briefWeather,season,startWeather,refreshWeather} from './weather.js';
 import {getViews,stockModel,photoKey,imageUpload,referenceSheet,personalModel,modelPhoto,appearanceOf,personalAdjustments} from './fitting.js';
 
-import {completeFit,ensureFit,fitPieces,loadFitLibrary,reusableOutfit,savedFits} from './fit-library.js';
+import {completeFit,deleteFits,forgetFits,ensureFit,fitPieces,loadFitLibrary,reusableOutfit,savedFits} from './fit-library.js';
 
 const today=dayKey(new Date()), orderedViews=Object.keys(viewNames);
 const pageFromHash=()=>({'#closet':'closet','#candidates':'candidates','#me':'me','#updates':'updates'}[location.hash]||'today');
@@ -412,13 +412,25 @@ function fitTitle(key,record){
  const names=record.names?.length?record.names:record.items?.length?record.items.map(i=>i.name).filter(Boolean):fitPieces(key).map(p=>(itemById(p.id)||candidateById(p.id))?.name).filter(Boolean);
  return names.length?names.join(' · '):'저장한 AI 코디';
 }
+let albumSelection=null;
+const albumUpdates=typeof BroadcastChannel==='function'?new BroadcastChannel('moodrobe-album-updates'):null;
 function fitAlbum(){
  const photos=savedFits(state.photos);
  const ranked=albumLooks().filter(p=>p.rankable&&matchesLocks(p)).map(look=>({look,score:scorePreset(look,brief())})).sort((a,b)=>b.score-a.score);
  const order=new Map(ranked.map(({look},n)=>[look.key,n]));
  photos.sort(([a],[b])=>(order.get(a)??Infinity)-(order.get(b)??Infinity));
- const buttons=photos.map(([key,r])=>mk('view-fit',fitTitle(key,r),'<img loading="lazy" src="'+esc(r.front)+'" alt="">'+(order.get(key)===0?'<small>이날의 추천 코디</small>':'')+'<span>'+esc(fitTitle(key,r))+'</span>','fit-album-item','data-id="'+esc(key)+'"')).join('');
- return '<section class="secondary-area"><h2>AI 코디 사진</h2>'+(buttons?'<div class="fit-album">'+buttons+'</div>':'<p class="muted">AI로 만든 코디의 앞·옆·뒤 사진이 여기에 자동으로 저장돼요.</p>')+'</section>';
+ const controls=photos.length?(albumSelection?
+  mk('select-fits','선택 취소','취소','btn')+mk('ask-delete-fits','선택한 코디 삭제','삭제 ('+albumSelection.size+')','btn',albumSelection.size?'':'disabled'):
+  mk('select-fits','코디 사진 선택','선택','btn')):'';
+ const buttons=photos.map(([key,r])=>{
+  const title=fitTitle(key,r),selected=albumSelection?.has(key);
+  return mk(albumSelection?'toggle-fit':'view-fit',title,'<img loading="lazy" src="'+esc(r.front)+'" alt="">'+
+   (albumSelection?'<span class="fit-select-mark" aria-hidden="true">'+(selected?icon('check',14):'')+'</span>':'')+
+   (order.get(key)===0?'<small>이날의 추천 코디</small>':'')+'<span>'+esc(title)+'</span>',
+   'fit-album-item','data-id="'+esc(key)+'"'+(albumSelection?' aria-pressed="'+selected+'"':''));
+ }).join('');
+ return '<section class="secondary-area"><div class="fit-album-heading"><h2>AI 코디 사진</h2><div>'+controls+'</div></div>'+
+  (buttons?'<div class="fit-album">'+buttons+'</div>':'<p class="muted">AI로 만든 코디의 앞·옆·뒤 사진이 여기에 자동으로 저장돼요.</p>')+'</section>';
 }
 function showFitPhoto(key,side='front'){
  const record=state.photos[key];if(!completeFit(record)||!orderedViews.includes(side))return;
@@ -433,8 +445,43 @@ function showFitPhoto(key,side='front'){
   !look.exactModel?'이 코디를 고르면 저장 당시 모델의 사진을 보여줘요.':'';
  const dayNote='<section class="saved-fit-note"><h3>'+esc(longDate(selectedDay)+(brief()?' · '+brief():''))+'</h3><p>'+esc(note)+'</p>'+
   (detail?'<p>'+esc(detail)+'</p>':'')+(!canApply?'<p>고정한 옷을 풀면 이 코디를 적용할 수 있어요.</p>':'')+'</section>';
- dialog('fit-photo','AI 코디 사진','<p>'+esc(fitTitle(key,record))+'</p><div class="fit-album-photo"><img src="'+esc(record[side])+'" alt="'+viewNames[side]+'모습"></div><div class="gallery-tabs">'+buttons+'</div>'+dayNote,footerClose()+action);
+ dialog('fit-photo','AI 코디 사진','<p>'+esc(fitTitle(key,record))+'</p><div class="fit-album-photo"><img src="'+esc(record[side])+'" alt="'+viewNames[side]+'모습"></div><div class="gallery-tabs">'+buttons+'</div>'+dayNote,mk('ask-delete-fits','코디 사진 삭제',icon('trash',16)+'삭제','btn','data-id="'+esc(key)+'" data-value="'+esc(side)+'"')+action);
 }
+let fitsToDelete=[],deletingFits=false;
+function confirmFitRemoval(id,side){
+ fitsToDelete=(id?[id]:Array.from(albumSelection||[])).filter(key=>completeFit(state.photos[key]));
+ if(!fitsToDelete.length)return;
+ const first=state.photos[fitsToDelete[0]],title=fitsToDelete.length===1?fitTitle(fitsToDelete[0],first):'선택한 코디 '+fitsToDelete.length+'개';
+ const cancel=id?mk('view-fit','취소','취소','btn','data-id="'+esc(id)+'" data-value="'+esc(side||'front')+'"'):mk('close','취소','취소','btn');
+ dialog('delete-fits','코디 사진 삭제','<p><strong>'+esc(title)+'</strong></p><p>앞·옆·뒤 사진을 삭제할까요? 삭제한 사진은 추천에서 빠지고, 옷장과 착용 기록은 남아요.</p><p id="form-error" class="error" role="alert"></p>',
+  cancel+mk('delete-fits','코디 사진 삭제 확인','삭제','btn primary'));
+}
+function refreshAfterRemoval(keys){
+ keys.forEach(key=>albumSelection?.delete(key));
+ repairIds();
+ if(day().automatic&&!savedSnapshot)suggest();
+ render();
+}
+async function removeSelectedFits(button){
+ if(deletingFits||modal!=='delete-fits')return;
+ deletingFits=true;button.disabled=true;
+ try{
+  const removed=await deleteFits(state,fitsToDelete);
+  albumSelection=null;fitsToDelete=[];
+  refreshAfterRemoval(removed);persist();
+  albumUpdates?.postMessage(removed);
+  if(modal==='delete-fits')closeDialog();
+  notify(removed.length?'코디 사진 '+removed.length+'개를 삭제했어요.':'이미 삭제한 코디예요.');
+ }catch{showError('사진을 삭제하지 못했어요. 다시 시도해 주세요.');}
+ finally{deletingFits=false;button.disabled=false;}
+}
+if(albumUpdates)albumUpdates.onmessage=({data:keys})=>{
+ if(!Array.isArray(keys)||!keys.every(k=>typeof k==='string'))return;
+ if(!catalog.length)return;
+ forgetFits(state,keys);
+ if(modal==='fit-photo'&&keys.includes($('#drawer [data-action="view-fit"]')?.dataset.id))closeDialog();
+ refreshAfterRemoval(keys);
+};
 function records(records,type){return records.length?records.map(rec=>{const src=normalizeSrc(rec.photos?.front)||normalizeSrc(rec.items?.[0]?.img);const legacy=rec.photos?.front&&photoOrigin(rec.photos,'front',rec.photos,state.photos[photoKey(rec.items,rec.profile||state.profile)])==='legacy';return '<div class="history-row">'+(src?'<img class="mini-preview" '+(legacy?'data-legacy-src':'src')+'="'+esc(src)+'" alt="">':'')+mk('open-record',rec.title,esc(rec.title)+'<small>'+esc(rec.date)+' · '+esc(rec.mood)+'</small>','row-name','data-type="'+type+'" data-id="'+esc(rec.id)+'"')+mk('remove-record','기록 삭제',icon('trash'),'icon-button','data-type="'+type+'" data-id="'+esc(rec.id)+'"')+'</div>';}).join(''):'<p class="muted">아직 기록이 없어요.</p>';}
 function modelPicker(p){
  const choice='<label for="model-select">피팅 모델</label><div class="planner-select"><select id="model-select"><option value="sample">기본 모델</option>'+state.models.map(m=>'<option value="'+esc(m.id)+'" '+(m.id===p.modelId?'selected':'')+'>'+esc(m.name)+'</option>').join('')+'</select></div>';
@@ -456,6 +503,7 @@ function updateLocation(){
  $('#location-chip').innerHTML=icon('pin',16)+esc(weather.place)+'<i class="'+(weather.live?'':'offline')+'"></i>';
 }
 function render(){
+ if(page!=='me')albumSelection=null;
  const strip=document.querySelector('.date-strip');if(strip)tabScroll=strip.scrollLeft;
  const focused=document.activeElement, editing=focused?.id==='brief'?{v:focused.value,pos:focused.selectionStart}:null;
  const activeSlider=page==='me'&&focused?.dataset?.slider==='profile'?focused.dataset.field:null;
@@ -725,6 +773,14 @@ async function act(b){
  case 'model-photo':return modelDialog();
  case 'photo-dialog':return photoDialog();
  case 'ref-sheet':return referenceSheet(worn(),photoState());
+ case 'select-fits':albumSelection=albumSelection?null:new Set();render();return document.querySelector('[data-action="select-fits"]')?.focus({preventScroll:true});
+ case 'toggle-fit':{
+  if(!albumSelection)return;
+  if(albumSelection.has(id))albumSelection.delete(id);else albumSelection.add(id);
+  render();return document.querySelector('[data-action="toggle-fit"][data-id="'+CSS.escape(id)+'"]')?.focus({preventScroll:true});
+ }
+ case 'ask-delete-fits':return confirmFitRemoval(id,value);
+ case 'delete-fits':return removeSelectedFits(b);
  case 'view-fit':return showFitPhoto(id,value);
  case 'generate':return runFit();
  case 'repose':return runFit(undefined,true);
@@ -807,7 +863,7 @@ document.addEventListener('change',async e=>{
  }
  if(el.dataset.importAngle&&el.files.length){
   const key=dayItemsKey(),a=el.dataset.importAngle,src=await imageUpload(el.files[0]);
-  const withUpload=previous=>({...previous,[a]:src,origins:{...previous?.origins,[a]:'upload'}});
+  const withUpload=previous=>({...previous,at:Date.now(),[a]:src,origins:{...previous?.origins,[a]:'upload'}});
   state.photos[key]={...withUpload(state.photos[key]),at:Date.now()};
   for(const r of [...state.saved,...Object.values(state.history)])if(photoKey(r.items,r.profile)===key)r.photos=withUpload(r.photos);
   if(savedSnapshot&&key===dayItemsKey())savedSnapshot.photos=withUpload(savedSnapshot.photos);
