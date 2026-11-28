@@ -1,5 +1,6 @@
+import {identityReference,identityPortrait} from './identity.js';
 import {findPreset,normalizeSrc,basePhoto,hairChoices,defaultProfile} from './common.js';
-import {cached,loadBitmap,surface} from './photo-cutout.js';
+import {loadBitmap,surface} from './photo-cutout.js';
 import {preparePortrait,screenVotes} from './portrait-matte.js';
 const sizes=['height','weight','build','gender','skin','hair'];
 export const stockModel = profile => (!profile.modelId || profile.modelId==='sample') && sizes.every(k=>String(profile[k])===String(k==='gender'?profile.gender:k==='hair'?hairChoices(profile.gender)[0]:defaultProfile[k]));
@@ -58,10 +59,14 @@ async function refJpeg(src,votes){
  }
  return new Promise((resolve,reject)=>c.toBlob(b=>b?resolve(b):reject(Error('참고 사진을 만들 수 없어요.')),'image/jpeg',.87));
 }
-const poseGuides=new Map();
-function poseGuide(gender){
- const look=gender==='여성'?'w-knit':'puffer';
- return cached(poseGuides,look,()=>poseSheet(Object.fromEntries(['front','side','back'].map(a=>[a,'/room/looks/'+look+'/'+a+'.webp']))),2);
+async function poseGuide(profile,models,comparison){
+ const sex=profile.gender==='여성'?'female':'male',views={};
+ for(const a of ['front','side','back']){
+  const ref=identityReference(profile,models,a);
+  const template='/room/models/'+sex+'-'+(a==='front'?'default':'fit-'+a)+'.webp';
+  views[a]=comparison?.[a]&&ref?(await identityPortrait(comparison[a],profile,models,a)).src:ref||template;
+ }
+ return poseSheet(views);
 }
 async function poseSheet(views){
   const sheet=surface(1536,1024),ctx=sheet.getContext('2d');
@@ -84,7 +89,7 @@ export async function requestFitSheet(items,state,signal,focusId,comparisonPose)
  const attributes=personal?personalAdjustments(state.profile,state.models.find(m=>m.id===state.profile.modelId)):Object.fromEntries(sizes.map(k=>[k,state.profile[k]]));
  form.set('profile',JSON.stringify(attributes));
  for(const ref of refs){
-  const photo=ref.kind==='pose'?(comparisonPose?await poseSheet(comparisonPose):await poseGuide(state.profile.gender)):await refJpeg(ref.src,ref.kind==='item'?votes:null);
+  const photo=ref.kind==='pose'?await poseGuide(state.profile,state.models,comparisonPose):await refJpeg(ref.src,ref.kind==='item'?votes:null);
   form.append('photo',photo,'ref.jpg');
  }
  const screen=votes.green<votes.magenta?'green':'magenta';form.set('screen',screen);

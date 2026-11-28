@@ -102,12 +102,12 @@ function portraitBounds(data,w,h){
  return right<=left||bottom<=top?null:{x:left,y:top,w:right-left+1,h:bottom-top+1};
 }
 
-function framePortrait(source,box,width,height){
+function framePortrait(source,box,width,height,type='image/webp'){
  const out=surface(width,height);
  const scale=Math.min(height*.95/box.h,width*.96/box.w);
  const w=box.w*scale,h=box.h*scale;
  out.getContext('2d').drawImage(source,box.x,box.y,box.w,box.h,(width-w)/2,height*.975-h,w,h);
- return out.toDataURL('image/webp',.94);
+ return out.toDataURL(type,.94);
 }
 
 export function preparePortrait(canvas,key){
@@ -131,13 +131,22 @@ export function preparePortrait(canvas,key){
 
 // Every portrait card shares one thumbnail coordinate system. Archive records
 // keep their original high-resolution images for the fitting room and export.
-export function cardPortrait(image,studio){
- const key=(studio?'studio:':'photo:')+image.src;
+export function cardPortrait(image,studio,anchor){
+ const key=(studio?'studio:':'photo:')+image.src+(anchor?anchor.src:'');
  return cached(thumbnailCache,key,()=>{
   const scale=Math.min(1,540/Math.max(image.naturalWidth,image.naturalHeight));
   const w=Math.max(1,Math.round(image.naturalWidth*scale)),h=Math.max(1,Math.round(image.naturalHeight*scale));
   const canvas=surface(w,h),ctx=canvas.getContext('2d',{willReadFrequently:true});
   ctx.drawImage(image,0,0,w,h);
+  if(anchor){
+   const base=surface(w,h),bc=base.getContext('2d',{willReadFrequently:true});bc.drawImage(anchor,0,0,w,h);
+   const box=portraitBounds(bc.getImageData(0,0,w,h).data,w,h)||{x:0,y:0,w,h};
+   // Place the complete dressed image relative to the original's fixed bounds.
+   // A wide coat can extend beyond those bounds without changing head size.
+   const out=surface(216,288),k=Math.min(288*.95/box.h,216*.96/box.w);
+   out.getContext('2d').drawImage(canvas,(216-box.w*k)/2-box.x*k,288*.975-(box.y+box.h)*k,w*k,h*k);
+   return out.toDataURL('image/png');
+  }
   const pixels=ctx.getImageData(0,0,w,h),data=pixels.data;
   let transparent=0;
   for(let i=3;i<data.length;i+=4)if(data[i]<16)transparent++;

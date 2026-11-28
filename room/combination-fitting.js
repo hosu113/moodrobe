@@ -1,20 +1,12 @@
+import {identityImage,identityReference} from './identity.js';
 import {escapeHTML as esc, hairChoices, normalizeSrc, viewNames} from './common.js';
-import {getViews, photoKey, stockModel, personalModel} from './fitting.js';
+import {getViews, photoKey, stockModel} from './fitting.js';
 import {completeFit, ensureFit} from './fit-library.js';
 
 export function createCombinationFitting({state, dialog, isOpen, persist}) {
   let session;
   const generating = new Set();
   const angles = Object.keys(viewNames);
-
-  function profileFor(gender) {
-    const profile = {...state.profile};
-    if (!personalModel(profile) && profile.gender !== gender) {
-      profile.gender = gender;
-      profile.hair = state.hairByGender?.[gender] || hairChoices(gender)[0];
-    }
-    return profile;
-  }
 
   function wornPhotos(items, profile) {
     const archive = state.photos[photoKey(items, profile)] || {};
@@ -29,7 +21,7 @@ export function createCombinationFitting({state, dialog, isOpen, persist}) {
   }
 
   function actionFor(items, gender) {
-    const profile = profileFor(gender);
+    const profile = {...state.profile};
     if (Object.values(wornPhotos(items, profile)).some(Boolean)) return {label:'착장 사진 보기'};
     if (generating.has(photoKey(items, profile))) return {label:'생성 중인 착장 보기'};
     return {label:'AI로 모델에 입혀보기 · 크레딧 사용', generate:true};
@@ -37,7 +29,7 @@ export function createCombinationFitting({state, dialog, isOpen, persist}) {
 
   function open(items, gender, allowGeneration) {
     if (!items?.length) return;
-    const profile = profileFor(gender);
+    const profile = {...state.profile};
     const photos = wornPhotos(items, profile);
     const angle = angles.find(a => photos[a]);
     session = {items, profile, angle:angle || 'front', key:photoKey(items, profile), error:''};
@@ -48,11 +40,11 @@ export function createCombinationFitting({state, dialog, isOpen, persist}) {
   function draw() {
     const {items, profile, key, error} = session;
     const saved = wornPhotos(items, profile);
-    const available = angles.filter(a => saved[a]);
-    const angle = saved[session.angle] ? session.angle : available[0];
+    const available = angles.filter(a => saved[a]&&identityReference(profile,state.models,a));
+    const angle = available.includes(session.angle) ? session.angle : available[0];
     const names = items.map(i => i.name).join(' · ');
     const busy = generating.has(key);
-    const photo = angle ? '<figure class="combo-fit-stage"><img class="combo-fit-photo" src="'+esc(saved[angle])+'" alt="'+esc(names+' 착장 '+viewNames[angle]+'모습')+'"><figcaption>'+viewNames[angle]+'모습</figcaption></figure>' : '';
+    const photo = angle ? '<figure class="combo-fit-stage">'+identityImage(saved[angle],profile,state.models,angle,names+' 착장 '+viewNames[angle]+'모습','combo-fit-photo')+'<figcaption>'+viewNames[angle]+'모습</figcaption></figure>' : '';
     const tabs = available.length > 1 ? '<div class="gallery-tabs">'+available.map(a =>
       '<button type="button" class="chip" data-action="combo-fit-angle" data-value="'+a+'" aria-pressed="'+(angle===a)+'">'+viewNames[a]+'</button>').join('')+'</div>' : '';
     const progress = busy ? '<div class="combo-fit-status" role="status"><span class="combo-fit-spinner" aria-hidden="true"></span><strong>모델이 이 조합을 입은 사진을 만들고 있어요.</strong><p>완성된 앞·옆·뒤 사진은 이 브라우저에 저장돼요.</p></div>' : '';

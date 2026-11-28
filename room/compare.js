@@ -1,3 +1,4 @@
+import {identityImage,identityReference} from './identity.js';
 import {categories,escapeHTML as esc,normalizeSrc,viewNames} from './common.js';
 import {photoKey,getViews,stockModel} from './fitting.js';
 
@@ -54,13 +55,15 @@ export function createComparison({state,items,candidateById,stockItems,worn,dial
   };
   if(!p){dialog('compare','내 옷과 비교',body+'<p class="empty">옷장에 같은 종류의 옷을 한 벌 추가한 뒤 비교해 주세요.</p>');return;}
   const [left,right]=existing(p);
-  const pairReady=complete(left)&&complete(right),showModels=pairReady&&s.mode==='model';
+  const supported=Object.keys(viewNames).filter(a=>identityReference(state.profile,state.models,a));
+  if(!supported.includes(s.angle))s.angle=supported[0]||'front';
+  const pairReady=complete(left)&&complete(right),showModels=pairReady&&s.mode==='model'&&!!supported.length;
   if(pairReady)body+='<div class="compare-angles compare-modes">'+[['product','상품 사진'],['model','모델 착장']].map(([v,label])=>'<button data-action="compare-mode" data-value="'+v+'" aria-pressed="'+(s.mode===v)+'">'+label+'</button>').join('')+'</div>';
-  const preview=(label,garment,views)=>'<figure><figcaption><span>'+label+'</span><strong>'+esc(garment.name)+'</strong></figcaption><div class="compare-image '+(views[s.angle]?'dressed':'flat')+'"><img src="'+esc(views[s.angle]||garment.img)+'" alt="'+esc(garment.name+' '+(views[s.angle]?viewNames[s.angle]+' 착장':'상품 사진'))+'"></div><small>'+(views[s.angle]?viewNames[s.angle]+' 착장':'상품 사진')+'</small></figure>';
+  const preview=(label,garment,views)=>'<figure><figcaption><span>'+label+'</span><strong>'+esc(garment.name)+'</strong></figcaption><div class="compare-image '+(views[s.angle]?'dressed':'flat')+'">'+(views[s.angle]&&identityReference(state.profile,state.models,s.angle)?identityImage(views[s.angle],state.profile,state.models,s.angle,garment.name+' '+viewNames[s.angle]+' 착장'):'<img src="'+esc(garment.img)+'" alt="'+esc(garment.name+' 상품 사진')+'">')+'</div><small>'+(views[s.angle]?viewNames[s.angle]+' 착장':'상품 사진')+'</small></figure>';
   const base=all.find(i=>i.id===s.base);
   const fixed=p.left.filter(i=>i.cat!==c.cat);
   body+='<div class="compare-pair">'+preview(stockItems().has(base.id)?'옷장 샘플':'내 옷',base,showModels?left:{})+preview('구매 후보',c,showModels?right:{})+'</div>';
-  if(showModels)body+='<div class="compare-angles">'+Object.entries(viewNames).map(([a,label])=>'<button data-action="compare-angle" data-value="'+a+'" aria-pressed="'+(a===s.angle)+'">'+label+'</button>').join('')+'</div>';
+  if(showModels)body+='<div class="compare-angles">'+Object.entries(viewNames).filter(([a])=>supported.includes(a)).map(([a,label])=>'<button data-action="compare-angle" data-value="'+a+'" aria-pressed="'+(a===s.angle)+'">'+label+'</button>').join('')+'</div>';
   body+='<details class="compare-fixed"><summary>두 착장에 고정한 옷</summary><p>'+esc(fixed.map(i=>i.name).join(' · '))+'</p><div>'+categories.filter(k=>k!==c.cat&&all.some(i=>i.cat===k)).map(fixedPicker).join('')+'</div></details>';
   const needed=Number(!complete(left))+Number(!complete(right));
   if(needed)body+='<div class="compare-fit"><p>모델과 옷 사진을 OpenAI로 보내요. 새 착장 '+needed+'건을 생성하면 사이트의 API 크레딧을 사용해요.</p><button type="button" data-action="compare-fit" class="btn primary" '+(busy?'disabled':'')+'>'+(busy?'착장 생성 중…':'AI 착장 '+needed+'건 만들기')+'</button></div>';

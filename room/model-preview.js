@@ -84,17 +84,7 @@ export function paintModel(host,profile,compose=null){
    const canvas=host.querySelector('canvas'),base=skinLayer(asset,job.profile.skin);
    const layer=job.compose?await job.compose(base):base;
    if(pending.get(host)!==job||!host.isConnected)return;
-   const w=layer.naturalWidth||layer.width,h=layer.naturalHeight||layer.height;
-   const {factors}=bodyDimensions(job.profile,job.src.includes('-stocky-'));
-   const padded=Math.ceil(w*1.43);
-   if(canvas.width!==padded||canvas.height!==h){canvas.width=padded;canvas.height=h;}
-   const ctx=canvas.getContext('2d');ctx.clearRect(0,0,padded,h);
-   ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
-   if(factors.every(v=>Math.abs(v-1)<.0001))ctx.drawImage(layer,(padded-w)/2,0);
-   else for(let y=0;y<h;y++){
-    const width=w*widthAt((y+.5)/h,factors);
-    ctx.drawImage(layer,0,y,w,1,(padded-width)/2,y,width,1);
-   }
+   drawBody(canvas,layer,job.profile,job.src.includes('-stocky-'));
    host.classList.add('painted');host.dataset.previewStatus='ready';
    host.dataset.rendered=[job.profile.gender,job.profile.height,job.profile.weight,job.profile.build,job.profile.skin,job.profile.hair].join('/');
   }catch{
@@ -105,4 +95,23 @@ export function paintModel(host,profile,compose=null){
    }
   }
  });
+}
+
+function drawBody(canvas,layer,profile,stocky){
+ const w=layer.naturalWidth||layer.width,h=layer.naturalHeight||layer.height;
+ const {factors}=bodyDimensions(profile,stocky);
+ const padded=Math.ceil(w*1.43);
+ if(canvas.width!==padded||canvas.height!==h){canvas.width=padded;canvas.height=h;}
+ const ctx=canvas.getContext('2d');ctx.clearRect(0,0,padded,h);
+ ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
+ if(factors.every(v=>Math.abs(v-1)<.0001))ctx.drawImage(layer,(padded-w)/2,0);
+ else for(let y=0;y<h;y++){
+  const width=w*widthAt((y+.5)/h,factors);
+  ctx.drawImage(layer,0,y,w,1,(padded-width)/2,y,width,1);
+ }
+}
+export async function stylePortrait(src,profile,stocky){
+ const asset=await loadSource(src),layer=skinLayer(asset,profile.skin);
+ if(layer===asset.img&&bodyDimensions(profile,stocky).factors.every(v=>Math.abs(v-1)<.0001))return src;
+ const canvas=document.createElement('canvas');drawBody(canvas,layer,profile,stocky);return canvas.toDataURL('image/png');
 }

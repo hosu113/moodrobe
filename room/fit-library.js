@@ -1,3 +1,4 @@
+import {savedClothing} from './identity.js';
 import {normalizeSrc,viewNames} from './common.js';
 import {photoKey,requestFitSheet,splitFitSheet} from './fitting.js';
 
@@ -190,7 +191,7 @@ export function ensureFit({items,state,focusId,comparisonPose,existing={},replac
   for(const a of angles){
    if(latest[a]&&!needsReplace(a,latest)){
     record[a]=latest[a];record.origins[a]=latest.origins[a]||(latest[a].startsWith('/room/')?'stock':'upload');
-   }else record.origins[a]='pose';
+   }else {record[a]=await savedClothing(result[a]);record.origins[a]='pose';}
   }
   await write(['views','sheets'],tx=>{
    tx.objectStore('views').put(record,key);tx.objectStore('sheets').delete(key);
