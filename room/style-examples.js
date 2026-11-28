@@ -21,6 +21,11 @@ const examples = [
 ].map(([id, cat, name, styles, formal, warmth, tone, tip, gender]) =>
   ({id, cat, name, styles:styles.split(' '), formal, warmth, tone, tip, gender, img:'/room/style-examples/'+id+'.webp'}));
 
+export const exampleItems=examples.map(example=>({...example,id:'style-example:'+example.id,
+ gender:example.gender||'공용',brand:'AI 추천 예시',style:example.styles[0],formality:example.formal,
+ pairedFront:example.cat==='신발',photos:[{role:'정면',src:example.img}]}));
+export const exampleById=id=>exampleItems.find(item=>item.id===id);
+
 function garmentStyles(item) {
   const styles = new Set([item.style]);
   if (/후디|후드티|카고|러너|피그먼트/.test(item.name)) styles.add('스트릿');
