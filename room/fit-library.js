@@ -59,8 +59,8 @@ export async function loadFitLibrary(state){
  }
  for(const rec of [...state.saved,...Object.values(state.history)]){
   if(!rec.items||!rec.profile||!generated(rec.photos))continue;
-  const key=photoKey(rec.items,rec.profile);
-  state.photos[key]=mergeViews(state.photos[key],rec.photos);
+  const key=rec.archiveKey||photoKey(rec.items,rec.profile);
+  state.photos[key]=mergeViews(state.photos[key],{...rec.photos,items:rec.items.map(fitItemInfo)});
  }
  try{
   const db=await openArchive();
@@ -70,7 +70,10 @@ export async function loadFitLibrary(state){
    req.onsuccess=()=>{
     const cursor=req.result;if(!cursor){resolve();return;}
     const local=state.photos[cursor.key],saved=cursor.value;
-    if(!local||!local.at||Number(local.at)<=saved.at){state.photos[cursor.key]=saved;archived.add(saved);}
+    if(!local||!local.at||Number(local.at)<=saved.at){
+     if(!saved.items&&local?.items){state.photos[cursor.key]={...saved,items:local.items};}
+     else{state.photos[cursor.key]=saved;archived.add(saved);}
+    }
     cursor.continue();
    };
   });
@@ -86,9 +89,19 @@ export function savedFits(photos){
  return Object.entries(photos).filter(([key,r])=>!key.startsWith('compare::')&&generated(r)&&completeFit(r))
   .sort((a,b)=>(b[1].at||0)-(a[1].at||0));
 }
+// Keep descriptive data with the paid image, independent of later wardrobe edits.
+export function fitItemInfo(item){
+ const {id,name,cat,kind,color,swatch,style,warmth,formality,revision,gender,brand}=item;
+ return {id,name,cat,kind,color,swatch,style,warmth,formality,revision,gender,brand,
+  img:item.img?.startsWith('/room/')?item.img:undefined};
+}
+export function fitProfile(key){
+ const [modelId,height,weight,build,gender,skin,hair]=key.split('|');
+ return {modelId,height:Number(height),weight:Number(weight),build,gender,skin,hair};
+}
 export function fitPieces(key){
  return key.split('|').slice(7).map(token=>{
-  const cut=token.lastIndexOf('@');return {id:token.slice(0,cut),revision:token.slice(cut+1)};
+  const cut=token.lastIndexOf('@');return cut<0?{id:token,revision:'0'}:{id:token.slice(0,cut),revision:token.slice(cut+1)};
  });
 }
 export function reusableOutfit(photos,profile,item,wardrobe,locks){
@@ -125,7 +138,7 @@ export function ensureFit({items,state,focusId,comparisonPose,existing={},replac
   }
   // If cropping fails or the page reloads, retry with the saved original.
   const result=await splitFitSheet(sheet);
-  const record={...result,origins:{},aiFit:true,at:Date.now(),names:items.map(i=>i.name)};
+  const record={...result,origins:{},aiFit:true,at:Date.now(),names:items.map(i=>i.name),items:items.map(fitItemInfo)};
   const latest=mergeViews(state.photos[key],current);
   for(const a of angles){
    if(latest[a]&&!needsReplace(a,latest)){

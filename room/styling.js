@@ -84,10 +84,10 @@ export function scoreLook(p,{comment='',mood='알아서',weather,date,thermal=0}
   if(['tailored','w-interview','m-guest','w-guest'].includes(p.key)&&!comment&&mood==='알아서')score-=5;
   const occasion=occasionFor(comment);
   if(p.design){
-    score+=savedOccasionScore(p.design,comment)+4;
+    score+=savedOccasionScore(p.design,comment)+(p.complete?4:-5);
     if(c.feel<=7&&kind==='insulated')score+=7;
     if(c.feel>19&&kind==='insulated')score-=20;
-    if((c.snow||c.wet)&&/메시|메쉬|스웨이드|샌들/.test(p.design.shoe.name))score-=5;
+    if((c.snow||c.wet)&&/메시|메쉬|스웨이드|샌들/.test(p.design.shoe?.name||''))score-=5;
   }else if(occasion){
     if(p.key===occasion[female?3:2])score+=100;
     else if(['tailored','shirt','knit'].includes(kind))score+=18;

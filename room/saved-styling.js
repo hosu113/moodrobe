@@ -1,6 +1,7 @@
 import {categories} from './common.js';
 import {photoKey} from './fitting.js';
-import {savedFits,fitPieces} from './fit-library.js';
+import {savedFits,fitPieces,fitProfile} from './fit-library.js';
+import {archivedSlot,classifyGarment} from './garment.js';
 import {conditions,occasionFor,weatherTip,targetFormality,casualDay,dateDay} from './styling.js';
 
 const essentials=['상의','하의','신발'];
@@ -10,39 +11,76 @@ function describe(parts){
  const warmth=i=>Number(i?.warmth)||2;
  // Approximate outdoor comfort midpoint. Layers contribute more than accessories.
  const ideal=33-3.2*warmth(top)-1.5*warmth(bottom)-(outer?1.5+3.4*warmth(outer):0)-(slot('모자')?.warmth>=4?1:0);
- const formal=(Number(top.formality||2)*2+Number(bottom.formality||2)*2+Number(shoe.formality||2)+(outer?Number(outer.formality||2):0))/(outer?6:5);
+ const weighted=[[top,2],[bottom,2],[shoe,1],[outer,1]].filter(([item])=>item);
+ const formal=weighted.reduce((sum,[item,weight])=>sum+(Number(item.formality)||2)*weight,0)/
+  Math.max(1,weighted.reduce((sum,[,weight])=>sum+weight,0));
  const layer=outer?.name||'';
  const kind=/패딩|파카|다운|푸퍼/.test(layer)?'insulated':/쉘|윈드|필드|트랙|바람막이/.test(layer)?'shell':
   /코트/.test(layer)?'wool':/블레이저|정장/.test(layer)?'tailored':/데님|트러커/.test(layer)?'denim':
-  /가디건|카디건|니트/.test(layer+' '+top.name)?'knit':/셔츠|블라우스/.test(top.name)?'shirt':ideal>=24?'summer':'cotton';
+  /가디건|카디건|니트/.test(layer+' '+(top?.name||''))?'knit':/셔츠|블라우스/.test(top?.name||'')?'shirt':ideal>=24?'summer':'cotton';
  const styles=parts.filter(i=>i.cat!=='모자'&&i.cat!=='가방').map(i=>i.style).filter(Boolean);
  const counts=new Map();for(const style of styles)counts.set(style,(counts.get(style)||0)+1);
  const styleOrder=[...counts.keys()].sort((a,b)=>counts.get(b)-counts.get(a));
- const casualShoe=/스니커|러너|러닝|운동화|워킹/.test(shoe.name);
+ const casualShoe=/스니커|러너|러닝|운동화|워킹/.test(shoe?.name||'');
  const light=/아이보리|크림|오트밀|화이트|연청|베이지/;
  const dark=/블랙|검정|네이비|차콜|생지|흑청/;
- const upperTone=[top.name,top.color].join(' '),lowerTone=[bottom.name,bottom.color].join(' ');
+ const upperTone=[top?.name,top?.color].join(' '),lowerTone=[bottom?.name,bottom?.color].join(' ');
  const contrast=(light.test(upperTone)&&dark.test(lowerTone))||(dark.test(upperTone)&&light.test(lowerTone));
  const tonal=light.test(upperTone)&&light.test(lowerTone);
  return {ideal,kind,styles:styleOrder,formal,top,bottom,shoe,outer,casualShoe,contrast,tonal};
 }
 
-export function savedLooks(photos,profile,available){
- const prefix=photoKey([],profile)+'|';
- const byId=new Map(available.map(i=>[i.id,i]));
- const looks=[];
- for(const [key] of savedFits(photos)){
-  if(!key.startsWith(prefix))continue;
-  const tokens=fitPieces(key),parts=tokens.map(p=>byId.get(p.id));
-  if(!parts.every((i,n)=>i&&String(i.revision||0)===tokens[n].revision&&(!i.gender||i.gender==='공용'||i.gender===profile.gender)))continue;
-  const slots=new Set(parts.map(i=>i.cat));
-  if(!essentials.every(cat=>slots.has(cat))||slots.size!==parts.length)continue;
-  parts.sort((a,b)=>categories.indexOf(a.cat)-categories.indexOf(b.cat));
-  const design=describe(parts);
-  const title=[design.outer||design.top,design.bottom].map(i=>i.name).join(' · ');
-  looks.push({key,ids:parts.map(i=>i.id),parts,design,title,gender:profile.gender});
+function recoverPieces(key,record,byId,available){
+ const tokens=fitPieces(key);
+ if(record.items?.length){
+  return record.items.filter(i=>i&&i.name).map(i=>{
+   const live=byId.get(i.id);
+   const same=live&&String(i.revision||0)===String(live.revision||0);
+   return {...(same?live:{}),...i,img:i.img||(same?live.img:'')};
+  });
  }
- return looks;
+ // Keys sort IDs, but the old names array follows the dressing order.
+ const names=[...(record.names||[])],parts=[],unmatched=[];
+ for(const token of tokens){
+  const live=byId.get(token.id),index=names.indexOf(live?.name);
+  if(live&&(!record.names?.length||index>=0)){
+   if(String(live.revision||0)===token.revision)parts.push(live);
+   else{
+    const name=index>=0?names[index]:live.name,cat=index>=0?archivedSlot(name):live.cat;
+    parts.push({...classifyGarment({cat,name}),id:token.id,revision:token.revision,cat,name});
+   }
+   if(index>=0)names.splice(index,1);
+  }else unmatched.push(token);
+ }
+ for(const [n,name] of names.entries()){
+  if(typeof name!=='string'||!name.trim())continue;
+  const matches=available.filter(i=>i.name===name);
+  const known=matches.length===1?matches[0]:null,cat=known?.cat||archivedSlot(name);
+  const token=unmatched.length===1&&names.length===1?unmatched[0]:null;
+  parts.push({...classifyGarment({cat,name}),...known,name,cat,
+   id:token?.id||'archived-name:'+n+':'+encodeURIComponent(name),revision:token?.revision||'0'});
+ }
+ return parts;
+}
+export function resolveSavedLook(key,record,profile,available,byId=new Map(available.map(i=>[i.id,i]))){
+ const original=fitProfile(key);
+ const parts=recoverPieces(key,record,byId,available);
+ parts.sort((a,b)=>categories.indexOf(a.cat)-categories.indexOf(b.cat));
+ const design=describe(parts);
+ const complete=essentials.every(cat=>parts.some(i=>i.cat===cat));
+ const title=[design.outer||design.top,design.bottom].filter(Boolean).map(i=>i.name).join(' · ')||parts[0]?.name||'저장한 AI 코디';
+ const exactModel=key.startsWith(photoKey([],profile)+'|');
+ const exactItems=parts.length>0&&parts.length===fitPieces(key).length&&parts.every(i=>{
+  const live=byId.get(i.id);return live&&live.name===i.name&&live.cat===i.cat&&String(live.revision||0)===String(i.revision||0);
+ });
+ return {key,ids:parts.map(i=>i.id),parts,design,title,complete,gender:original.gender,
+  original,exactModel,exactItems,editable:exactModel&&exactItems&&new Set(parts.map(i=>i.cat)).size===parts.length,
+  rankable:parts.some(i=>['아우터','상의','하의','신발'].includes(i.cat))};
+}
+export function savedLooks(photos,profile,available){
+ const byId=new Map(available.map(i=>[i.id,i]));
+ return savedFits(photos).filter(([key])=>fitProfile(key).gender===profile.gender)
+  .map(([key,record])=>resolveSavedLook(key,record,profile,available,byId));
 }
 
 export function savedStyleNote(look,{weather,date,thermal,comment='',plan}){
@@ -53,6 +91,12 @@ export function savedStyleNote(look,{weather,date,thermal,comment='',plan}){
  const c=conditions({...weather,feel:coldest},date,thermal);
  const weatherLabel=readings.length?readings.map(e=>e.label+' 체감 '+e.feel+'°C').join(' / '):
   [hours.map(e=>e.label).join(' / '),c.known?'체감 '+coldest+'°C':'계절 기준'].filter(Boolean).join(' · ');
+ if(!look.rankable)return '이 사진에는 날씨 추천에 필요한 옷 정보가 남아 있지 않아요. 원하는 날에 직접 선택할 수 있어요.';
+ if(!look.complete){
+  const anchor=d.outer||d.top||d.bottom||d.shoe;
+  const verdict=c.feel>d.ideal+7?'따뜻한 시간에는 조금 더울 수 있어요.':c.feel<d.ideal-7?'야외에서는 한 겹 더 챙기세요.':'이날 기온에 어울려요.';
+  return weatherLabel+' · '+anchor.name+' 기준이에요. '+verdict+(occasionFor(comment)&&d.formal<3?' 격식을 갖춰야 하는 일정에는 더 단정한 조합을 권해요.':'');
+ }
  let layer;
  if(c.feel>d.ideal+7)layer=d.outer?d.outer.name+'까지 입으면 더울 수 있어 실내에서는 벗어 두세요.':'더운 시간에는 좀 더 얇은 상의가 편해요.';
  else if(c.feel<d.ideal-7)layer=d.outer?'오래 밖에 있다면 안에 한 겹 더 받쳐 입으세요.':'이 조합만으로는 쌀쌀하니 겉옷을 챙기세요.';
