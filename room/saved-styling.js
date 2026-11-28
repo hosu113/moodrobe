@@ -2,33 +2,7 @@ import {categories} from './common.js';
 import {photoKey} from './fitting.js';
 import {savedFits,fitPieces,fitProfile} from './fit-library.js';
 import {archivedSlot,classifyGarment} from './garment.js';
-import {conditions,occasionFor,weatherTip,targetFormality,casualDay,dateDay} from './styling.js';
-
-const essentials=['상의','하의','신발'];
-function describe(parts){
- const slot=cat=>parts.find(p=>p.cat===cat);
- const top=slot('상의'),bottom=slot('하의'),shoe=slot('신발'),outer=slot('아우터');
- const warmth=i=>Number(i?.warmth)||2;
- // Approximate outdoor comfort midpoint. Layers contribute more than accessories.
- const ideal=33-3.2*warmth(top)-1.5*warmth(bottom)-(outer?1.5+3.4*warmth(outer):0)-(slot('모자')?.warmth>=4?1:0);
- const weighted=[[top,2],[bottom,2],[shoe,1],[outer,1]].filter(([item])=>item);
- const formal=weighted.reduce((sum,[item,weight])=>sum+(Number(item.formality)||2)*weight,0)/
-  Math.max(1,weighted.reduce((sum,[,weight])=>sum+weight,0));
- const layer=outer?.name||'';
- const kind=/패딩|파카|다운|푸퍼/.test(layer)?'insulated':/쉘|윈드|필드|트랙|바람막이/.test(layer)?'shell':
-  /코트/.test(layer)?'wool':/블레이저|정장/.test(layer)?'tailored':/데님|트러커/.test(layer)?'denim':
-  /가디건|카디건|니트/.test(layer+' '+(top?.name||''))?'knit':/셔츠|블라우스/.test(top?.name||'')?'shirt':ideal>=24?'summer':'cotton';
- const styles=parts.filter(i=>i.cat!=='모자'&&i.cat!=='가방').map(i=>i.style).filter(Boolean);
- const counts=new Map();for(const style of styles)counts.set(style,(counts.get(style)||0)+1);
- const styleOrder=[...counts.keys()].sort((a,b)=>counts.get(b)-counts.get(a));
- const casualShoe=/스니커|러너|러닝|운동화|워킹/.test(shoe?.name||'');
- const light=/아이보리|크림|오트밀|화이트|연청|베이지/;
- const dark=/블랙|검정|네이비|차콜|생지|흑청/;
- const upperTone=[top?.name,top?.color].join(' '),lowerTone=[bottom?.name,bottom?.color].join(' ');
- const contrast=(light.test(upperTone)&&dark.test(lowerTone))||(dark.test(upperTone)&&light.test(lowerTone));
- const tonal=light.test(upperTone)&&light.test(lowerTone);
- return {ideal,kind,styles:styleOrder,formal,top,bottom,shoe,outer,casualShoe,contrast,tonal};
-}
+import {describeOutfit,moodNote,conditions,occasionFor,weatherTip,targetFormality,casualDay,dateDay} from './styling.js';
 
 function recoverPieces(key,record,byId,available){
  const tokens=fitPieces(key);
@@ -66,8 +40,8 @@ export function resolveSavedLook(key,record,profile,available,byId=new Map(avail
  const original=fitProfile(key);
  const parts=recoverPieces(key,record,byId,available);
  parts.sort((a,b)=>categories.indexOf(a.cat)-categories.indexOf(b.cat));
- const design=describe(parts);
- const complete=essentials.every(cat=>parts.some(i=>i.cat===cat));
+ const design=describeOutfit(parts);
+ const complete=design.complete;
  const title=[design.outer||design.top,design.bottom].filter(Boolean).map(i=>i.name).join(' · ')||parts[0]?.name||'저장한 AI 코디';
  const exactModel=key.startsWith(photoKey([],profile)+'|');
  const exactItems=parts.length>0&&parts.length===fitPieces(key).length&&parts.every(i=>{
@@ -83,7 +57,7 @@ export function savedLooks(photos,profile,available){
   .map(([key,record])=>resolveSavedLook(key,record,profile,available,byId));
 }
 
-export function savedStyleNote(look,{weather,date,thermal,comment='',plan}){
+export function outfitStyleNote(look,{weather,date,thermal,comment='',mood,plan}){
  const d=look.design;
  const hours=(plan||[]).map(e=>({label:e.time+' '+(e.description||e.activity),feel:weather?.hourlyFeels?.[Number(e.time.slice(0,2))]}));
  const readings=weather?.example?[]:hours.filter(e=>Number.isFinite(e.feel));
@@ -113,5 +87,5 @@ export function savedStyleNote(look,{weather,date,thermal,comment='',plan}){
  else if(/와이드|데님|치노|슬랙스/.test(d.bottom.name))style=d.bottom.name+' 밑단은 신발 위에 살짝 닿게 두면 다리선이 깔끔해요.';
  else style=d.top.name+'의 앞자락만 가볍게 정리해 하의의 허리선을 살려 보세요.';
  const tip=weatherTip(weather,date,thermal,null,look.parts);
- return [weatherLabel+' · '+layer,style,tip].filter(Boolean).join(' ');
+ return [weatherLabel+' · '+layer,style,moodNote(d,mood),tip].filter(Boolean).join(' ');
 }

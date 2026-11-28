@@ -33,7 +33,7 @@ function atHour(weather,event){
  const feel=weather?.hourlyFeels?.[Number(event.time.slice(0,2))];
  return Number.isFinite(feel)?{...weather,feel}:weather;
 }
-export function scorePlan(look,plan,parts,context){
+export function scorePlan(design,plan,parts,context){
  if(!parts.length)return -Infinity;
  const clothes=parts.filter(i=>i.cat!=='모자'&&i.cat!=='가방');
  const formal=clothes.reduce((n,i)=>n+(i.formality||2),0)/Math.max(1,clothes.length);
@@ -43,8 +43,8 @@ export function scorePlan(look,plan,parts,context){
   const [target,walk]=needs[activity]||needs[otherActivity];
   const comment=(activity==='소개팅'?'데이트':activity)+(e.activity===otherActivity?' '+eventName(e):'');
   const weather=atHour(context.weather,e);
-  const comfort=scoreLook(look,{...context,weather,comment:''});
-  const specific=scoreLook(look,{...context,weather,comment})-comfort;
+  const comfort=scoreLook(design,{...context,weather,comment:''});
+  const specific=scoreLook(design,{...context,weather,comment})-comfort;
   // Campus clothing can be dressier than usual. Falling below an interview dress code matters much more.
   const formalityGap=formal<target?(target-formal)*(activity==='면접'?29:14):(formal-target)*(walk>=.9?3:7);
   const occasionBonus=activity==='소개팅'||activity==='면접'?Math.min(21,specific):Math.min(12,specific);
