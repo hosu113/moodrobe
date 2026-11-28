@@ -29,6 +29,15 @@ const families = [
   ['모자', /비니|beanie/i, '스트릿',4,1],
   ['가방', /브리프|서류|레더|가죽/i, '클래식',1,4]
 ];
+// Legacy fitting photos may carry only the list of garment names.
+export function archivedSlot(name){
+ if(/스니커|운동화|러닝화|러너|구두|슈즈|하이힐|단화|스니커즈|로퍼|더비|부츠|워커|샌들|플랫|메리제인/i.test(name))return '신발';
+ if(/팬츠|데님$|청바지|치노|쇼츠|스커트|슬랙스|조거|바지|치마|레깅스/i.test(name))return '하의';
+ if(/볼캡|모자|비니|버킷햇/i.test(name))return '모자';
+ if(/에코백|가방|토트백|숄더백|백팩/i.test(name))return '가방';
+ if(/셔츠|니트|후디|맨투맨|티셔츠|카라 티|반팔|후드티/i.test(name)&&!/패딩|재킷|자켓|가디건|카디건|코트/i.test(name))return '상의';
+ return suggestedSlot(name)||families.find(([,pattern])=>pattern.test(name))?.[0]||'기타';
+}
 export function suggestedSlot(name){
  if(/패딩|다운\s*(?:재킷|자켓|점퍼|베스트)|푸퍼|블레이저|코트|트러커\s*(?:재킷|자켓)|puffer|down jacket/i.test(name)&&!/바지|팬츠|부츠|슈즈|슬리퍼|백팩|가방|스커트|모자|머플러/i.test(name))return '아우터';
  return '';
