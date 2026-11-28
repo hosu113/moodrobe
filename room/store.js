@@ -1,5 +1,5 @@
 import {isArchived} from './fit-library.js';
-import {defaultProfile, initialPreset, femaleInitial, hairChoices, dayKey, notify, normalizeSrc} from './common.js';
+import {defaultProfile, normalizeThermal, initialPreset, femaleInitial, hairChoices, dayKey, notify, normalizeSrc} from './common.js';
 
 const dbName='moodrobe-wardrobe', key='dressing-room-v5', fallbackKey='moodrobe.dressing-room.v5';
 let db=null;
@@ -15,6 +15,7 @@ export async function load(){
   if(!saved)legacy=await readDB('wardrobe');
  }catch{db=null;}
  if(saved){Object.assign(state,saved);state.profile={...defaultProfile,...saved.profile};
+  state.profile.thermal=normalizeThermal(state.profile.thermal);
   if(state.profile.build==='근육')state.profile.build='보통';
   for(const r of [...state.saved,...Object.values(state.history)])if(r.profile?.build==='근육')r.profile.build='보통';
   for(const d of Object.values(state.days)){

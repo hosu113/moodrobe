@@ -1,12 +1,12 @@
 import {createCombinationFitting} from './combination-fitting.js';
 import {styleExamples} from './style-examples.js';
-import {walkingLayer,walkingMinutes,wardrobeCombos} from './wardrobe-planner.js';
+import {wardrobeCombos} from './wardrobe-planner.js';
 import {createComparison} from './compare.js';
 import {activities,otherActivity,activityTextLimit,makePlan,planLabel,scorePlan,planReason} from './day-plan.js';
 import {updatesView} from './updates.js';
-import {$,escapeHTML as esc,icon,dayKey,dateAt,weekday,longDate,categories,moods,events,viewNames,looksFor,hairChoices,defaultProfile,findPreset,signature,notify,swatch,normalizeSrc} from './common.js';
+import {$,escapeHTML as esc,icon,dayKey,dateAt,weekday,longDate,categories,moods,events,viewNames,looksFor,hairChoices,defaultProfile,thermalOffset,findPreset,signature,notify,swatch,normalizeSrc} from './common.js';
 import {state,load,persist,getDay} from './store.js';
-import {scoreLook,occasionFor,weatherTip} from './styling.js';
+import {scoreLook,occasionFor,weatherTip,conditions} from './styling.js';
 import {composeLocal,localPlan} from './local-fit.js';
 import {classifyGarment,suggestedSlot} from './garment.js';
 import {modelFigure,paintModel,bodyDimensions} from './model-preview.js';
@@ -121,7 +121,8 @@ async function submitBrief(comment){
  if(pool.length<3)return;
  briefBusy=true;render();
  try{
-  const w=weatherNow();const res=await fetch('/api/advice',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({comment:current,gender:state.profile.gender,weather:{temp:w.feel,humidity:w.humidity,weather:w.label,season:season(key),mood:mood()},closet:pool.map(i=>({id:i.id,name:i.name,cat:i.cat,color:i.color,warm:i.warmth,formal:i.formality,style:i.style}))})});
+  const w=weatherNow(),comfort=conditions(w,key,state.profile.thermal);
+  const res=await fetch('/api/advice',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({comment:current,gender:state.profile.gender,weather:{temp:comfort.known?w.feel:undefined,outfitTemp:comfort.feel,humidity:w.humidity,weather:w.label,season:season(key),mood:mood()},closet:pool.map(i=>({id:i.id,name:i.name,cat:i.cat,color:i.color,warm:i.warmth,formal:i.formality,style:i.style}))})});
   if(!res.ok)throw Error();const out=await res.json();if(token!==sequence||key!==selectedDay)return;
   if(!Array.isArray(out.ids)||out.ids.some(id=>!pool.some(i=>i.id===id)))throw Error();
   const locked=day().locks.length>0;
@@ -145,7 +146,6 @@ function weatherChanged(){
  }
  if(page==='today')render();
  else updateLocation();
- if(modal==='walk'&&$('#walk-result'))updateWalk();
  if(modal==='combos'&&$('#combo-result'))updateCombos();
 }
 function setDate(d){if(!/^\d{4}-\d{2}-\d{2}$/.test(d)||d<today||d>dayKey(dateAt(today,15)))return;prepareChange();const storageKey=state.profile.gender==='여성'?'여성/'+d:d;const fresh=!state.days[storageKey];selectedDay=d;getDay(d);if(fresh||day().automatic||!day().ids.length)suggest();angle='front';persist();render();document.querySelector('.day.on')?.scrollIntoView({block:'nearest',inline:'nearest'});}
@@ -190,37 +190,6 @@ function plannerPiece(item,tag){
  return '<div class="planner-piece"><img src="'+esc(item.img)+'" alt=""><div><small>'+esc(item.cat)+' · '+esc(tag)+'</small><strong>'+esc(item.name)+'</strong></div></div>';
 }
 const ownedIds=()=>new Set(state.userItems.map(i=>i.id));
-function walkDialog(){
- const walk=day().walk||{},hour=walk.hour??Number((day().plan?.[1]?.time||'19:00').slice(0,2)),minutes=walk.minutes??15;
- const select=(id,label,values,value,suffix)=>{
-  const options=values.map(n=>'<option value="'+n+'" '+(n===value?'selected':'')+'>'+n+suffix+'</option>').join('');
-  return '<div class="walk-field"><label for="'+id+'">'+label+'</label><div class="planner-select"><select id="'+id+'">'+options+'</select></div></div>';
- };
- const date='<p class="walk-date">'+icon('calendar',16)+'<time datetime="'+esc(selectedDay)+'">'+esc(longDate(selectedDay))+'</time></p>';
- dialog('walk','걷는 시간에 맞는 겉옷',date+'<div class="planner-inputs">'+select('walk-hour','출발 시각',Array.from({length:24},(_,n)=>n),hour,'시')+select('walk-minutes','야외에서 걷는 시간',walkingMinutes,minutes,'분')+'</div><section id="walk-result" aria-live="polite" aria-atomic="true"></section>',footerClose());
- updateWalk();
-}
-function walkSelection(){
- const hour=Number($('#walk-hour').value),minutes=Number($('#walk-minutes').value);
- return {hour,minutes,...walkingLayer({weather:weatherNow(),date:selectedDay,thermal:state.profile.thermal,hour,minutes,wardrobe:items(),ownedIds:ownedIds(),mood:mood()})};
-}
-function updateWalk(){
- const {layer,target,summary,advice}=walkSelection();
- const locked=day().locks.find(id=>itemById(id)?.cat==='아우터'&&id!==layer?.id);
- const piece=layer?plannerPiece(layer,stockItems.has(layer.id)?'샘플':'내 옷')
-  :'<p class="walk-empty">'+(target?'추천할 겉옷이 옷장에 없어요.':'겉옷 없이 입기')+'</p>';
- const label=locked?'고정한 겉옷을 바꾸고 적용':'오늘 착장에 적용';
- const apply=layer||!target?mk('apply-walk',label,label,'btn primary'):'';
- $('#walk-result').innerHTML='<h3>추천 겉옷</h3><div class="walk-card"><p class="walk-conditions">'+esc(summary)+'</p>'+piece+
-  (advice?'<p class="walk-advice">'+esc(advice)+'</p>':'')+'</div>'+apply;
-}
-function applyWalk(){
- const {hour,minutes,layer,target}=walkSelection();if(target&&!layer)return;
- prepareChange();const d=day();d.walk={hour,minutes};d.automatic=false;
- d.locks=d.locks.filter(id=>id===layer?.id||itemById(id)?.cat!=='아우터');
- const ids=d.ids.filter(id=>itemById(id)?.cat!=='아우터');if(layer)ids.push(layer.id);
- selectOutfit(ids);go('today');notify('걷는 시간에 맞춰 착장을 적용했어요.');
-}
 let comboResults=[];
 let exampleCategory='', comboBasis='', comboGender='';
 const pickedExamples=new Map();
@@ -231,7 +200,7 @@ function combosDialog(selected='',resume=false){
  if(!resume){exampleCategory='';pickedExamples.clear();}
  const choices=state.candidates.map(i=>'<option value="'+esc(i.id)+'" '+(selected===i.id?'selected':'')+'>'+esc(i.name)+'</option>').join('');
  const selector='<div class="combo-filter"><label for="combo-candidate">조합 기준</label><div class="planner-select"><select id="combo-candidate"><option value="">내 옷만 사용</option>'+choices+'</select></div></div>';
- dialog('combos','추가 구매 없이 입을 수 있는 조합',selector+'<div id="combo-result"></div>',footerClose());
+ dialog('combos','내 옷으로 코디 찾기',selector+'<div id="combo-result"></div>',footerClose());
  updateCombos();
 }
 function missingExamples(category,pieces,context){
@@ -293,7 +262,7 @@ function sideControls(){
   source:saved?'저장한 날씨':manual?'직접 설정':''
  });
  let cards='';for(let j=0;j<16;j++){const d=dayKey(dateAt(today,j));cards+=mk('date',longDate(d),'<span>'+(j?weekday(d):'오늘')+'</span><b>'+Number(d.slice(8))+'</b>','day '+(d===selectedDay?'on':''),'data-value="'+d+'" aria-pressed="'+(d===selectedDay)+'"');}
- return '<aside class="controls" aria-label="추천 조건"><div class="dates"><div class="date-strip" aria-label="코디 날짜 선택">'+cards+'</div><div class="dateheading">'+longDate(selectedDay)+'<label class="datepick">'+icon('calendar',18)+'<input type="date" id="date-picker" aria-label="코디 날짜" value="'+selectedDay+'" min="'+today+'" max="'+dayKey(dateAt(today,15))+'"></label></div><p class="brief-weather" aria-label="선택한 날짜의 날씨">'+esc(summary)+'</p></div><div class="day-plan-entry">'+mk('day-plan','두 일정에 한 벌',icon('calendar',17)+'두 일정에 한 벌','btn')+(day().plan&&!savedSnapshot?'<p>'+esc(planLabel(day().plan))+'</p>':'')+'</div><div class="day-plan-entry">'+mk('walk','걷는 시간에 맞는 겉옷','걷는 시간에 맞는 겉옷','btn')+'</div>'+quickLooks()+'<section class="moodgroup"><h2>무드</h2><div class="chips">'+selectionButtons(moods,'mood',mood())+'</div></section><section class="eventgroup"><h2>오늘 일정 <small>선택</small></h2><form id="brief-form" class="submitrow"><input id="brief" maxlength="480" aria-label="오늘 일정" placeholder="엔비디아 면접, 신중하게" value="'+esc(brief())+'"><button class="btn primary" aria-label="일정 반영">'+icon('arrow')+'</button></form><div class="chips events">'+selectionButtons(events,'event',brief())+'</div></section></aside>';
+ return '<aside class="controls" aria-label="추천 조건"><div class="dates"><div class="date-strip" aria-label="코디 날짜 선택">'+cards+'</div><div class="dateheading">'+longDate(selectedDay)+'<label class="datepick">'+icon('calendar',18)+'<input type="date" id="date-picker" aria-label="코디 날짜" value="'+selectedDay+'" min="'+today+'" max="'+dayKey(dateAt(today,15))+'"></label></div><p class="brief-weather" aria-label="선택한 날짜의 날씨">'+esc(summary)+'</p></div><div class="day-plan-entry">'+mk('day-plan','두 일정에 한 벌',icon('calendar',17)+'두 일정에 한 벌','btn')+(day().plan&&!savedSnapshot?'<p>'+esc(planLabel(day().plan))+'</p>':'')+'</div>'+quickLooks()+'<section class="moodgroup"><h2>무드</h2><div class="chips">'+selectionButtons(moods,'mood',mood())+'</div></section><section class="eventgroup"><h2>오늘 일정 <small>선택</small></h2><form id="brief-form" class="submitrow"><input id="brief" maxlength="480" aria-label="오늘 일정" placeholder="엔비디아 면접, 신중하게" value="'+esc(brief())+'"><button class="btn primary" aria-label="일정 반영">'+icon('arrow')+'</button></form><div class="chips events">'+selectionButtons(events,'event',brief())+'</div></section></aside>';
 }
 function previewPlan(a){
  const profile=usedProfile();
@@ -370,7 +339,7 @@ function gridContents(){
 function closetView(){
  const shelves=[['closet','내 옷장'],['candidates','구매 후보']];
  const tabs='<div class="shelf-tabs" aria-label="옷장 구분">'+shelves.map(([route,label])=>'<button type="button" data-nav="'+route+'" aria-pressed="'+(page===route)+'">'+label+'</button>').join('')+'</div>';
- const all=shelfItems(),cats=['전체',...categories.filter(c=>all.some(i=>i.cat===c)||c===filter)];return '<section class="closet"><div class="shelf-title"><h1>옷장</h1>'+tabs+'</div><div class="planner-entry">'+mk('combos','추가 구매 없이 입을 수 있는 조합','추가 구매 없이 입을 수 있는 조합','btn')+'</div><div class="closet-head"><div class="chips" aria-label="옷 종류">'+cats.map(c=>mk('filter',c,esc(c)+' <small>'+(c==='전체'?all.length:all.filter(i=>i.cat===c).length)+'</small>','chip '+(filter===c?'on':''),'data-value="'+esc(c)+'" aria-pressed="'+(filter===c)+'"')).join('')+'</div><label class="searchbox">'+icon('search',17)+'<input id="search" type="search" placeholder="검색" aria-label="옷 검색" value="'+esc(search)+'"></label></div><div id="closet-grid">'+gridContents()+'</div></section>';
+ const all=shelfItems(),cats=['전체',...categories.filter(c=>all.some(i=>i.cat===c)||c===filter)];return '<section class="closet"><div class="shelf-title"><h1>옷장</h1>'+tabs+'</div><div class="planner-entry">'+mk('combos','내 옷으로 코디 찾기','내 옷으로 코디 찾기','btn')+'</div><div class="closet-head"><div class="chips" aria-label="옷 종류">'+cats.map(c=>mk('filter',c,esc(c)+' <small>'+(c==='전체'?all.length:all.filter(i=>i.cat===c).length)+'</small>','chip '+(filter===c?'on':''),'data-value="'+esc(c)+'" aria-pressed="'+(filter===c)+'"')).join('')+'</div><label class="searchbox">'+icon('search',17)+'<input id="search" type="search" placeholder="검색" aria-label="옷 검색" value="'+esc(search)+'"></label></div><div id="closet-grid">'+gridContents()+'</div></section>';
 }
 function profileChoices(label,field,options){return '<div class="group"><h2>'+esc(label)+'</h2><div class="choices">'+options.map(v=>mk('profile-set',v,esc(v),state.profile[field]===v?'on':'','data-field="'+field+'" data-value="'+esc(v)+'" aria-pressed="'+(state.profile[field]===v)+'"')).join('')+'</div></div>';}
 function slider(label,key,val,min,max,unit='',context='profile'){return '<label class="slider-row"><span>'+esc(label)+'</span><input type="range" class="range" data-slider="'+context+'" data-field="'+key+'" data-unit="'+unit+'" min="'+min+'" max="'+max+'" step="1" value="'+esc(val)+'"><output>'+esc(val)+unit+'</output></label>';}
@@ -393,10 +362,17 @@ function modelPicker(p){
  const choice='<label for="model-select">피팅 모델</label><div class="planner-select"><select id="model-select"><option value="sample">기본 모델</option>'+state.models.map(m=>'<option value="'+esc(m.id)+'" '+(m.id===p.modelId?'selected':'')+'>'+esc(m.name)+'</option>').join('')+'</select></div>';
  return '<div class="model-picker"><div>'+choice+'</div>'+mk('model-photo','모델 추가',icon('plus',18)+'모델 추가','btn primary')+'</div>';
 }
+function thermalChoices(current){
+ const options=[[-thermalOffset,'추위 많이 탐'],[thermalOffset,'더위 많이 탐']];
+ const buttons=options.map(([value,label])=>mk('profile-set',label,label,current===value?'on':'',
+  'data-field="thermal" data-value="'+value+'" aria-pressed="'+(current===value)+'"')).join('');
+ return '<div class="group"><h2 id="thermal-title">추위·더위 성향</h2><div class="choices" role="group" aria-labelledby="thermal-title" aria-describedby="thermal-hint">'+buttons+'</div>'+
+  '<p id="thermal-hint" class="thermal-hint">같은 날씨에도 추위를 많이 타면 도톰한 옷을, 더위를 많이 타면 얇고 가벼운 옷을 먼저 추천해요.</p></div>';
+}
 function profileView(){
  const p=state.profile,skins=['#e1c4a9','#d0a782','#b88a68','#86634e','#d9d5cc'];
  const sizes=[['상의','top',['XS','S','M','L','XL','XXL','3XL']],['허리','waist',Array.from({length:25},(_,i)=>24+i)],['신발','shoe',Array.from({length:27},(_,i)=>200+i*5)]];
- return '<section class="profile"><h1>내 모델</h1>'+modelPicker(p)+'<div class="profile-workbench"><figure class="profile-stage">'+modelFigure(modelReference(p),p.gender+' 모델 전신 미리보기')+'<figcaption>'+(defaultModel(p)?'기본 티셔츠 · 스트레이트 팬츠':esc(chosenModel(p)?.name||'등록한 모델'))+'</figcaption></figure><div class="profile-settings">'+profileChoices('성별','gender',['남성','여성'])+slider('키','height',p.height,140,210,'cm')+slider('몸무게','weight',p.weight,35,130,'kg')+profileChoices('체형','build',['슬림','보통','듬직'])+'<div class="group"><h2>피부 톤</h2><div class="skin-picker">'+skins.map((v,i)=>mk('profile-set','피부 톤 '+(i+1),'','','style="background:'+v+'" data-field="skin" data-value="'+v+'" aria-pressed="'+(p.skin===v)+'"')).join('')+'</div></div>'+profileChoices('헤어','hair',hairChoices(p.gender))+slider('체감','thermal',p.thermal,-8,8,'°')+'<div class="thermal-labels"><span>추위 많이 탐</span><span>더위 많이 탐</span></div><div class="size-grid">'+sizes.map(([label,k,opts])=>fields(label,'<select data-profile-select="'+k+'">'+opt(opts,p[k])+'</select>')).join('')+'</div>'+(defaultModel(p)&&!stockModel(p)?mk('restore-model','기본 모델로 복원','기본 모델로 복원','btn'):'')+'</div></div>'+fitAlbum()+'<section class="secondary-area"><h2>저장한 룩</h2>'+records(state.saved,'saved')+(state.legacyCount?'<a class="savedlink" href="/studio-v4.html#saved">이전 스튜디오에서 저장한 룩 '+state.legacyCount+'개 보기</a>':'')+'</section><section class="secondary-area"><h2>착용 기록</h2>'+records(Object.values(state.history).sort((a,b)=>b.date.localeCompare(a.date)),'history')+'</section><section class="secondary-area">'+mk('updates','업데이트 계획 보기','업데이트 계획','btn')+'</section></section>';
+ return '<section class="profile"><h1>내 모델</h1>'+modelPicker(p)+'<div class="profile-workbench"><figure class="profile-stage">'+modelFigure(modelReference(p),p.gender+' 모델 전신 미리보기')+'<figcaption>'+(defaultModel(p)?'기본 티셔츠 · 스트레이트 팬츠':esc(chosenModel(p)?.name||'등록한 모델'))+'</figcaption></figure><div class="profile-settings">'+profileChoices('성별','gender',['남성','여성'])+slider('키','height',p.height,140,210,'cm')+slider('몸무게','weight',p.weight,35,130,'kg')+profileChoices('체형','build',['슬림','보통','듬직'])+'<div class="group"><h2>피부 톤</h2><div class="skin-picker">'+skins.map((v,i)=>mk('profile-set','피부 톤 '+(i+1),'','','style="background:'+v+'" data-field="skin" data-value="'+v+'" aria-pressed="'+(p.skin===v)+'"')).join('')+'</div></div>'+profileChoices('헤어','hair',hairChoices(p.gender))+thermalChoices(p.thermal)+'<div class="size-grid">'+sizes.map(([label,k,opts])=>fields(label,'<select data-profile-select="'+k+'">'+opt(opts,p[k])+'</select>')).join('')+'</div>'+(defaultModel(p)&&!stockModel(p)?mk('restore-model','기본 모델로 복원','기본 모델로 복원','btn'):'')+'</div></div>'+fitAlbum()+'<section class="secondary-area"><h2>저장한 룩</h2>'+records(state.saved,'saved')+(state.legacyCount?'<a class="savedlink" href="/studio-v4.html#saved">이전 스튜디오에서 저장한 룩 '+state.legacyCount+'개 보기</a>':'')+'</section><section class="secondary-area"><h2>착용 기록</h2>'+records(Object.values(state.history).sort((a,b)=>b.date.localeCompare(a.date)),'history')+'</section><section class="secondary-area">'+mk('updates','업데이트 계획 보기','업데이트 계획','btn')+'</section></section>';
 }
 function updateLocation(){
  $('#location-chip').innerHTML=icon('pin',16)+esc(weather.place)+'<i class="'+(weather.live?'':'offline')+'"></i>';
@@ -449,7 +425,7 @@ function detail(id,index=0){
  const link=i.shop&&/^https?:\/\//i.test(i.shop)?'<a href="'+esc(i.shop)+'" target="_blank" rel="noopener noreferrer">구매처 보기</a>':'';
  const photoLinks=outfit?'<div class="gallery-tabs">'+[...new Set(photos.map(p=>p.role))].map(role=>mk('photo-index',role,esc(role),'chip '+(ph.role===role?'on':''),'data-value="'+photos.findIndex(p=>p.role===role)+'" aria-pressed="'+(ph.role===role)+'"')).join('')+'</div>':'';
  if(candidate){
-  dialog('detail',i.name,gallery+meta+link+mk('candidate-combos','이 후보와 내 옷 조합 보기','이 후보와 내 옷 조합 보기','btn updates-entry')+mk('edit','후보 수정','후보 수정','btn updates-entry'),
+  dialog('detail',i.name,gallery+meta+link+mk('candidate-combos','이 후보와 내 옷으로 코디 찾기','이 후보와 내 옷으로 코디 찾기','btn updates-entry')+mk('edit','후보 수정','후보 수정','btn updates-entry'),
    mk('ask-remove','후보 삭제','삭제','btn')+mk('purchased','구매했어요','구매했어요','btn')+mk('compare','내 옷과 비교','내 옷과 비교','btn primary'));
   return;
  }
@@ -498,7 +474,7 @@ function readModelUpload(form){
  return photo;
 }
 function modelDialog(){
- dialog('model','모델 추가','<form id="model-form"><label class="field">모델 이름<input name="name" maxlength="18" placeholder="예: 내 피팅 모델" required></label><label class="field">정면 전신 사진<input type="file" name="photo" accept="image/jpeg,image/webp,image/png" required></label><p class="subtle">얼굴부터 발끝까지 보이는 사진 한 장을 올려 주세요. JPG·PNG·WebP, 최대 15MB.</p><img class="model-upload-preview" alt="선택한 전신 사진" hidden><p class="subtle">모델은 이 브라우저에 저장돼요. AI 피팅을 실행하면 전신 사진과 옷 사진을 OpenAI로 보내며 크레딧을 사용해요.</p><p class="error" id="form-error" role="alert"></p></form>',footerClose()+'<button class="btn primary" form="model-form">저장하고 선택</button>');
+ dialog('model','모델 추가','<form id="model-form"><label class="field">모델 이름<input name="name" maxlength="18" placeholder="예: 내 피팅 모델" required></label><label class="field">정면 전신 사진<input type="file" name="photo" accept="image/jpeg,image/webp,image/png" required></label><p class="subtle">얼굴부터 발끝까지 보이는 사진 한 장을 올려 주세요. JPG·PNG·WebP, 최대 15MB.</p><img class="model-upload-preview" alt="선택한 전신 사진" hidden><p class="error" id="form-error" role="alert"></p></form>',footerClose()+'<button class="btn primary" form="model-form">저장하고 선택</button>');
 }
 function outfitRecord(){
  const list=worn(),photos=views();photos.origins=Object.fromEntries(orderedViews.filter(a=>photos[a]).map(a=>[a,photoOrigin(photos,a,savedSnapshot?.photos,state.photos[dayItemsKey()])]));return {id:crypto.randomUUID(),key:recordKey(),date:selectedDay,title:findPreset(list.map(i=>i.id))?.title||list.map(i=>i.name).slice(0,2).join(' · ')||'나의 착장',mood:mood(),comment:brief(),items:list.map(({id,name,cat,img,swatch,brand,color,warmth,formality,revision,photos})=>({id,name,cat,img,swatch,brand,color,warmth,formality,revision,photos:(photos||[]).slice(0,1)})),reason:currentReason(),photos,profile:{...usedProfile()},weather:{...weatherNow()}};
@@ -554,8 +530,14 @@ function setProfile(field,value){
   if(settings)Object.assign(p,appearanceOf(settings));
   if(!next&&!hairChoices(p.gender).includes(p.hair))p.hair=hairChoices(p.gender)[0];
   p.modelId=value;angle='front';
- }else{prepareChange();p[field]=value;if(field==='thermal'&&day().automatic)suggest();}
+ }else if(field==='thermal'){
+  const offset=Number(value);
+  if(Math.abs(offset)!==thermalOffset||offset===p.thermal)return;
+  prepareChange();p.thermal=offset;
+  if(day().automatic)suggest();
+ }else{prepareChange();p[field]=value;}
  persist();render();
+ if(field==='thermal')document.querySelector('[data-field="thermal"][aria-pressed="true"]')?.focus({preventScroll:true});
 }
 function purchaseCandidate(id){
  const candidate=candidateById(id);
@@ -602,8 +584,6 @@ async function act(b){
  case 'date':return setDate(value);
  case 'mood':return setMood(value);
  case 'open-day-plan':go('today');return planDialog();
- case 'walk':if(page!=='today'||savedSnapshot){savedSnapshot=null;go('today');}return walkDialog();
- case 'apply-walk':return applyWalk();
  case 'combos':return combosDialog();
  case 'candidate-combos':return combosDialog(detailId);
  case 'apply-combo':return applyCombo(Number(value));
@@ -714,7 +694,6 @@ document.addEventListener('input',e=>{const el=e.target;if(el.form?.id==='item-f
  if(el.dataset.slider==='profile'&&['height','weight'].includes(el.dataset.field))paintModel($('.profile-stage .body-display'),previewProfile({...state.profile,[el.dataset.field]:Number(el.value)}));});
 document.addEventListener('change',async e=>{
  const el=e.target;try{
- if(el.id==='walk-hour'||el.id==='walk-minutes')return updateWalk();
  if(el.id==='combo-candidate'){exampleCategory='';pickedExamples.clear();return updateCombos();}
  if(el.matches('[data-plan-activity]')){
   const input=el.form.elements[el.name+'Text'],show=el.value===otherActivity;
