@@ -45,9 +45,14 @@ export function persist(){
  if(!db){fallback();return;}
  try{const tx=db.transaction('state','readwrite');tx.objectStore('state').put(snapshot,key);tx.onabort=fallback;}catch{fallback();}
 }
-export function getDay(key=dayKey(new Date()),gender=state.profile.gender){
+export function readDay(key,gender){
  const storageKey=gender==='여성'?'여성/'+key:key;
  if(state.days[storageKey])return state.days[storageKey];
  const other=state.days[gender==='여성'?key:'여성/'+key];
- return state.days[storageKey]={ids:[...(gender==='여성'?femaleInitial:initialPreset)],mood:other?.moodExplicit?other.mood:'알아서',moodExplicit:!!other?.moodExplicit,automatic:true,comment:other?.comment||'',plan:other?.plan?.map(e=>({...e})),manualWeather:other?.manualWeather,locks:[],reason:'',cycle:0};
+ return {ids:[...(gender==='여성'?femaleInitial:initialPreset)],mood:other?.moodExplicit?other.mood:'알아서',moodExplicit:!!other?.moodExplicit,automatic:true,comment:other?.comment||'',plan:other?.plan?.map(e=>({...e})),manualWeather:other?.manualWeather,locks:[],reason:'',cycle:0};
+}
+
+export function getDay(key=dayKey(new Date()),gender=state.profile.gender){
+ const storageKey=gender==='여성'?'여성/'+key:key;
+ return state.days[storageKey]??=readDay(key,gender);
 }

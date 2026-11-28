@@ -93,11 +93,6 @@ function occasionScore(d,comment){
  return 0;
 }
 
-export function moodNote(d,mood){
- if(!mood||mood==='알아서')return '';
- const anchor=[d.outer,d.top,d.bottom,d.shoe].find(i=>i&&(i.style||classifyGarment(i).style)===mood);
- return anchor?mood+' 분위기를 살리는 아이템은 '+anchor.name+'예요.':'';
-}
 // Both photo sources are scored solely from the garments the user would wear.
 export function scoreLook(d,{comment='',mood='알아서',weather,date,thermal=0}){
  const c=conditions(weather,date,thermal),kind=d.kind;
@@ -127,18 +122,4 @@ export function scoreLook(d,{comment='',mood='알아서',weather,date,thermal=0}
  if(/코트/.test(comment)&&kind==='wool')score+=16;
  if(/(정장|블레이저)\s*(말고|없이|빼)/.test(comment)&&kind==='tailored')score-=150;
  return score;
-}
-export function weatherTip(reading,date,thermal,occasion,items=[]){
-  const c=conditions(reading,date,thermal);
-  if(!c.known)return '';
-  if(occasion){
-    if(c.feel<=7||c.snow)return '이동할 때는 두꺼운 외투를 더하고 실내에서 벗어 주세요.';
-    if(c.feel>=26&&items.some(i=>i.cat==='아우터'))return '더운 길에서는 겉옷을 손에 들고 실내에서 걸쳐도 좋아요.';
-  }
-  if(c.snow)return '눈길에서는 밑창의 접지력을 먼저 확인하세요.';
-  if(c.wet&&items.some(i=>i.kind==='skirt'||i.kind==='shorts'))return '비 오는 날에는 물에 젖어 미끄럽지 않도록 신발 밑창을 확인하세요.';
-  if(c.wet)return '비가 오는 날엔 바짓단이 땅에 닿지 않도록 한 번 접어 주세요.';
-  if(c.windy&&c.feel<16)return '바람이 강해 목과 손목 사이로 찬 공기가 들지 않게 여며 주세요.';
-  if(c.swing)return items.some(i=>i.cat==='아우터')?'일교차가 커요. 낮에는 겉옷을 열고 저녁에는 여며 입으세요.':'저녁까지 나가 있다면 얇은 겉옷을 한 겹 더 챙기면 좋아요.';
-  return '';
 }

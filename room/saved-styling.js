@@ -1,8 +1,8 @@
-import {categories} from './common.js';
+import {categories,findPreset} from './common.js';
 import {photoKey} from './fitting.js';
 import {savedFits,fitPieces,fitProfile} from './fit-library.js';
 import {archivedSlot,classifyGarment} from './garment.js';
-import {describeOutfit,moodNote,conditions,occasionFor,weatherTip,targetFormality,casualDay,dateDay} from './styling.js';
+import {describeOutfit,occasionFor,casualDay,dateDay} from './styling.js';
 
 function recoverPieces(key,record,byId,available){
  const tokens=fitPieces(key);
@@ -57,35 +57,35 @@ export function savedLooks(photos,profile,available){
   .map(([key,record])=>resolveSavedLook(key,record,profile,available,byId));
 }
 
-export function outfitStyleNote(look,{weather,date,thermal,comment='',mood,plan}){
- const d=look.design;
- const hours=(plan||[]).map(e=>({label:e.time+' '+(e.description||e.activity),feel:weather?.hourlyFeels?.[Number(e.time.slice(0,2))]}));
- const readings=weather?.example?[]:hours.filter(e=>Number.isFinite(e.feel));
- const coldest=readings.length?Math.min(...readings.map(e=>e.feel)):weather?.feel;
- const c=conditions({...weather,feel:coldest},date,thermal);
- const weatherLabel=readings.length?readings.map(e=>e.label+' 체감 '+e.feel+'°C').join(' / '):
-  [hours.map(e=>e.label).join(' / '),c.known?'체감 '+coldest+'°C':'계절 기준'].filter(Boolean).join(' · ');
- if(!look.rankable)return '이 사진에는 날씨 추천에 필요한 옷 정보가 남아 있지 않아요. 원하는 날에 직접 선택할 수 있어요.';
- if(!look.complete){
-  const anchor=d.outer||d.top||d.bottom||d.shoe;
-  const verdict=c.feel>d.ideal+7?'따뜻한 시간에는 조금 더울 수 있어요.':c.feel<d.ideal-7?'야외에서는 한 겹 더 챙기세요.':'이날 기온에 어울려요.';
-  return weatherLabel+' · '+anchor.name+' 기준이에요. '+verdict+(occasionFor(comment)&&d.formal<3?' 격식을 갖춰야 하는 일정에는 더 단정한 조합을 권해요.':'');
- }
- let layer;
- if(c.feel>d.ideal+7)layer=d.outer?d.outer.name+'까지 입으면 더울 수 있어 실내에서는 벗어 두세요.':'더운 시간에는 좀 더 얇은 상의가 편해요.';
- else if(c.feel<d.ideal-7)layer=d.outer?'오래 밖에 있다면 안에 한 겹 더 받쳐 입으세요.':'이 조합만으로는 쌀쌀하니 겉옷을 챙기세요.';
- else layer=d.outer?'밖에서는 '+d.outer.name+'까지, 실내에서는 '+d.top.name+' 한 겹으로 입기 좋아요.':d.top.name+' 한 겹으로 가볍게 입기 좋아요.';
- const caption=plan?plan.map(e=>e.description||e.activity).join(' · '):comment;
- const occasion=occasionFor(caption)?.[0];
- let style;
- if(occasion)style=d.formal<targetFormality[occasion]-.55?occasion+'에는 조금 캐주얼해요. 더 단정한 코디도 함께 살펴보세요.':occasion+'에는 '+d.bottom.name+'에 '+d.shoe.name+' 조합으로 단정하게 마무리하세요.';
- else if(plan&&casualDay.test(caption)&&dateDay.test(caption))style=d.casualShoe?'낮에는 '+d.shoe.name+'로 움직이기 편하고, 저녁에는 '+d.top.name+'의 밑단을 정리해 허리선을 살릴 수 있어요.':'낮에는 활동성을, 저녁에는 '+d.bottom.name+'의 선을 살린 단정한 인상을 고려한 조합이에요.';
- else if(casualDay.test(caption)&&d.casualShoe)style='이동이 많은 일정에는 '+d.shoe.name+' 조합이 잘 어울려요.';
- else if(dateDay.test(caption))style='약속에는 '+d.bottom.name+'의 밑단을 정리해 '+d.shoe.name+'의 앞코가 살짝 보이게 입어 보세요.';
- else if(d.contrast)style=d.top.name+'와 '+d.bottom.name+'의 밝기 차이가 상하의 경계를 살려 줘요.';
- else if(d.tonal)style=d.top.name+'와 '+d.bottom.name+'의 밝은 톤이 이어져 부드러운 인상을 줘요.';
- else if(/와이드|데님|치노|슬랙스/.test(d.bottom.name))style=d.bottom.name+' 밑단은 신발 위에 살짝 닿게 두면 다리선이 깔끔해요.';
- else style=d.top.name+'의 앞자락만 가볍게 정리해 하의의 허리선을 살려 보세요.';
- const tip=weatherTip(weather,date,thermal,null,look.parts);
- return [weatherLabel+' · '+layer,style,moodNote(d,mood),tip].filter(Boolean).join(' ');
+// Render older photos and diary entries from their garments instead of replaying
+// a paragraph that may contain the forecast from the day the image was made.
+export function outfitStyleNote(look,{comment='',plan}={}){
+ const d=look.design,top=d.top?.name||'',bottom=d.bottom?.name||'';
+ const caption=plan?.map(e=>e.description||e.activity).join(' · ')||comment;
+ const occasion=occasionFor(caption)?.[0],shirt=/셔츠|블라우스/.test(top)&&!/티셔츠|스웨트셔츠/.test(top);
+ if(!d.top&&!d.bottom&&!d.shoe&&!d.outer)return look.parts.some(i=>i.cat==='모자')?'모자의 색을 상의에 한 번 더 쓰면 통일감이 생겨요.':'사진에 옷 정보가 남아 있지 않아요.';
+ if(occasion==='면접'&&shirt&&d.kind==='tailored')return '셔츠 깃을 재킷 안에 넣으면 목선이 단정해요.';
+ if(occasion==='발표'&&shirt)return '셔츠 소매 끝을 정리하면 발표할 때 손동작이 깔끔해 보여요.';
+ if(occasion==='상견례'&&d.kind==='knit')return '부드러운 니트 짜임이 첫인상을 한결 편안하게 해요.';
+ if(occasion==='하객'&&d.kind==='tailored')return '재킷 단추는 서 있을 때 잠그고, 앉을 때 풀어 자연스럽게 입으세요.';
+ if(plan&&casualDay.test(caption)&&dateDay.test(caption)&&d.casualShoe&&d.top)
+  return '낮에는 운동화로 편하게, 저녁엔 상의 앞자락을 넣어 허리선을 살려요.';
+ const preset=findPreset(look.parts.map(i=>i.id));
+ if(preset&&look.parts.every(i=>!Number(i.revision)))return preset.reason;
+ if(/후드|후디/.test(top)&&/연청|라이트 워시/.test(bottom)&&/블랙|차콜|검정/.test(top+' '+d.top.color))
+  return '짙은 후디에 연청을 입으면 데님의 밝은 색이 살아나요.';
+ if(/케이블/.test(top)&&/치노/.test(bottom)&&d.tonal)return '니트와 치노의 밝은 톤이 자연스럽게 이어져요.';
+ if(d.kind==='insulated'&&/니트/.test(top))return '패딩 앞을 살짝 열어 니트의 짜임을 살려 보세요.';
+ if(d.kind==='insulated'&&/와이드/.test(bottom))return '와이드 팬츠 밑단을 신발 위에 맞추면 패딩 차림이 덜 부해 보여요.';
+ if(d.kind==='tailored'&&d.top)return '재킷 깃이 뜨지 않게 안쪽 상의의 목선을 정리하세요.';
+ if(d.contrast)return '상의를 살짝 넣으면 상하의 색 대비와 허리선이 살아나요.';
+ if(d.tonal)return '밝은 상하의를 한 톤으로 이어 부드러운 인상을 줘요.';
+ if(/와이드|슬랙스|데님|치노/.test(bottom)&&d.shoe)return '바짓단이 신발 위에 살짝 닿게 맞추면 다리선이 깔끔해요.';
+ if(/스커트|치마/.test(bottom)&&d.top)return '상의를 허리선에 맞추면 스커트 실루엣이 살아나요.';
+ if(d.outer&&d.top)return '겉옷 앞을 살짝 열어 안쪽 상의가 보이게 입어 보세요.';
+ if(d.top&&d.bottom)return '상의 앞자락을 살짝 넣어 허리선을 잡아 보세요.';
+ if(d.bottom)return '하의의 허리 위치를 먼저 맞추면 전체 비율을 잡기 쉬워요.';
+ if(d.top)return '상의의 어깨선과 소매 끝을 정리해 보세요.';
+ if(d.outer)return '겉옷의 어깨선과 소매 길이를 먼저 맞춰 보세요.';
+ return '신발의 앞코가 보이도록 하의 길이를 맞춰 보세요.';
 }
