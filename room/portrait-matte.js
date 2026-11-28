@@ -1,5 +1,5 @@
 // Fitting sheets use one contrasting screen color across all three panels.
-import {cached,loadBitmap,surface} from './photo-cutout.js';
+import {cached,isolate,loadBitmap,surface} from './photo-cutout.js';
 
 const legacyCache=new Map();
 const clamp=value=>Math.min(1,Math.max(0,value));
@@ -39,7 +39,7 @@ function sampleSide(data,w,y,right){
  return rgb.map(values=>values.sort((a,b)=>a-b)[3]);
 }
 
-function clearOldStudio(data,w,h){
+function clearOldStudio(data,w,h,card=false){
  // Old renders used a charcoal studio with different brightness on the wall and floor.
  // Estimate its color separately on every row, and only follow it inward from the frame.
  const mask=new Uint8Array(w*h),queue=new Int32Array(w*h);
@@ -49,6 +49,15 @@ function clearOldStudio(data,w,h){
   for(const color of [left,right]){
    if(Math.max(...color)<90&&Math.max(...color)-Math.min(...color)<26)compatible++;
   }
+  // Card-sized dark garments can be just a few values away from the studio wall.
+  let tolerance=0;
+  if(card){
+   const noise=[.025,.04,.055,.075,.925,.945,.96,.975].map(t=>{
+    const i=(y*w+Math.round((w-1)*t))*4;
+    return Math.max(...left.map((v,c)=>Math.abs(data[i+c]-(v*(1-t)+right[c]*t))));
+   }).sort((a,b)=>a-b);
+   tolerance=Math.min(14,1.5+noise[5]*1.8);
+  }
   for(let x=0;x<w;x++){
    const p=y*w+x,i=p*4,t=x/(w-1);
    let above=0,below=0;
@@ -56,7 +65,7 @@ function clearOldStudio(data,w,h){
     const delta=data[i+c]-(left[c]*(1-t)+right[c]*t);
     above=Math.max(above,delta);below=Math.max(below,-delta);
    }
-   if(above<=(y>h*.93?30:15)&&below<=17)mask[p]=1;
+   if(above<=(card?tolerance:(y>h*.93?30:15))&&below<=(card?tolerance:17))mask[p]=1;
   }
  }
  if(compatible<1.8*h)return false;
@@ -126,4 +135,39 @@ export function legacyPortrait(src){
   const c=surface(image.width,image.height);c.getContext('2d').drawImage(image,0,0);
   return preparePortrait(c,null)||src;
  },8);
+}
+
+const cardCache=new Map();
+export function cardPortrait(src){
+ return cached(cardCache,src,async()=>{
+  const image=await loadBitmap(src),ratio=Math.min(1,600/Math.max(image.width,image.height));
+  const w=Math.max(1,Math.round(image.width*ratio)),h=Math.max(1,Math.round(image.height*ratio));
+  const c=surface(w,h),ctx=c.getContext('2d',{willReadFrequently:true});
+  ctx.drawImage(image,0,0,w,h);
+  const pixels=ctx.getImageData(0,0,w,h),data=pixels.data;
+  let clear=0;
+  for(let i=3;i<data.length;i+=4)if(data[i]<16)clear++;
+  if(clear<w*h*.05){
+   if(!clearOldStudio(data,w,h,true)){
+    const region=isolate(pixels);
+    if(!region)return src;
+    for(let i=0;i<region.mask.length;i++)if(!region.mask[i])data[4*i+3]=0;
+   }
+   ctx.putImageData(pixels,0,0);
+  }
+  let top=h,bottom=-1,left=w,right=-1;
+  for(let y=0;y<h;y++){
+   let first=w,last=-1,count=0;
+   for(let x=0;x<w;x++)if(data[(y*w+x)*4+3]>=96){
+    first=Math.min(first,x);last=x;count++;
+   }
+   if(count<2)continue;
+   top=Math.min(top,y);bottom=y;left=Math.min(left,first);right=Math.max(right,last);
+  }
+  if(bottom<=top||right<=left)return src;
+  const width=right-left+1,height=bottom-top+1,scale=Math.min(306/height,234/width);
+  const out=surface(240,320);
+  out.getContext('2d').drawImage(c,left,top,width,height,(240-width*scale)/2,313-height*scale,width*scale,height*scale);
+  return out.toDataURL('image/png');
+ },32);
 }
