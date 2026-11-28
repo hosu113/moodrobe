@@ -53,9 +53,3 @@ export function scorePlan(design,plan,parts,context){
  // A poor match for either appointment should count more than excelling at just one.
  return Math.min(...scores)*.7+(scores[0]+scores[1])*.15;
 }
-export function planReason(plan,parts,weather){
- const shoes=parts.find(i=>i.cat==='신발'),bottom=parts.find(i=>i.cat==='하의'),layer=parts.find(i=>i.cat==='아우터');
- const fixed=[bottom?.name,shoes?.name].filter(Boolean).join(' · ');
- const readings=plan.filter(e=>Number.isFinite(weather?.hourlyFeels?.[Number(e.time.slice(0,2))])).map(e=>e.time+' 체감 '+atHour(weather,e).feel+'°C');
- return planLabel(plan)+'에 한 벌로 입는 조합이에요. '+(fixed?fixed+' 조합을 하루 종일 유지하세요. ':'')+(layer?layer.name+'은 실내에서 벗고 이동할 때 다시 걸칠 수 있어요. ':'')+readings.join(' / ');
-}

@@ -1,13 +1,14 @@
+import {orderForDate,rotationDays} from './outfit-rotation.js';
 import {createCombinationFitting} from './combination-fitting.js';
 import {savedLooks,outfitStyleNote,resolveSavedLook} from './saved-styling.js';
 import {styleExamples,exampleItems,exampleById} from './style-examples.js';
 import {wardrobeCombos} from './wardrobe-planner.js';
 import {createComparison} from './compare.js';
-import {activities,otherActivity,activityTextLimit,makePlan,planLabel,scorePlan,planReason} from './day-plan.js';
+import {activities,otherActivity,activityTextLimit,makePlan,planLabel,scorePlan} from './day-plan.js';
 import {updatesView} from './updates.js';
 import {$,escapeHTML as esc,icon,dayKey,dateAt,weekday,longDate,categories,moods,events,viewNames,looksFor,hairChoices,defaultProfile,thermalOffset,findPreset,signature,notify,swatch,normalizeSrc} from './common.js';
-import {state,load,persist,getDay} from './store.js';
-import {describeOutfit,moodNote,scoreLook,occasionFor,weatherTip,conditions} from './styling.js';
+import {state,load,persist,getDay,readDay} from './store.js';
+import {describeOutfit,scoreLook,conditions} from './styling.js';
 import {composeLocal,localPlan} from './local-fit.js';
 import {classifyGarment,suggestedSlot} from './garment.js';
 import {modelFigure,paintModel,bodyDimensions} from './model-preview.js';
@@ -62,11 +63,11 @@ function outfitOptions(){
  const seen=new Set(archived.filter(p=>p.exactItems).map(p=>signature(p.ids)));
  return [...presets.filter(p=>!seen.has(signature(p.ids))),...archived];
 }
-function respectsLocks(look,locks){
+function respectsLocks(look,locks,byId){
  return locks.every(id=>{
   if(!look.ids.includes(id))return false;
   if(!look.design)return true;
-  const live=itemById(id),original=look.parts.find(i=>i.id===id);
+  const live=byId?byId.get(id):itemById(id),original=look.parts.find(i=>i.id===id);
   return live&&original&&original.cat===live.cat&&original.name===live.name&&String(original.revision||0)===String(live.revision||0);
  });
 }
@@ -122,44 +123,68 @@ function repairIds(){
  const byId=new Map(fittingItems().map(i=>[i.id,i]));for(const d of Object.values(state.days)){if(!completeFit(state.photos[d.archiveKey])){delete d.archiveKey;d.ids=(d.ids||[]).filter(id=>byId.has(id));}d.locks=(d.locks||[]).filter(id=>d.ids.includes(id));}
 }
 function currentReason(){
- if(savedSnapshot)return savedSnapshot.reason;
- const key=dayItemsKey();
- const cached=activeArchive()||(state.photos[key]&&albumLooks().find(p=>p.key===key));
- if(cached)return outfitStyleNote(cached,stylingContext());
- if(day().plan)return planReason(day().plan,worn(),weatherNow());
- if(day().reason)return day().reason;
- const w=weatherNow(),list=worn(),preset=findPreset(list.map(i=>i.id));
- if(preset){
-  const design=describeOutfit(list);
-  if(brief()&&design.complete)return outfitStyleNote({design,parts:list,complete:true,rankable:true},stylingContext());
-  const seasonOnly=mood()==='알아서'&&!weather.loading&&(w.example||!Number.isFinite(w.feel));
-  return [preset.reason,moodNote(design,mood()),seasonOnly?'예보를 확인할 수 없어 계절을 기준으로 골랐어요.':weatherTip(w,selectedDay,usedProfile().thermal,occasionFor(brief()),list)].filter(Boolean).join(' ');
- }
- return preset?.reason||(list.length?list.slice(0,2).map(i=>i.name).join('와 ')+'를 중심으로 고른 조합이에요.':'옷장에서 입을 옷을 골라 주세요.');
+ const parts=worn();
+ if(!parts.length)return savedSnapshot?.archiveKey||day().archiveKey?'사진에 옷 정보가 남아 있지 않아요.':'옷장에서 입을 옷을 골라 주세요.';
+ const context={comment:brief(),plan:savedSnapshot?null:day().plan};
+ // A useful short stylist note from a free-text request can be shown directly.
+ // Older long notes, including snapshot temperatures, are re-described locally.
+ const advice=savedSnapshot||day().archiveKey?'':String(day().reason||'').trim();
+ if(advice&&advice.length<=55&&!/[.!?]\s*\S/.test(advice)&&!/체감|°|℃|섭씨|영하|영상\s*\d|\d\s*도/.test(advice))return advice;
+ return outfitStyleNote({parts,design:describeOutfit(parts)},context);
 }
-function scorePreset(p,comment,byId){
- const context={comment,mood:mood(),weather:weatherNow(),date:selectedDay,thermal:usedProfile().thermal};
- const resolve=id=>byId?byId.get(id):itemById(id);
- const parts=p.parts?[...p.parts]:p.ids.map(resolve).filter(Boolean);
- for(const id of day().locks){
+function scoreCandidate(p,context,byId,locks,hint){
+ const parts=p.parts?[...p.parts]:p.ids.map(id=>byId.get(id)).filter(Boolean);
+ for(const id of locks){
   if(p.design||parts.some(i=>i.id===id))continue;
-  const fixed=resolve(id);if(!fixed)continue;
+  const fixed=byId.get(id);if(!fixed)continue;
   const at=parts.findIndex(i=>i.cat===fixed.cat);
   if(at<0)parts.push(fixed);else parts[at]=fixed;
  }
  const design=p.design||describeOutfit(parts);
- return day().plan&&!savedSnapshot?scorePlan(design,day().plan,parts,context):scoreLook(design,context);
+ const fit=context.plan?scorePlan(design,context.plan,parts,context):scoreLook(design,context);
+ const overlap=hint.length?p.ids.filter(id=>hint.includes(id)).length/Math.max(hint.length,p.ids.length):0;
+ return {p,design,score:fit+4*overlap};
 }
-function rankLooks(options,comment,hint=[]){
+function candidatesFor(pool,locks,byId){
+ const complete=pool.filter(p=>p.design||p.ids.every(id=>byId.has(id)));
+ const matched=complete.filter(p=>respectsLocks(p,locks,byId));
+ if(matched.length)return matched;
+ const editable=complete.filter(p=>!p.design);
+ return editable.length?editable:looksFor(usedProfile().gender);
+}
+function recentDesigns(pool,byId){
+ const gender=usedProfile().gender,recent=[];
+ // Reconstruct unopened forecast days in calendar order without changing them.
+ // Explicit choices and previously shown recommendations are the source of truth.
+ const first=dayKey(dateAt(today,-rotationDays));
+ for(let date=first;date<selectedDay;date=dayKey(dateAt(date,1))){
+  const d=readDay(date,gender),entry=state.history[date];
+  const recorded=entry?.profile?.gender===gender?entry.items:null;
+  const stored=state.days[gender==='여성'?'여성/'+date:date];
+  let design=null;
+  if(recorded?.length)design=describeOutfit(recorded);
+  else if(stored&&(date<today||!d.automatic||d.recommended)){
+   design=(d.archiveKey&&archiveLook(d.archiveKey)?.design)||describeOutfit(d.ids.map(id=>byId.get(id)).filter(Boolean));
+  }else if(date>=today){
+   const context={date,weather:d.manualWeather||weather.days[date],thermal:usedProfile().thermal,mood:d.mood,comment:d.comment,plan:d.plan};
+   const entries=candidatesFor(pool,d.locks,byId).map(p=>scoreCandidate(p,context,byId,d.locks,[]));
+   design=orderForDate(entries,recent,context,d.locks)[0]?.design;
+  }
+  recent.push(design);
+  if(recent.length>rotationDays)recent.shift();
+ }
+ return recent;
+}
+function rankLooks(options,comment,hint=[],rotationPool=null){
  if(options.length<2)return options;
+ const context={...stylingContext(),comment,plan:savedSnapshot?null:day().plan};
  const byId=new Map(fittingItems().map(i=>[i.id,i]));
- const ranked=options.map(p=>{
-  const overlap=hint.length?p.ids.filter(id=>hint.includes(id)).length/Math.max(hint.length,p.ids.length):0;
-  return {p,score:scorePreset(p,comment,byId)+4*overlap};
- });
- return ranked.sort((a,b)=>b.score-a.score).map(entry=>entry.p);
+ const ranked=options.map(p=>scoreCandidate(p,context,byId,day().locks,hint));
+ const recent=rotationPool&&!savedSnapshot?recentDesigns(rotationPool,byId):[];
+ return orderForDate(ranked,recent,context,day().locks).map(entry=>entry.p);
 }
 function selectOutfit(proposed,look){
+ day().recommended=true;
  if(look?.design&&matchesLocks(look)){
   Object.assign(day(),{ids:[...look.ids],archiveKey:look.key,reason:''});
   angle='front';persist();return;
@@ -173,10 +198,8 @@ function selectOutfit(proposed,look){
 }
 function suggest(cycle=false){
  const current=outfitOptions();
- const complete=current.filter(p=>p.design||p.ids.every(k=>itemById(k)));
- const locked=complete.filter(matchesLocks);
- const unlockedPresets=complete.filter(p=>!p.design);
- const options=rankLooks(locked.length?locked:unlockedPresets.length?unlockedPresets:looksFor(state.profile.gender),day().comment);
+ const byId=new Map(fittingItems().map(i=>[i.id,i]));
+ const options=rankLooks(candidatesFor(current,day().locks,byId),day().comment,[],current);
  if(cycle){
   const index=options.findIndex(p=>day().archiveKey?p.key===day().archiveKey:signature(p.ids)===signature(day().ids));if(index>=0)day().cycle=index;
  }
@@ -201,11 +224,12 @@ async function submitBrief(comment){
   if(!Array.isArray(out.ids)||out.ids.some(id=>!pool.some(i=>i.id===id)))throw Error();
   const locked=day().locks.length>0;
   const hasPhoto=Object.values(getViews(out.ids.map(itemById).filter(Boolean),photoState())).some(Boolean);
-  const available=outfitOptions().filter(p=>matchesLocks(p)&&(p.design||p.ids.every(k=>itemById(k))));
+  const poolLooks=outfitOptions();
+  const available=poolLooks.filter(p=>matchesLocks(p)&&(p.design||p.ids.every(k=>itemById(k))));
   const proposed={ids:out.ids,fromBrief:true};
   const canPreview=hasPhoto||!defaultModel(state.profile)||locked;
   if(canPreview&&!available.some(p=>signature(p.ids)===signature(out.ids)))available.push(proposed);
-  const best=rankLooks(available,current,out.ids)[0]||proposed;
+  const best=rankLooks(available,current,out.ids,poolLooks)[0]||proposed;
   selectOutfit(best.ids,best);
   if(best.fromBrief&&!locked)day().reason=String(out.reason||'');
   persist();
@@ -240,11 +264,12 @@ const moodLabel=v=>v==='알아서'?'날씨 맞춤':v;
 function selectionButtons(values,action,val){return values.map(v=>mk(action,moodLabel(v),esc(moodLabel(v)),'chip '+(v===val?'on':''),'data-value="'+esc(v)+'" aria-pressed="'+(v===val)+'"')).join('');}
 function quickLooks(){
  const active=signature(worn().map(i=>i.id)), archive=day().archiveKey;
- const options=(savedSnapshot?looksFor(usedProfile().gender):outfitOptions()).filter(p=>(archive&&p.design?p.key!==archive:signature(p.ids)!==active)&&(p.design||p.ids.every(id=>itemById(id))));
+ const pool=savedSnapshot?looksFor(usedProfile().gender):outfitOptions();
+ const options=pool.filter(p=>(archive&&p.design?p.key!==archive:signature(p.ids)!==active)&&(p.design||p.ids.every(id=>itemById(id))));
  if(!options.length)return '';
  const available=options.filter(matchesLocks);
  if(!available.length)return '<section class="quick-looks"><h2>바로 입는 코디</h2><p class="muted">다른 완성 코디를 보려면 아이템 고정을 풀어 주세요.</p></section>';
- const choices=rankLooks(available,brief()).slice(0,2);
+ const choices=rankLooks(available,brief(),[],pool).slice(0,2);
  const cards=choices.map(p=>{
   const garments=p.parts||p.ids.map(itemById),photo=p.design?state.photos[p.key].front:getViews(garments,photoState()).front;
   const visual=photo?'<img src="'+esc(photo)+'" alt="">':garments.slice(0,4).map(i=>'<img src="'+esc(i.img)+'" alt="">').join('');
@@ -436,7 +461,7 @@ let albumSelection=null;
 const albumUpdates=typeof BroadcastChannel==='function'?new BroadcastChannel('moodrobe-album-updates'):null;
 function fitAlbum(){
  const photos=savedFits(state.photos);
- const ranked=rankLooks(albumLooks().filter(p=>p.rankable&&matchesLocks(p)),brief());
+ const ranked=rankLooks(albumLooks().filter(p=>p.rankable&&matchesLocks(p)),brief(),[],outfitOptions());
  const order=new Map(ranked.map((look,n)=>[look.key,n]));
  photos.sort(([a],[b])=>(order.get(a)??Infinity)-(order.get(b)??Infinity));
  const controls=photos.length?(albumSelection?
@@ -462,7 +487,7 @@ function showFitPhoto(key,side='front'){
  const action=canApply?mk('apply-album',label,label,'btn primary','data-value="'+esc(key)+'"'):'';
  const note=outfitStyleNote(look,stylingContext());
  const detail=otherGender?look.gender+' 옷장의 날씨·일정 추천에 사용해요.':
-  !look.exactModel?'이 코디를 고르면 저장 당시 모델의 사진을 보여줘요.':'';
+  !look.exactModel?'저장 당시 모델 사진이에요.':'';
  const dayNote='<section class="saved-fit-note"><h3>'+esc(longDate(selectedDay)+(brief()?' · '+brief():''))+'</h3><p>'+esc(note)+'</p>'+
   (detail?'<p>'+esc(detail)+'</p>':'')+(!canApply?'<p>고정한 옷을 풀면 이 코디를 적용할 수 있어요.</p>':'')+'</section>';
  dialog('fit-photo','AI 코디 사진','<p>'+esc(fitTitle(key,record))+'</p><div class="fit-album-photo"><img src="'+esc(record[side])+'" alt="'+viewNames[side]+'모습"></div><div class="gallery-tabs">'+buttons+'</div>'+dayNote,mk('ask-delete-fits','코디 사진 삭제',icon('trash',16)+'삭제','btn','data-id="'+esc(key)+'" data-value="'+esc(side)+'"')+action);
