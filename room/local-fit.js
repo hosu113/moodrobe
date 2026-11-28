@@ -18,7 +18,7 @@ function companionLook(items,profile,catalog){
  const ids=new Set(items.map(i=>i.id)),slots=new Map(items.map(i=>[i.cat,i]));
  const stock=items.filter(i=>catalog.has(i.id));
  if(!stock.length)return null;
- return looksFor(profile.gender).filter(p=>stock.every(i=>p.ids.includes(i.id))&&p.ids.every(id=>{
+ return looksFor(profile.gender).filter(p=>!p.frontOnly&&stock.every(i=>p.ids.includes(i.id))&&p.ids.every(id=>{
   const donor=catalog.get(id),selected=slots.get(donor?.cat);
   return selected&&(ids.has(id)||!catalog.has(selected.id));
  })).sort((a,b)=>b.ids.length-a.ids.length)[0]||null;

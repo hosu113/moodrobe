@@ -1,4 +1,5 @@
 import {classifyGarment} from './garment.js';
+import {moodAffinity} from './mood-outfits.js';
 
 export function describeOutfit(parts){
  const slot=cat=>parts.find(p=>p.cat===cat);
@@ -10,7 +11,7 @@ export function describeOutfit(parts){
  const formal=weighted.reduce((sum,[item,weight])=>sum+(Number(item.formality)||2)*weight,0)/
   Math.max(1,weighted.reduce((sum,[,weight])=>sum+weight,0));
  const layer=outer?.name||'';
- const kind=/패딩|파카|다운|푸퍼/.test(layer)?'insulated':/쉘|윈드|필드|트랙|바람막이/.test(layer)?'shell':
+ const kind=/패딩|파카|다운|푸퍼/.test(layer)?'insulated':/셸|쉘|윈드|필드|트랙|바람막이/.test(layer)?'shell':
   /코트/.test(layer)?'wool':/블레이저|정장/.test(layer)?'tailored':/데님|트러커/.test(layer)?'denim':
   /가디건|카디건|니트/.test(layer+' '+(top?.name||''))?'knit':/셔츠|블라우스/.test(top?.name||'')?'shirt':ideal>=24?'summer':'cotton';
  if(kind==='wool')ideal+=4;
@@ -106,15 +107,15 @@ export function scoreLook(d,{comment='',mood='알아서',weather,date,thermal=0}
  if((c.snow||c.wet)&&/메시|메쉬|스웨이드|샌들/.test(d.shoe?.name||''))score-=6;
  if(c.windy&&c.feel<20)score+=['insulated','shell','wool'].includes(kind)?5:-1;
  if(c.swing&&c.feel>=8&&c.feel<=23&&d.outer)score+=3;
- const total=[...d.styleWeights.values()].reduce((sum,weight)=>sum+weight,0);
- if(total)score+=22*(d.styleWeights.get(mood)||0)/total;
- const clothes=[d.outer?.name,d.top?.name,d.bottom?.name].join(' ');
- if(mood==='미니멀'){
-  if(/그래픽|카고|트랙|필드|바시티/.test(clothes))score-=7;
-  else if(/슬랙스|골지|크루넥|단색/.test(clothes))score+=4;
+ score+=moodAffinity(d,mood);
+ if(c.feel>=24){
+  score-=(c.feel-23)*Math.max(0,(d.top?.warmth||1)-1);
+  if(d.outer)score-=(c.feel-23)*(2+(d.outer.warmth||2)*.7);
  }
- if(mood==='고프코어')score+=(kind==='shell'?10:0)+(/카고|테크/.test(clothes)?4:0);
- if(mood==='스트릿'&&/후드|바시티|그래픽|트랙/.test(clothes))score+=4;
+ if(mood!=='알아서'&&d.outer?.style===mood&&c.feel<=9)score+=12;
+ if(c.feel<=3&&d.outer)score-=Math.max(0,5-d.outer.warmth)*4;
+ if(mood!=='알아서'&&c.feel<=5&&(!d.outer||/쇼츠|반바지/.test(d.bottom?.name)))score-=34;
+ if(mood!=='알아서'&&c.feel>=26&&d.outer&&d.ideal<17)score-=34;
  if(!comment&&mood==='알아서'&&d.formal>4)score-=4;
  score+=occasionScore(d,comment);
  if(/패딩|너무 추워/.test(comment)&&kind==='insulated')score+=18;

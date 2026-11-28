@@ -1,4 +1,5 @@
 import {conditions,occasionFor,targetFormality} from './styling.js';
+import {moodAffinity} from './mood-outfits.js';
 
 // The oldest entry comes first. Missing dates occupy a slot, too.
 export const rotationDays=4;
@@ -37,7 +38,8 @@ export function orderForDate(ranked,previous,context,locks=[]){
   const tooLight=current.feel<=5&&best.design.outer&&(!d.outer||d.ideal>Math.max(best.design.ideal,current.feel+10,10));
   const tooHeavy=current.feel>=26&&d.ideal<Math.min(22,best.design.ideal);
   const tooCasual=formal&&best.design.formal>=formal-.85&&d.formal<formal-.85;
-  if(entry!==best&&(entry.score<best.score-18||best.design.complete&&!d.complete||tooLight||tooHeavy||tooCasual)){
+  const offMood=moodAffinity(d,context.mood)<moodAffinity(best.design,context.mood)-10;
+  if(entry!==best&&(entry.score<best.score-18||best.design.complete&&!d.complete||tooLight||tooHeavy||tooCasual||offMood)){
    rest.push(entry);continue;
   }
   const {penalty,age}=overlap(d,previous,locks);

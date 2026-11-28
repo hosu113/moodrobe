@@ -42,6 +42,22 @@ export function basePhoto(profile){
 export function looksFor(gender){return presetLooks.filter(p=>(p.gender||'남성')===gender);}
 
 export const presetLooks=[
+ {"key":"m-winter-minimal","gender":"남성","ids":["u09","u07","g16","mg02"],"title":"차콜 울 코트와 블랙 모크넥","reason":"코트 앞을 열어 차콜 슬랙스의 중앙선을 보이게 입어 보세요.","frontOnly":true,"standardHairOnly":true},
+ {"key":"m-winter-classic","gender":"남성","ids":["u10","g07","g16","g22"],"title":"네이비 피코트와 옥스퍼드 셔츠","reason":"셔츠 깃은 피코트의 넓은 라펠 안에 가지런히 두세요.","frontOnly":true,"standardHairOnly":true},
+ {"key":"m-winter-city","gender":"남성","ids":["u11","u05","u03","g21","g25"],"title":"퀼팅 초어 재킷과 투턱 치노","reason":"재킷 위쪽 단추를 열어 럭비 셔츠의 가로줄을 보여 주세요.","frontOnly":true,"standardHairOnly":true},
+ {"key":"m-winter-street","gender":"남성","ids":["u12","g12","u04","g24"],"title":"배색 바시티와 차콜 배럴 데님","reason":"후드를 재킷 깃 위로 꺼내 목 뒤에 평평하게 펴 주세요.","frontOnly":true,"standardHairOnly":true},
+ {"key":"m-winter-trail","gender":"남성","ids":["u13","u08","u02","g23"],"title":"마운틴 파카와 트레일 팬츠","reason":"파카 지퍼를 조금 열어 코발트 플리스의 칼라만 살짝 보여 주세요.","frontOnly":true,"standardHairOnly":true},
+ {"key":"m-winter-relaxed","gender":"남성","ids":["u14","g13","u06","g21"],"title":"보아 플리스와 스웨트팬츠","reason":"니트 밑단을 가볍게 접어 플리스 아래로 길게 늘어지지 않게 해요.","frontOnly":true,"standardHairOnly":true},
+ {"key":"w-winter-minimal","gender":"여성","ids":["u09","u07","f09","ww03"],"title":"차콜 울 코트와 플리츠 슬랙스","reason":"코트 앞을 열어 니트와 슬랙스의 허리선이 살짝 보이게 해 주세요.","frontOnly":true,"standardHairOnly":true},
+ {"key":"w-winter-classic","gender":"여성","ids":["u10","fw02","f08","fw03"],"title":"네이비 피코트와 A라인 스커트","reason":"피코트 아래에서 스커트 주름이 자연스럽게 퍼지게 정리해 주세요.","frontOnly":true,"standardHairOnly":true},
+ {"key":"w-winter-city","gender":"여성","ids":["u11","u05","u03","f12"],"title":"퀼팅 초어 재킷과 럭비 셔츠","reason":"셔츠 앞자락만 넣어 투턱 치노의 주름을 살려 보세요.","frontOnly":true,"standardHairOnly":true},
+ {"key":"w-winter-street","gender":"여성","ids":["u12","f06","u04","f10"],"title":"바시티 재킷과 배럴 데님","reason":"재킷의 앞단추를 열어 짧은 이너와 하이웨이스트의 접점을 드러내 보세요.","frontOnly":true,"standardHairOnly":true},
+ {"key":"w-winter-trail","gender":"여성","ids":["u13","u08","u02","f10"],"title":"마운틴 파카와 립스탑 팬츠","reason":"파카 후드를 등 위에 펴고 플리스의 칼라만 세우면 목 주변이 편안해요.","frontOnly":true,"standardHairOnly":true},
+ {"key":"w-winter-relaxed","gender":"여성","ids":["u14","f05","u06","f12"],"title":"오트밀 보아 재킷과 스웨트팬츠","reason":"팬츠 허리 끈을 조절해 스니커즈 위에 밑단이 한 번만 닿게 해요.","frontOnly":true,"standardHairOnly":true},
+ {key:'m-trail',ids:['u01','u08','u02','g23'],title:'틸 셸 재킷과 립스탑 팬츠',short:'틸 셸 & 트레일 팬츠',standardHairOnly:true,reason:'셸 지퍼를 쇄골 아래까지 열어 코발트 플리스 칼라가 조금 보이게 입어 보세요.'},
+ {key:'m-barrel',ids:['g12','u04','g24'],title:'블랙 후드와 차콜 배럴 데님',short:'후드 & 배럴 데님',standardHairOnly:true,reason:'후드 밑단을 허리 아래에 잡고 데님의 둥근 옆선을 보여 주세요.'},
+ {key:'w-trail',gender:'여성',ids:['u01','u08','u02','f10'],title:'코발트 플리스와 틸 셸 재킷',short:'셸 재킷 & 실버 러너',standardHairOnly:true,reason:'트레일 팬츠 밑단을 러너의 혀가 보일 만큼만 조여 주세요.'},
+ {key:'w-barrel',gender:'여성',ids:['f01','f06','u04','f10'],title:'크롭 트랙 재킷과 배럴 데님',short:'트랙 재킷 & 배럴 데님',standardHairOnly:true,reason:'재킷 앞을 열어 아이보리 이너와 데님의 허리선을 보여 주세요.'},
  {key:'campus',ids:initialPreset,title:'후디와 미드 워시 데님',short:'후디 & 데님',reason:'후디 밑단은 빼 입고, 데님은 스니커즈 위에 살짝 얹으세요.'},
  {key:'m-layer',ids:['g05','g10','g17','g22','g25'],title:'스트라이프 셔츠와 가디건',short:'가디건 레이어드',reason:'가디건 단추를 열어 셔츠의 가는 줄무늬를 살려 보세요.'},
  {key:'m-trucker',ids:['g06','g09','g16','g24','g26'],title:'데님 트러커와 메리노 니트',short:'트러커 & 니트',reason:'짧은 데님 재킷 아래로 슬랙스가 길게 떨어져 다리선이 살아나요.'},
