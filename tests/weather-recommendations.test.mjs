@@ -56,7 +56,7 @@ test('all dates, moods and schedule chips respect layers before dress code or ro
    const cards=rank(gender,context,{}).filter(e=>e.p.key!==model.p.key).slice(0,2);
    for(const {design} of [model,...cards]){
     assert.ok(feel>0||design.outer?.warmth>=4);
-    assert.ok(feel>5||(design.outer&&design.top.warmth>=3));
+    assert.ok(feel>7||(design.outer&&design.top.warmth>=3));
     assert.ok(feel>=10||design.outer);
     assert.ok(feel<14||design.kind!=='insulated');
     assert.ok(feel<18||design.kind!=='wool');

@@ -71,10 +71,11 @@ export function uncoveredInCoolWeather({outer,top,bottom},feel){
 export function temperatureMismatch(design,feel){
  const {ideal,outer,top}=design;
  const coldTolerance=feel<=0?8:6;
- const distance=Math.max(0,ideal-feel-coldTolerance,feel-ideal-7);
  const winterOuter=outer&&(Number(outer.warmth)>=4||design.kind==='insulated'||design.kind==='wool');
+ const warmTolerance=feel<=7&&winterOuter?10:7;
+ const distance=Math.max(0,ideal-feel-coldTolerance,feel-ideal-warmTolerance);
  if(feel<=0&&!winterOuter)return distance+10;
- if(feel<=5&&!winterOuter&&!(outer?.warmth>=3&&top?.warmth>=3))return distance+6;
+ if(feel<=7&&!winterOuter&&!(outer?.warmth>=3&&top?.warmth>=3))return distance+6;
  if(feel<10&&!outer)return distance+3;
  return distance;
 }
