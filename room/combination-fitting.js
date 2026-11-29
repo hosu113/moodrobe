@@ -1,3 +1,4 @@
+import {portraitImage} from './portrait.js';
 import {escapeHTML as esc, hairChoices, normalizeSrc, viewNames} from './common.js';
 import {getViews, photoKey, stockModel, personalModel} from './fitting.js';
 import {completeFit, ensureFit} from './fit-library.js';
@@ -52,7 +53,7 @@ export function createCombinationFitting({state, dialog, isOpen, persist}) {
     const angle = saved[session.angle] ? session.angle : available[0];
     const names = items.map(i => i.name).join(' · ');
     const busy = generating.has(key);
-    const photo = angle ? '<figure class="combo-fit-stage"><img class="combo-fit-photo" src="'+esc(saved[angle])+'" alt="'+esc(names+' 착장 '+viewNames[angle]+'모습')+'"><figcaption>'+viewNames[angle]+'모습</figcaption></figure>' : '';
+    const photo = angle ? '<figure class="combo-fit-stage">'+portraitImage(saved[angle],profile,angle,state,{ids:items.map(i=>i.id),cls:'combo-fit-photo',alt:names+' 착장 '+viewNames[angle]+'모습'})+'<figcaption>'+viewNames[angle]+'모습</figcaption></figure>' : '';
     const tabs = available.length > 1 ? '<div class="gallery-tabs">'+available.map(a =>
       '<button type="button" class="chip" data-action="combo-fit-angle" data-value="'+a+'" aria-pressed="'+(angle===a)+'">'+viewNames[a]+'</button>').join('')+'</div>' : '';
     const progress = busy ? '<div class="combo-fit-status" role="status"><span class="combo-fit-spinner" aria-hidden="true"></span><strong>모델이 이 조합을 입은 사진을 만들고 있어요.</strong><p>완성된 앞·옆·뒤 사진은 이 브라우저에 저장돼요.</p></div>' : '';

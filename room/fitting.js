@@ -1,3 +1,4 @@
+import {sampleReference} from './portrait.js';
 import {findPreset,normalizeSrc,basePhoto,hairChoices,defaultProfile} from './common.js';
 import {cached,loadBitmap,surface} from './photo-cutout.js';
 import {preparePortrait,screenVotes} from './portrait-matte.js';
@@ -58,9 +59,9 @@ async function refJpeg(src,votes){
  return new Promise((resolve,reject)=>c.toBlob(b=>b?resolve(b):reject(Error('참고 사진을 만들 수 없어요.')),'image/jpeg',.87));
 }
 const poseGuides=new Map();
-function poseGuide(gender){
- const look=gender==='여성'?'w-knit':'puffer';
- return cached(poseGuides,look,()=>poseSheet(Object.fromEntries(['front','side','back'].map(a=>[a,'/room/looks/'+look+'/'+a+'.webp']))),2);
+function poseGuide(profile){
+ const views=Object.fromEntries(['front','side','back'].map(angle=>[angle,sampleReference(profile,angle)]));
+ return cached(poseGuides,JSON.stringify(views),()=>poseSheet(views),4);
 }
 async function poseSheet(views){
   const sheet=surface(1536,1024),ctx=sheet.getContext('2d');
@@ -83,7 +84,7 @@ export async function requestFitSheet(items,state,signal,focusId,comparisonPose)
  const attributes=personal?personalAdjustments(state.profile,state.models.find(m=>m.id===state.profile.modelId)):Object.fromEntries(sizes.map(k=>[k,state.profile[k]]));
  form.set('profile',JSON.stringify(attributes));
  for(const ref of refs){
-  const photo=ref.kind==='pose'?(comparisonPose?await poseSheet(comparisonPose):await poseGuide(state.profile.gender)):await refJpeg(ref.src,ref.kind==='item'?votes:null);
+  const photo=ref.kind==='pose'?(comparisonPose?await poseSheet(comparisonPose):await poseGuide(state.profile)):await refJpeg(ref.src,ref.kind==='item'?votes:null);
   form.append('photo',photo,'ref.jpg');
  }
  const screen=votes.green<votes.magenta?'green':'magenta';form.set('screen',screen);

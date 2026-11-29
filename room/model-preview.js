@@ -18,7 +18,7 @@ function loadSource(src){
  if(sources.size>7)sources.delete(sources.keys().next().value);
  return promise;
 }
-function skinLayer(asset,color){
+function skinLayer(asset,color,source=asset.img.src){
  if(!/^#[0-9a-f]{6}$/i.test(color)||color===defaultProfile.skin)return asset.img;
  if(asset.color===color)return asset.tint;
  const img=asset.img,w=img.naturalWidth,h=img.naturalHeight;
@@ -32,7 +32,7 @@ function skinLayer(asset,color){
   const head=1-smooth(.176,.24,v);
   const arms=smooth(.23,.29,v)*(1-smooth(.58,.635,v));
   // Shorts and midi skirts expose skin below the hem.
-  const legs=/\/(?:m-polo|w-denim|w-guest|w-family)\//.test(asset.img.src)?smooth(.62,.70,v)*(1-smooth(.89,.96,v)):0;
+  const legs=/\/(?:m-polo|w-denim|w-guest|w-family)\//.test(source)?smooth(.62,.70,v)*(1-smooth(.89,.96,v)):0;
   if(!head&&!arms&&!legs)continue;
   for(let x=0,k=y*w*4;x<w;x++,k+=4){
    if(data[k+3]<12)continue;
@@ -84,17 +84,7 @@ export function paintModel(host,profile,compose=null){
    const canvas=host.querySelector('canvas'),base=skinLayer(asset,job.profile.skin);
    const layer=job.compose?await job.compose(base):base;
    if(pending.get(host)!==job||!host.isConnected)return;
-   const w=layer.naturalWidth||layer.width,h=layer.naturalHeight||layer.height;
-   const {factors}=bodyDimensions(job.profile,job.src.includes('-stocky-'));
-   const padded=Math.ceil(w*1.43);
-   if(canvas.width!==padded||canvas.height!==h){canvas.width=padded;canvas.height=h;}
-   const ctx=canvas.getContext('2d');ctx.clearRect(0,0,padded,h);
-   ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
-   if(factors.every(v=>Math.abs(v-1)<.0001))ctx.drawImage(layer,(padded-w)/2,0);
-   else for(let y=0;y<h;y++){
-    const width=w*widthAt((y+.5)/h,factors);
-    ctx.drawImage(layer,0,y,w,1,(padded-width)/2,y,width,1);
-   }
+   drawBody(canvas,layer,job.profile,job.src.includes('-stocky-'));
    host.classList.add('painted');host.dataset.previewStatus='ready';
    host.dataset.rendered=[job.profile.gender,job.profile.height,job.profile.weight,job.profile.build,job.profile.skin,job.profile.hair].join('/');
   }catch{
@@ -105,4 +95,23 @@ export function paintModel(host,profile,compose=null){
    }
   }
  });
+}
+
+function drawBody(canvas,layer,profile,stocky){
+ const w=layer.naturalWidth||layer.width,h=layer.naturalHeight||layer.height;
+ const {factors}=bodyDimensions(profile,stocky);
+ const padded=Math.ceil(w*1.43);
+ if(canvas.width!==padded||canvas.height!==h){canvas.width=padded;canvas.height=h;}
+ const ctx=canvas.getContext('2d');ctx.clearRect(0,0,padded,h);
+ ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';
+ if(factors.every(v=>Math.abs(v-1)<.0001))ctx.drawImage(layer,(padded-w)/2,0);
+ else for(let y=0;y<h;y++){
+  const width=w*widthAt((y+.5)/h,factors);
+  ctx.drawImage(layer,0,y,w,1,(padded-width)/2,y,width,1);
+ }
+}
+export async function stylePortrait(src,profile,stocky,source=src){
+ const asset=await loadSource(src),layer=skinLayer(asset,profile.skin,source);
+ if(layer===asset.img&&bodyDimensions(profile,stocky).factors.every(v=>Math.abs(v-1)<.0001))return src;
+ const canvas=document.createElement('canvas');drawBody(canvas,layer,profile,stocky);return canvas.toDataURL('image/png');
 }

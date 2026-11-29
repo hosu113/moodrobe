@@ -1,3 +1,5 @@
+import {paintPortraits,portraitImage,portraitSource} from './portrait.js';
+import {loadBitmap} from './photo-cutout.js';
 import {orderForDate,rotationDays} from './outfit-rotation.js';
 import {createCombinationFitting} from './combination-fitting.js';
 import {savedLooks,outfitStyleNote,resolveSavedLook} from './saved-styling.js';
@@ -12,11 +14,11 @@ import {describeOutfit,scoreLook,conditions} from './styling.js';
 import {composeLocal,localPlan} from './local-fit.js';
 import {classifyGarment,suggestedSlot} from './garment.js';
 import {modelFigure,paintModel,bodyDimensions} from './model-preview.js';
-import {cardPortrait,legacyPortrait} from './portrait-matte.js';
+import {legacyPortrait} from './portrait-matte.js';
 import {weather,regions,briefWeather,season,startWeather,refreshWeather} from './weather.js';
 import {getViews,stockModel,photoKey,imageUpload,referenceSheet,personalModel,modelPhoto,appearanceOf,personalAdjustments} from './fitting.js';
 
-import {completeFit,deleteFits,forgetFits,ensureFit,fitPieces,loadFitLibrary,reusableOutfit,savedFits} from './fit-library.js';
+import {completeFit,deleteFits,forgetFits,ensureFit,fitPieces,fitProfile,loadFitLibrary,reusableOutfit,savedFits} from './fit-library.js';
 
 const today=dayKey(new Date()), orderedViews=Object.keys(viewNames);
 const pageFromHash=()=>({'#closet':'closet','#candidates':'candidates','#me':'me','#updates':'updates'}[location.hash]||'today');
@@ -45,7 +47,7 @@ function activeArchive(){
  return day().archiveKey?archiveLook(day().archiveKey):null;
 }
 function archiveCaption(look){
- if(!look.exactModel)return '저장 당시 모델의 사진';
+ if(!look.exactModel)return '저장한 AI 코디';
  if(!look.editable)return '저장 당시 옷차림';
  return '저장한 AI 코디';
 }
@@ -98,17 +100,11 @@ function photoOrigin(photos,angle,...records){
  if(src?.startsWith('/room/'))return 'stock';
  return orderedViews.every(a=>photos[a]?.startsWith('data:image/webp;base64,'))?'legacy':'upload';
 }
-function showLegacyPortraits(){
- for(const img of document.querySelectorAll('img[data-legacy-src]')){
-  const src=img.dataset.legacySrc;
-  legacyPortrait(src).catch(()=>src).then(result=>{
-   if(!img.isConnected)return;
-   img.src=result;
-   const control=img.closest('.model-space')?.querySelector('[data-old-pose]');
-   if(control&&result!==src)control.hidden=false;
-  });
- }
+function viewingProfile(original){
+ const current=state.profile;
+ return original?.gender&&original.gender!==current.gender?{...defaultProfile,...original}:current;
 }
+function albumProfile(key){return viewingProfile(fitProfile(key));}
 const weatherNow=()=>savedSnapshot?.weather||day().manualWeather||weather.days[selectedDay]||{};
 const brief=()=>savedSnapshot?.comment??day().comment;
 const mood=()=>savedSnapshot?.mood||day().mood;
@@ -294,7 +290,7 @@ function quickLooks(){
  const choices=rankLooks(available,brief(),[],pool).slice(0,2);
  const cards=choices.map(p=>{
   const garments=p.parts||p.ids.map(itemById),photo=p.design?state.photos[p.key].front:getViews(garments,photoState()).front;
-  const visual=photo?'<img data-card-photo src="'+esc(photo)+'" alt="">':garments.slice(0,4).map(i=>'<img src="'+esc(i.img)+'" alt="">').join('');
+  const visual=photo?portraitImage(photo,viewingProfile(usedProfile()),'front',state,{ids:p.ids,card:true,alt:p.title+' 착장'}):garments.slice(0,4).map(i=>'<img src="'+esc(i.img)+'" alt="">').join('');
   return mk(p.design?'apply-album':'preset',p.title+' 입어보기','<span class="look-sample'+(photo?'':' look-garments')+'">'+visual+'</span><strong>'+esc(p.short||p.title)+'</strong>'+(p.design?'<small>저장한 AI 코디</small>':''),'look-pick','data-value="'+esc(p.key)+'"');
  });
  return '<section class="quick-looks"><h2>바로 입는 코디</h2><div class="look-picks">'+cards.join('')+'</div></section>';
@@ -414,17 +410,12 @@ function modelStage(){
  const label=list.map(i=>i.name).join(', ')+' 착장 '+viewNames[angle]+'모습';
  let visual='';
  if(img){
-  const origin=photoOrigin(pictures,angle,savedSnapshot?.photos,state.photos[key]);
-  if((day().archiveKey||savedSnapshot?.archiveKey)&&/^\/room\//.test(img))visual='<img class="model-photo" src="'+esc(img)+'" alt="'+esc(label)+'">';
-  else if(/^\/room\/(looks|hair)\//.test(img))visual=modelFigure(img,label);
-  else if(origin==='pose'||origin==='legacy'){
-   const height=(bodyDimensions(activeArchive()?.original||usedProfile()).heightFraction*100).toFixed(2);
-   visual='<div class="fit-figure" style="--figure-height:'+height+'%"><img draggable="false" '+(origin==='legacy'?'data-legacy-src':'src')+'="'+esc(img)+'" alt="'+esc(label)+'"></div>';
-   if(origin==='legacy'&&!day().archiveKey&&!savedSnapshot?.archiveKey){
-    const status=busy?'기본 포즈로 다시 생성하고 있어요.':fitError||'기존 착장의 포즈를 바꾸면 API 크레딧을 사용해요.';
-    visual+='<div class="fit-callout" data-old-pose hidden><p role="status">'+esc(status)+'</p>'+(busy?'':mk('repose','기본 포즈로 다시 생성','기본 포즈로 다시 생성','btn'))+'</div>';
-   }
-  }else visual='<img class="model-photo" draggable="false" src="'+esc(img)+'" alt="'+esc(label)+'">';
+  const profile=viewingProfile(usedProfile()),height=(bodyDimensions(previewProfile(profile)).heightFraction*100).toFixed(2);
+  visual='<div class="fit-figure" style="--figure-height:'+height+'%">'+portraitImage(img,profile,angle,state,{ids:list.map(i=>i.id),alt:label})+'</div>';
+  if(photoOrigin(pictures,angle,savedSnapshot?.photos,state.photos[key])==='legacy'&&!day().archiveKey&&!savedSnapshot?.archiveKey){
+   const status=busy?'기본 포즈로 다시 생성하고 있어요.':fitError||'기존 착장의 포즈를 바꾸면 API 크레딧을 사용해요.';
+   visual+='<div class="fit-callout" data-old-pose hidden><p role="status">'+esc(status)+'</p>'+(busy?'':mk('repose','기본 포즈로 다시 생성','기본 포즈로 다시 생성','btn'))+'</div>';
+  }
   if(custom&&available.length<orderedViews.length){
    const status=busy?'나머지 방향의 착장 사진을 만들고 있어요.':fitError||'없는 방향은 AI 피팅으로 채울 수 있어요. API 크레딧을 사용합니다.';
    visual+='<div class="fit-callout"><p role="status">'+esc(status)+'</p>'+(busy?'':mk('generate','나머지 방향 생성','나머지 방향 생성','btn'))+'</div>';
@@ -491,7 +482,7 @@ function fitAlbum(){
   mk('select-fits','코디 사진 선택','선택','btn')):'';
  const buttons=photos.map(([key,r])=>{
   const title=fitTitle(key,r),selected=albumSelection?.has(key);
-  return mk(albumSelection?'toggle-fit':'view-fit',title,'<img data-card-photo loading="lazy" src="'+esc(r.front)+'" alt="">'+
+  return mk(albumSelection?'toggle-fit':'view-fit',title,portraitImage(r.front,albumProfile(key),'front',state,{ids:fitPieces(key).map(p=>p.id),card:true,alt:title+' 착장'})+
    (albumSelection?'<span class="fit-select-mark" aria-hidden="true">'+(selected?icon('check',14):'')+'</span>':'')+
    (order.get(key)===0?'<small>저장 코디 중 1순위</small>':'')+'<span>'+esc(title)+'</span>',
    'fit-album-item','data-id="'+esc(key)+'"'+(albumSelection?' aria-pressed="'+selected+'"':''));
@@ -509,10 +500,10 @@ function showFitPhoto(key,side='front'){
  const action=canApply?mk('apply-album',label,label,'btn primary','data-value="'+esc(key)+'"'):'';
  const note=outfitStyleNote(look,stylingContext());
  const detail=otherGender?look.gender+' 옷장의 날씨·일정 추천에 사용해요.':
-  !look.exactModel?'저장 당시 모델 사진이에요.':'';
+  !look.exactModel?'현재 모델로 입어본 저장 코디예요.':'';
  const dayNote='<section class="saved-fit-note"><h3>'+esc(longDate(selectedDay)+(brief()?' · '+brief():''))+'</h3><p>'+esc(note)+'</p>'+
   (detail?'<p>'+esc(detail)+'</p>':'')+(!canApply?'<p>고정한 옷을 풀면 이 코디를 적용할 수 있어요.</p>':'')+'</section>';
- dialog('fit-photo','AI 코디 사진','<p>'+esc(fitTitle(key,record))+'</p><div class="fit-album-photo"><img src="'+esc(record[side])+'" alt="'+viewNames[side]+'모습"></div><div class="gallery-tabs">'+buttons+'</div>'+dayNote,mk('ask-delete-fits','코디 사진 삭제',icon('trash',16)+'삭제','btn','data-id="'+esc(key)+'" data-value="'+esc(side)+'"')+action);
+ dialog('fit-photo','AI 코디 사진','<p>'+esc(fitTitle(key,record))+'</p><div class="fit-album-photo">'+portraitImage(record[side],albumProfile(key),side,state,{ids:look.ids,alt:viewNames[side]+'모습'})+'</div><div class="gallery-tabs">'+buttons+'</div>'+dayNote,mk('ask-delete-fits','코디 사진 삭제',icon('trash',16)+'삭제','btn','data-id="'+esc(key)+'" data-value="'+esc(side)+'"')+action);
 }
 let fitsToDelete=[],deletingFits=false;
 function confirmFitRemoval(id,side){
@@ -549,7 +540,15 @@ if(albumUpdates)albumUpdates.onmessage=({data:keys})=>{
  if(modal==='fit-photo'&&keys.includes($('#drawer [data-action="view-fit"]')?.dataset.id))closeDialog();
  refreshAfterRemoval(keys);
 };
-function records(records,type){return records.length?records.map(rec=>{const src=normalizeSrc(rec.photos?.front)||normalizeSrc(rec.items?.[0]?.img);const legacy=rec.photos?.front&&photoOrigin(rec.photos,'front',rec.photos,state.photos[photoKey(rec.items,rec.profile||state.profile)])==='legacy';return '<div class="history-row">'+(src?'<img class="mini-preview" '+(legacy?'data-legacy-src':'src')+'="'+esc(src)+'" alt="">':'')+mk('open-record',rec.title,esc(rec.title)+'<small>'+esc(rec.date)+' · '+esc(rec.mood)+'</small>','row-name','data-type="'+type+'" data-id="'+esc(rec.id)+'"')+mk('remove-record','기록 삭제',icon('trash'),'icon-button','data-type="'+type+'" data-id="'+esc(rec.id)+'"')+'</div>';}).join(''):'<p class="muted">아직 기록이 없어요.</p>';}
+function records(records,type){
+ if(!records.length)return '<p class="muted">아직 기록이 없어요.</p>';
+ return records.map(rec=>{
+  const src=normalizeSrc(rec.photos?.front),fallback=normalizeSrc(rec.items?.[0]?.img);
+  const thumb=src?portraitImage(src,viewingProfile(rec.profile),'front',state,{ids:(rec.items||[]).map(i=>i.id),card:true,cls:'mini-preview',alt:rec.title}):
+   fallback?'<img class="mini-preview" src="'+esc(fallback)+'" alt="">':'';
+  return '<div class="history-row">'+thumb+mk('open-record',rec.title,esc(rec.title)+'<small>'+esc(rec.date)+' · '+esc(rec.mood)+'</small>','row-name','data-type="'+type+'" data-id="'+esc(rec.id)+'"')+mk('remove-record','기록 삭제',icon('trash'),'icon-button','data-type="'+type+'" data-id="'+esc(rec.id)+'"')+'</div>';
+ }).join('');
+}
 function modelPicker(p){
  const choice='<label for="model-select">피팅 모델</label><div class="planner-select"><select id="model-select"><option value="sample">기본 모델</option>'+state.models.map(m=>'<option value="'+esc(m.id)+'" '+(m.id===p.modelId?'selected':'')+'>'+esc(m.name)+'</option>').join('')+'</select></div>';
  return '<div class="model-picker"><div>'+choice+'</div>'+mk('model-photo','모델 추가',icon('plus',18)+'모델 추가','btn primary')+'</div>';
@@ -569,33 +568,35 @@ function profileView(){
 function updateLocation(){
  $('#location-chip').innerHTML=icon('pin',16)+esc(weather.place)+'<i class="'+(weather.live?'':'offline')+'"></i>';
 }
-function frameLoadedCard(img){
- if(!img.matches?.('img[data-card-photo]')||!img.naturalWidth)return;
- img.removeAttribute('data-card-photo');
- const src=img.getAttribute('src');
- cardPortrait(src).then(framed=>{if(img.isConnected&&src!==framed)img.src=framed;}).catch(()=>{});
-}
-document.addEventListener('load',event=>frameLoadedCard(event.target),true);
 function render(){
  if(page!=='me')albumSelection=null;
  const strip=document.querySelector('.date-strip');if(strip)tabScroll=strip.scrollLeft;
  const focused=document.activeElement, editing=focused?.id==='brief'?{v:focused.value,pos:focused.selectionStart}:null;
  const activeSlider=page==='me'&&focused?.dataset?.slider==='profile'?focused.dataset.field:null;
  const prior=$('#main .body-display');
+ const controlsTop=$('#main .controls')?.scrollTop||0;
+ const focusedEvent=focused?.dataset.action==='event'?focused.dataset.value:null;
  $('#main').innerHTML=page==='today'?todayView():['closet','candidates'].includes(page)?closetView():page==='updates'?updatesView():profileView();
- showLegacyPortraits();
- for(const img of document.querySelectorAll('img[data-card-photo]'))if(img.complete)frameLoadedCard(img);
+ paintPortraits($('#main'));
+ const old=$('#main [data-old-pose]');
+ if(old){const source=views()[angle];legacyPortrait(source).then(value=>{if(old.isConnected&&value!==source)old.hidden=false;}).catch(()=>{});}
  let figure=$('#main .body-display');
  if(prior&&figure&&prior.dataset.source===figure.dataset.source&&prior.dataset.previewKey===figure.dataset.previewKey){
   prior.setAttribute('aria-label',figure.getAttribute('aria-label'));figure.replaceWith(prior);figure=prior;
  }
  if(figure){
   const plan=figure.dataset.previewKey&&previewPlan(angle);
-  paintModel(figure,page==='me'?previewProfile(state.profile):usedProfile(),plan?base=>composeLocal(plan,base):null);
+  paintModel(figure,page==='me'?previewProfile(state.profile):usedProfile(),plan?async base=>{
+   const ref=plan.donor?await loadBitmap(await portraitSource(plan.reference,plan.profile,plan.angle,state,worn().map(i=>i.id),false,false)):base;
+   return composeLocal(plan,ref);
+  }:null);
  }
  $('nav #nav-count').textContent=items().length;
  for(const n of document.querySelectorAll('nav [data-nav]')){if(n.dataset.nav===(page==='candidates'?'closet':page))n.setAttribute('aria-current','page');else n.removeAttribute('aria-current');}
  updateLocation();
+ const controls=$('#main .controls');
+ if(controls)controls.scrollTop=controlsTop;
+ if(focusedEvent)Array.from(controls?.querySelectorAll('[data-action="event"]')||[]).find(b=>b.dataset.value===focusedEvent)?.focus({preventScroll:true});
  const newstrip=document.querySelector('.date-strip');if(newstrip)newstrip.scrollLeft=tabScroll;
  if(activeSlider)document.querySelector('input[data-slider="profile"][data-field="'+activeSlider+'"]')?.focus({preventScroll:true});
  if(editing&&$('#brief')){$('#brief').value=editing.v;$('#brief').focus({preventScroll:true});$('#brief').setSelectionRange(editing.pos,editing.pos);}
@@ -604,6 +605,7 @@ function dialog(name,title,html,footer=''){
  const d=$('#drawer');if(!d.open)focusReturn=document.activeElement;
  modal=name;d.dataset.panel=name;$('#dialog-title').textContent=title;
  $('#dialog-body').innerHTML='<div class="sheet-scroll">'+html+'</div>'+(footer?'<div class="sheet-footer">'+footer+'</div>':'');
+ paintPortraits($('#dialog-body'));
  if(!d.open)d.showModal();$('.sheet-scroll').scrollTop=0;
 }
 function closeDialog(){const d=$('#drawer');if(d.open)d.close();}
@@ -621,7 +623,7 @@ function detail(id,index=0){
  }
  const length=photos.length;albumIndex=(index+length)%length;const ph=photos[albumIndex]||{src:i.img,role:'대표'};
  const when=Object.values(state.history).filter(h=>h.items?.some(x=>x.id===id)).map(h=>h.date).sort().at(-1);
- const gallery='<div class="gallery-img '+(ph.role?.endsWith('착용컷')?'on-body':'')+'"><img src="'+esc(ph.src)+'" alt="'+esc(i.name+' '+ph.role)+'"><span class="gallery-label">'+esc(ph.role)+' · '+(albumIndex+1)+'/'+length+'</span>'+(length>1?mk('gallery-prev','이전 사진',icon('prev'),'gallery-step prev')+mk('gallery-next','다음 사진',icon('next'),'gallery-step next'):'')+'</div>';
+ const gallery='<div class="gallery-img '+(ph.role?.endsWith('착용컷')?'on-body':'')+'">'+(ph.role?.endsWith('착용컷')?portraitImage(ph.src,usedProfile(),'front',state,{ids:outfit?.ids,alt:i.name+' '+ph.role}):'<img src="'+esc(ph.src)+'" alt="'+esc(i.name+' '+ph.role)+'">')+'<span class="gallery-label">'+esc(ph.role)+' · '+(albumIndex+1)+'/'+length+'</span>'+(length>1?mk('gallery-prev','이전 사진',icon('prev'),'gallery-step prev')+mk('gallery-next','다음 사진',icon('next'),'gallery-step next'):'')+'</div>';
  const meta='<dl class="details">'+[['종류',esc(i.cat)+(kinds[i.kind]?' · '+esc(kinds[i.kind]):'')],['색 · 패턴',bullet(i.swatch)+esc(i.pattern&&i.pattern!=='무지'?i.pattern:i.color)],['스타일',esc(i.style||'꾸안꾸')],['브랜드',esc(i.brand||(candidate?'미입력':'내 옷'))],['최근 착용',esc(when||'기록 없음')]].map(([k,v])=>'<div><dt>'+k+'</dt><dd>'+v+'</dd></div>').join('')+'</dl>';
  const link=i.shop&&/^https?:\/\//i.test(i.shop)?'<a href="'+esc(i.shop)+'" target="_blank" rel="noopener noreferrer">구매처 보기</a>':'';
  const photoLinks=outfit?'<div class="gallery-tabs">'+[...new Set(photos.map(p=>p.role))].map(role=>mk('photo-index',role,esc(role),'chip '+(ph.role===role?'on':''),'data-value="'+photos.findIndex(p=>p.role===role)+'" aria-pressed="'+(ph.role===role)+'"')).join('')+'</div>':'';
@@ -806,7 +808,7 @@ async function act(b){
  case 'register-owned':go('closet');return addForm();
  case 'day-plan':return planDialog();
  case 'clear-plan':closeDialog();return submitBrief('');
- case 'event':return submitBrief(value);
+ case 'event':return submitBrief(brief()===value?'':value);
  case 'location':return locationDialog();
  case 'settings':return settingsDialog();
  case 'updates':go('updates');$('.updates-page h1')?.focus({preventScroll:true});return;

@@ -101,17 +101,17 @@ function clearOldStudio(data,w,h,card=false){
  return true;
 }
 
-export function preparePortrait(canvas,key){
+export function preparePortrait(canvas,key,precise=false){
  const w=canvas.width,h=canvas.height,ctx=canvas.getContext('2d',{willReadFrequently:true});
  const pixels=ctx.getImageData(0,0,w,h),data=pixels.data;
  let clear=0;
  for(let i=3;i<data.length;i+=4)if(data[i]<16)clear++;
  if(clear<w*h*.05){
-  if(!key){if(!clearOldStudio(data,w,h))return null;}
+  if(!key){if(!clearOldStudio(data,w,h,precise))return null;}
   else if(clearScreen(data,key)<w*h*.16){
    // Some outputs can arrive with a neutral studio even when a key was requested.
    data.set(ctx.getImageData(0,0,w,h).data);
-   if(!clearOldStudio(data,w,h))return null;
+   if(!clearOldStudio(data,w,h,precise))return null;
   }
  }
  let left=w,top=h,right=-1,bottom=-1;

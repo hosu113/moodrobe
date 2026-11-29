@@ -1,3 +1,4 @@
+import {portraitImage} from './portrait.js';
 import {categories,escapeHTML as esc,normalizeSrc,viewNames} from './common.js';
 import {photoKey,getViews,stockModel} from './fitting.js';
 
@@ -56,10 +57,10 @@ export function createComparison({state,items,candidateById,stockItems,worn,dial
   const [left,right]=existing(p);
   const pairReady=complete(left)&&complete(right),showModels=pairReady&&s.mode==='model';
   if(pairReady)body+='<div class="compare-angles compare-modes">'+[['product','상품 사진'],['model','모델 착장']].map(([v,label])=>'<button data-action="compare-mode" data-value="'+v+'" aria-pressed="'+(s.mode===v)+'">'+label+'</button>').join('')+'</div>';
-  const preview=(label,garment,views)=>'<figure><figcaption><span>'+label+'</span><strong>'+esc(garment.name)+'</strong></figcaption><div class="compare-image '+(views[s.angle]?'dressed':'flat')+'"><img src="'+esc(views[s.angle]||garment.img)+'" alt="'+esc(garment.name+' '+(views[s.angle]?viewNames[s.angle]+' 착장':'상품 사진'))+'"></div><small>'+(views[s.angle]?viewNames[s.angle]+' 착장':'상품 사진')+'</small></figure>';
+  const preview=(label,garment,views,parts)=>'<figure><figcaption><span>'+label+'</span><strong>'+esc(garment.name)+'</strong></figcaption><div class="compare-image '+(views[s.angle]?'dressed':'flat')+'">'+(views[s.angle]?portraitImage(views[s.angle],p.profile,s.angle,state,{ids:parts.map(i=>i.id),alt:garment.name+' '+viewNames[s.angle]+' 착장'}):'<img src="'+esc(garment.img)+'" alt="'+esc(garment.name+' 상품 사진')+'">')+'</div><small>'+(views[s.angle]?viewNames[s.angle]+' 착장':'상품 사진')+'</small></figure>';
   const base=all.find(i=>i.id===s.base);
   const fixed=p.left.filter(i=>i.cat!==c.cat);
-  body+='<div class="compare-pair">'+preview(stockItems().has(base.id)?'옷장 샘플':'내 옷',base,showModels?left:{})+preview('구매 후보',c,showModels?right:{})+'</div>';
+  body+='<div class="compare-pair">'+preview(stockItems().has(base.id)?'옷장 샘플':'내 옷',base,showModels?left:{},p.left)+preview('구매 후보',c,showModels?right:{},p.right)+'</div>';
   if(showModels)body+='<div class="compare-angles">'+Object.entries(viewNames).map(([a,label])=>'<button data-action="compare-angle" data-value="'+a+'" aria-pressed="'+(a===s.angle)+'">'+label+'</button>').join('')+'</div>';
   body+='<details class="compare-fixed"><summary>두 착장에 고정한 옷</summary><p>'+esc(fixed.map(i=>i.name).join(' · '))+'</p><div>'+categories.filter(k=>k!==c.cat&&all.some(i=>i.cat===k)).map(fixedPicker).join('')+'</div></details>';
   const needed=Number(!complete(left))+Number(!complete(right));

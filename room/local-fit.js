@@ -1,4 +1,5 @@
-import {basePhoto,looksFor,normalizeSrc} from './common.js';
+import {sampleReference} from './portrait.js';
+import {looksFor,normalizeSrc} from './common.js';
 import {getViews,photoKey} from './fitting.js';
 import {cached,productCutout,surface} from './photo-cutout.js';
 import {catalogHasView,drawCatalogLayer,prepareNeutralTop,prepareNeutralBottom,prepareNeutralShoes} from './catalog-layers.js';
@@ -32,7 +33,7 @@ export function localPlan(items,profile,angle,catalog,model,withoutOuter=false){
   if(layers.some(i=>catalog.has(i.id)?!companion&&!catalogHasView(i.id,angle):!productPhoto(i,angle)))return null;
  }
  const useDonor=angle!=='front'&&companion;
- let reference=standard(profile)?(angle==='front'?basePhoto(profile):'/room/models/'+(profile.gender==='여성'?'female':'male')+'-fit-'+angle+'.webp'):normalizeSrc(model?.views?.[angle]||(angle==='front'?model?.img:''));
+ let reference=standard(profile)?sampleReference(profile,angle):normalizeSrc(model?.views?.[angle]||(angle==='front'?model?.img:''));
  if(useDonor)reference=getViews(companion.ids.map(id=>catalog.get(id)),{profile,photos:{}})[angle];
  if(!reference)return null;
  const selected=useDonor?layers.filter(i=>!catalog.has(i.id)):layers;
