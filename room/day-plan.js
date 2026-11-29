@@ -29,7 +29,7 @@ export function makePlan(first,firstTime,second,secondTime,firstText='',secondTe
 }
 const eventName=e=>e.activity===otherActivity?e.description||otherActivity:e.activity;
 export const planLabel=plan=>plan.map(e=>e.time+' '+eventName(e)).join(' · ');
-function atHour(weather,event){
+export function atHour(weather,event){
  const feel=weather?.hourlyFeels?.[Number(event.time.slice(0,2))];
  return Number.isFinite(feel)?{...weather,feel}:weather;
 }

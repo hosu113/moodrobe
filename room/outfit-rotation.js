@@ -1,4 +1,6 @@
-import {conditions,occasionFor,targetFormality} from './styling.js';
+import {events,findPreset,signature} from './common.js';
+import {atHour} from './day-plan.js';
+import {conditions,occasionFor,occasionScore,targetFormality,uncoveredInCoolWeather} from './styling.js';
 
 // The oldest entry comes first. Missing dates occupy a slot, too.
 export const rotationDays=4;
@@ -45,4 +47,45 @@ export function orderForDate(ranked,previous,context,locks=[]){
  }
  suitable.sort((a,b)=>b.age-a.age||b.score-a.score);
  return [...suitable.map(x=>x.entry),...rest];
+}
+
+function recommendationPool(entries,context,{preferMood,previousCore}){
+ if(entries.length<2)return entries;
+ const {mood,comment,plan,weather,date,thermal}=context;
+ const readings=plan?.length?plan.map(event=>atHour(weather,event)):[weather];
+ const feel=Math.min(...readings.map(reading=>conditions(reading,date,thermal).feel));
+ const complete=entries.filter(e=>e.design.complete);
+ let pool=complete.length?complete:entries;
+ const coverage=pool.map(e=>uncoveredInCoolWeather(e.design,feel));
+ const leastExposed=Math.min(...coverage);
+ pool=pool.filter((_,i)=>coverage[i]===leastExposed);
+ if(previousCore){
+  const other=pool.filter(({design:d})=>corePieces([d.outer,d.top,d.bottom].filter(Boolean))!==previousCore);
+  if(other.length)pool=other;
+ }
+ if(!preferMood||!mood||mood==='알아서'||plan||events.includes(comment))return pool;
+ // Only force an exact mood when it has a reasonably comfortable outfit.
+ // Otherwise score the full pool by the style of its actual garments.
+ const nearest=Math.min(...pool.map(e=>Math.abs(e.design.ideal-feel)));
+ const matches=pool.filter(({p,design})=>{
+  if(Math.abs(design.ideal-feel)>Math.max(8,nearest+4))return false;
+  const preset=p.mood?p:p.exactItems&&findPreset(p.ids);
+  if(preset)return preset.mood===mood;
+  const weights=design.styleWeights;
+  return weights.get(mood)>0&&weights.get(mood)===Math.max(...weights.values());
+ });
+ return matches.length?matches:pool;
+}
+export function corePieces(parts){
+ return signature(parts.filter(p=>['아우터','상의','하의'].includes(p.cat)).map(p=>p.id));
+}
+export function rankForDay(entries,recent,context,locks,preferences){
+ if(preferences)entries=recommendationPool(entries,context,preferences);
+ if(!events.includes(context.comment)||context.plan)return orderForDate(entries,recent,context,locks);
+ const complete=entries.filter(e=>e.design.complete),pool=complete.length?complete:entries;
+ const suitability=new Map(pool.map(e=>[e,occasionScore(e.design,context.comment)]));
+ const best=Math.max(...suitability.values());
+ const suitable=entries.filter(e=>suitability.has(e)&&suitability.get(e)>=best-5);
+ const preferred=new Set(suitable);
+ return [...orderForDate(suitable,recent,context,locks),...orderForDate(entries.filter(e=>!preferred.has(e)),recent,context,locks)];
 }

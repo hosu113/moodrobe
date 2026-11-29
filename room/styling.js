@@ -54,6 +54,18 @@ export function conditions(reading, date, thermal){
   const feel=(known?w.feel:seasonal[month-1]??16)+Number(thermal||0);
   return {known,wet,snow,swing,feel,windy:w.wind>=6};
 }
+// A shirt under a cardigan covers the arms. A sleeveless vest on its own does not.
+function shortSleeves(item){
+ if(!item||/긴\s*팔|긴\s*소매|롱\s*슬리브|long[ -]?sleeve/i.test(item.name))return false;
+ return ['tee','tank','polo','vest'].includes(item.kind)||
+  /반\s*팔|반\s*소매|민소매|나시|탱크\s*톱|슬리브리스|조끼|베스트|티셔츠|카라\s*티|폴로|피케|short[ -]?sleeve|sleeveless|tank top|t[ -]?shirt|\b(?:polo|tee|vest)\b/i.test(item.name);
+}
+export function uncoveredInCoolWeather({outer,top,bottom},feel){
+ if(feel>=18)return 0;
+ const arms=shortSleeves(top)&&(!outer||shortSleeves(outer));
+ const legs=bottom?.kind==='shorts'||/반바지|쇼츠|(?:숏|쇼트|하프)\s*팬츠|버뮤다|\bshorts\b/i.test(bottom?.name||'');
+ return Number(arms)+Number(legs);
+}
 // Use the date only as a tiebreaker between looks with similar weather suitability.
 function variation(key,date){
   let bits=2166136261;
