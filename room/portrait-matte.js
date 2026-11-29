@@ -39,7 +39,7 @@ function sampleSide(data,w,y,right){
  return rgb.map(values=>values.sort((a,b)=>a-b)[3]);
 }
 
-function clearOldStudio(data,w,h,card=false){
+export function clearOldStudio(data,w,h,card=false){
  // Old renders used a charcoal studio with different brightness on the wall and floor.
  // Estimate its color separately on every row, and only follow it inward from the frame.
  const mask=new Uint8Array(w*h),queue=new Int32Array(w*h);
@@ -47,7 +47,10 @@ function clearOldStudio(data,w,h,card=false){
  for(let y=0;y<h;y++){
   const left=sampleSide(data,w,y,false),right=sampleSide(data,w,y,true);
   for(const color of [left,right]){
-   if(Math.max(...color)<90&&Math.max(...color)-Math.min(...color)<26)compatible++;
+   // Bright studio paper needs an edge-connected matte as well. A product mask
+   // can split a pale shirt into pieces and discard the head above it.
+   const high=Math.max(...color),low=Math.min(...color);
+   if((high<90||card&&low>165)&&high-low<26)compatible++;
   }
   // Card-sized dark garments can be just a few values away from the studio wall.
   let tolerance=0;
@@ -56,7 +59,7 @@ function clearOldStudio(data,w,h,card=false){
     const i=(y*w+Math.round((w-1)*t))*4;
     return Math.max(...left.map((v,c)=>Math.abs(data[i+c]-(v*(1-t)+right[c]*t))));
    }).sort((a,b)=>a-b);
-   tolerance=Math.min(14,1.5+noise[5]*1.8);
+   tolerance=Math.min(14,(Math.min(...left,...right)>165?9:1.5)+noise[5]*1.8);
   }
   for(let x=0;x<w;x++){
    const p=y*w+x,i=p*4,t=x/(w-1);
@@ -97,6 +100,43 @@ function clearOldStudio(data,w,h,card=false){
   if(!mask[p])data[k]=0;
   else if(p>=w&&p<mask.length-w&&p%w>0&&p%w<w-1)
    data[k]*=.24+.19*(mask[p-1]+mask[p+1]+mask[p-w]+mask[p+w]);
+ }
+ // Remove just the paper mixed into antialiased edges of dark hair or cloth.
+ // Estimate opacity against a nearby opaque foreground sample. Use a frozen
+ // source so that one corrected pixel cannot influence the next.
+ if(card&&Math.min(...sampleSide(data,w,Math.floor(h/2),false))>165){
+  const original=new Uint8ClampedArray(data);
+  const depth=new Uint8Array(w*h);
+  for(let y=1;y<h-1;y++)for(let x=1;x<w-1;x++){
+   const p=y*w+x;
+   if(mask[p])depth[p]=Math.min(8,1+Math.min(depth[p-1],depth[p-w]));
+  }
+  for(let y=h-2;y>0;y--)for(let x=w-2;x>0;x--){
+   const p=y*w+x;
+   if(mask[p])depth[p]=Math.min(depth[p],1+Math.min(depth[p+1],depth[p+w]));
+  }
+  for(let y=3;y<h-3;y++){
+   const bg=sampleSide(original,w,y,false);
+   for(let x=3;x<w-3;x++){
+    const p=y*w+x,k=4*p;
+    if(depth[p]===0||depth[p]>3)continue;
+    let inside=p,score=0;
+    for(const [dx,dy] of [[-1,0],[1,0],[0,-1],[0,1],[-1,-1],[1,1],[-1,1],[1,-1]]){
+     const q=p+3*dx+3*w*dy;
+     if(depth[q]<=depth[p])continue;
+     const delta=bg[1]-original[4*q+1];
+     const value=(depth[q]-depth[p])*.5+delta;
+     if(value>score){score=value;inside=q;}
+    }
+    const i=4*inside,contrast=bg[1]-original[i+1],lift=original[k+1]-original[i+1];
+    if(contrast<55||lift<12)continue;
+    const a=clamp((bg[1]-original[k+1])/contrast);
+    // A continuous unmix retains fine anti-aliasing at white-to-dark edges.
+    if(a<.045){data[k+3]=0;continue;}
+    for(let c=0;c<3;c++)data[k+c]=bg[c]+(original[k+c]-bg[c])/a;
+    data[k+3]=Math.min(data[k+3],255*a);
+   }
+  }
  }
  return true;
 }

@@ -1,4 +1,4 @@
-import {sampleReference} from './portrait.js';
+import {personalReference,sampleReference} from './portrait.js';
 import {findPreset,normalizeSrc,basePhoto,hairChoices,defaultProfile} from './common.js';
 import {cached,loadBitmap,surface} from './photo-cutout.js';
 import {preparePortrait,screenVotes} from './portrait-matte.js';
@@ -9,11 +9,16 @@ export function photoKey(items,profile){
 }
 export function getViews(items,state){
  const key=photoKey(items,state.profile), cached=state.photos[key]||{};
- const preset=(!state.profile.modelId||state.profile.modelId==='sample')&&findPreset(items.map(i=>i.id));
+ const personal=personalModel(state.profile);
+ const preset=(!personal||items.every(i=>!Number(i.revision)))&&findPreset(items.map(i=>i.id));
  const eligible=preset&&(preset.gender||'남성')===state.profile.gender;
  const showHair=eligible&&(preset.gender==='여성'||['campus','field','tailored','m-talk','m-family','m-guest'].includes(preset.key))&&state.profile.hair===hairChoices(state.profile.gender)[1];
  const folder=showHair?'/room/hair/':'/room/looks/';
- return Object.fromEntries(['front','side','back'].map(v=>[v,normalizeSrc(cached[v])||(eligible?folder+preset.key+'/'+v+'.webp':'')]));
+ return Object.fromEntries(['front','side','back'].map(v=>{
+  if(normalizeSrc(cached[v]))return [v,cached[v]];
+  const reference=eligible&&(!personal||personalReference(state.profile,v,state));
+  return [v,reference?folder+preset.key+'/'+v+'.webp':''];
+ }));
 }
 const loadImage=src=>new Promise((resolve,reject)=>{const i=new Image();i.onload=()=>resolve(i);i.onerror=()=>reject(Error('사진을 읽을 수 없어요.'));i.src=src;});
 export async function imageUpload(file){

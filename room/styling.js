@@ -66,7 +66,7 @@ export const dateDay=/데이트|소개팅|전시|카페/;
 const officeDay=/출근|회의|미팅/;
 const outsideDay=/등산|캠핑|트레킹|야외|고프코어/;
 
-function occasionScore(d,comment){
+export function occasionScore(d,comment){
  const occasion=occasionFor(comment)?.[0];
  const shirt=/셔츠|블라우스/.test(d.top?.name||'')&&!/티셔츠|스웨트셔츠/.test(d.top?.name||'');
  const dressShoe=/구두|더비|로퍼|플랫|메리제인|펌프스/.test(d.shoe?.name||'');
@@ -87,8 +87,8 @@ function occasionScore(d,comment){
   }
  }
  if(outsideDay.test(comment))return (d.kind==='shell'?14:0)+(d.casualShoe||d.shoe?.kind==='boots'?7:0);
- if(dateDay.test(comment))return 17-8*Math.abs(d.formal-3.2)+(d.tonal||d.contrast?3:0);
- if(officeDay.test(comment))return 17-9*Math.abs(d.formal-3.8);
+ if(dateDay.test(comment))return 17-8*Math.abs(d.formal-3.2)+(d.tonal||d.contrast?3:0)+(['knit','wool'].includes(d.kind)?5:0);
+ if(officeDay.test(comment))return 17-9*Math.abs(d.formal-3.8)+(shirt?4:0)+(/슬랙스|치노/.test(d.bottom?.name||'')?4:0);
  if(casualDay.test(comment))return (d.casualShoe?10:2)-3*Math.abs(d.formal-2);
  return 0;
 }

@@ -10,7 +10,7 @@ import {activities,otherActivity,activityTextLimit,makePlan,planLabel,scorePlan}
 import {updatesView} from './updates.js';
 import {$,escapeHTML as esc,icon,dayKey,dateAt,weekday,longDate,categories,moods,events,viewNames,looksFor,hairChoices,defaultProfile,thermalOffset,findPreset,signature,notify,swatch,normalizeSrc} from './common.js';
 import {state,load,persist,getDay,readDay} from './store.js';
-import {describeOutfit,scoreLook,conditions} from './styling.js';
+import {describeOutfit,scoreLook,conditions,occasionScore} from './styling.js';
 import {composeLocal,localPlan} from './local-fit.js';
 import {classifyGarment,suggestedSlot} from './garment.js';
 import {modelFigure,paintModel,bodyDimensions} from './model-preview.js';
@@ -128,7 +128,7 @@ function currentReason(){
  if(advice&&advice.length<=55&&!/[.!?]\s*\S/.test(advice)&&!/체감|°|℃|섭씨|영하|영상\s*\d|\d\s*도/.test(advice))return advice;
  return outfitStyleNote({parts,design:describeOutfit(parts)},context);
 }
-function scoreCandidate(p,context,byId,locks,hint){
+function fittedParts(p,byId,locks){
  const parts=p.parts?[...p.parts]:p.ids.map(id=>byId.get(id)).filter(Boolean);
  for(const id of locks){
   if(p.design||parts.some(i=>i.id===id))continue;
@@ -136,6 +136,10 @@ function scoreCandidate(p,context,byId,locks,hint){
   const at=parts.findIndex(i=>i.cat===fixed.cat);
   if(at<0)parts.push(fixed);else parts[at]=fixed;
  }
+ return parts;
+}
+function scoreCandidate(p,context,byId,locks,hint){
+ const parts=fittedParts(p,byId,locks);
  const design=p.design||describeOutfit(parts);
  const fit=context.plan?scorePlan(design,context.plan,parts,context):scoreLook(design,context);
  const overlap=hint.length?p.ids.filter(id=>hint.includes(id)).length/Math.max(hint.length,p.ids.length):0;
@@ -148,7 +152,10 @@ function candidatesFor(pool,locks,byId){
  const editable=complete.filter(p=>!p.design);
  return editable.length?editable:looksFor(usedProfile().gender);
 }
-function forMood(looks,mood){
+function forDay(looks,{mood,comment,plan}){
+ // A selected event can need a blazer even when all the usual mood picks are hoodies.
+ // Mood still participates in scoreLook alongside temperature and the day's activities.
+ if(plan||events.includes(comment))return looks;
  if(!mood||mood==='알아서')return looks;
  const matches=looks.filter(look=>{
   const preset=look.mood?look:look.exactItems&&findPreset(look.ids);
@@ -160,6 +167,15 @@ function forMood(looks,mood){
 }
 function corePieces(parts){
  return signature(parts.filter(p=>['아우터','상의','하의'].includes(p.cat)).map(p=>p.id));
+}
+function rankForDay(entries,recent,context,locks){
+ if(!events.includes(context.comment)||context.plan)return orderForDate(entries,recent,context,locks);
+ const complete=entries.filter(e=>e.design.complete),pool=complete.length?complete:entries;
+ const suitability=new Map(pool.map(e=>[e,occasionScore(e.design,context.comment)]));
+ const best=Math.max(...suitability.values());
+ const suitable=entries.filter(e=>suitability.has(e)&&suitability.get(e)>=best-5);
+ const preferred=new Set(suitable);
+ return [...orderForDate(suitable,recent,context,locks),...orderForDate(entries.filter(e=>!preferred.has(e)),recent,context,locks)];
 }
 function recentDesigns(pool,byId){
  const gender=usedProfile().gender,recent=[];
@@ -176,8 +192,8 @@ function recentDesigns(pool,byId){
    design=(d.archiveKey&&archiveLook(d.archiveKey)?.design)||describeOutfit(d.ids.map(id=>byId.get(id)).filter(Boolean));
   }else if(date>=today){
    const context={date,weather:d.manualWeather||weather.days[date],thermal:usedProfile().thermal,mood:d.mood,comment:d.comment,plan:d.plan};
-   const entries=forMood(candidatesFor(pool,d.locks,byId),d.mood).map(p=>scoreCandidate(p,context,byId,d.locks,[]));
-   design=orderForDate(entries,recent,context,d.locks)[0]?.design;
+   const entries=forDay(candidatesFor(pool,d.locks,byId),d).map(p=>scoreCandidate(p,context,byId,d.locks,[]));
+   design=rankForDay(entries,recent,context,d.locks)[0]?.design;
   }
   recent.push(design);
   if(recent.length>rotationDays)recent.shift();
@@ -190,7 +206,7 @@ function rankLooks(options,comment,hint=[],rotationPool=null){
  const byId=new Map(fittingItems().map(i=>[i.id,i]));
  const ranked=options.map(p=>scoreCandidate(p,context,byId,day().locks,hint));
  const recent=rotationPool&&!savedSnapshot?recentDesigns(rotationPool,byId):[];
- return orderForDate(ranked,recent,context,day().locks).map(entry=>entry.p);
+ return rankForDay(ranked,recent,context,day().locks).map(entry=>entry.p);
 }
 function selectOutfit(proposed,look){
  day().recommended=true;
@@ -205,15 +221,18 @@ function selectOutfit(proposed,look){
  const result=categories.map(cat=>byCat.get(cat)).filter(Boolean);
  day().ids=result;day().reason='';angle='front';persist();
 }
-function suggest(cycle=false,previousCore=null){
+function otherOutfits(choices,byId){
+ const {locks,previousCore}=day();
+ if(!previousCore)return choices;
+ const different=choices.filter(p=>corePieces(fittedParts(p,byId,locks))!==previousCore);
+ return different.length?different:choices;
+}
+function suggest(cycle=false){
  const current=outfitOptions();
  const byId=new Map(fittingItems().map(i=>[i.id,i]));
- let eligible=candidatesFor(current,day().locks,byId);
- if(previousCore!==null){
-  const other=eligible.filter(p=>corePieces(p.parts||p.ids.map(id=>byId.get(id)).filter(Boolean))!==previousCore);
-  if(other.length)eligible=other;
- }
- const options=rankLooks(cycle?eligible:forMood(eligible,day().mood),day().comment,[],current);
+ const eligible=candidatesFor(current,day().locks,byId);
+ const choices=cycle?eligible:forDay(otherOutfits(eligible,byId),day());
+ const options=rankLooks(choices,day().comment,[],current);
  if(cycle){
   const index=options.findIndex(p=>day().archiveKey?p.key===day().archiveKey:signature(p.ids)===signature(day().ids));if(index>=0)day().cycle=index;
  }
@@ -226,7 +245,13 @@ function suggest(cycle=false,previousCore=null){
  }else selectOutfit(options[0].ids,options[0]);
 }
 async function submitBrief(comment){
- prepareChange();delete day().plan;day().automatic=true;day().comment=comment.trim().slice(0,480);suggest();persist();render();
+ const next=comment.trim().slice(0,480),previous=corePieces(worn()),changed=next!==brief();
+ prepareChange();delete day().plan;day().automatic=true;day().comment=next;
+ if(changed)day().previousCore=previous;
+ suggest();persist();render();
+ if(changed&&next&&events.includes(next)&&corePieces(worn())===previous){
+  notify(day().locks.length?'고정한 옷으로 입을 수 있는 다른 코디가 없어요.':'현재 옷장에서 다른 착장을 찾을 수 없어요.');
+ }
  if(!day().comment||!apiReady||events.includes(day().comment))return;
  const token=++sequence,key=selectedDay,pool=items().slice(0,120),current=day().comment;
  if(pool.length<3)return;
@@ -243,7 +268,8 @@ async function submitBrief(comment){
   const proposed={ids:out.ids,fromBrief:true};
   const canPreview=hasPhoto||!defaultModel(state.profile)||locked;
   if(canPreview&&!available.some(p=>signature(p.ids)===signature(out.ids)))available.push(proposed);
-  const best=rankLooks(available,current,out.ids,poolLooks)[0]||proposed;
+  const options=otherOutfits(available,new Map(fittingItems().map(i=>[i.id,i])));
+  const best=rankLooks(options,current,out.ids,poolLooks)[0]||proposed;
   selectOutfit(best.ids,best);
   if(best.fromBrief&&!locked)day().reason=String(out.reason||'');
   persist();
@@ -269,7 +295,8 @@ function setDate(d){if(!/^\d{4}-\d{2}-\d{2}$/.test(d)||d<today||d>dayKey(dateAt(
 function setMood(m){
  const previous=m===mood()?null:corePieces(worn());
  prepareChange();day().automatic=true;day().mood=m;day().moodExplicit=m!=='알아서';
- suggest(false,previous);persist();render();
+ if(previous!==null)day().previousCore=previous;
+ suggest();persist();render();
 }
 function swap(cat,dir){
  prepareChange();const list=items().filter(i=>i.cat===cat);if(list.length<2)return;
@@ -953,7 +980,9 @@ document.addEventListener('submit',async e=>{
  try{
  if(f.id==='plan-form'){
   const plan=makePlan(val('first'),val('firstTime'),val('second'),val('secondTime'),val('firstText'),val('secondText'));
-  prepareChange();day().plan=plan;day().comment=planLabel(plan);day().automatic=true;
+  const label=planLabel(plan),previous=corePieces(worn()),changed=label!==brief();
+  prepareChange();day().plan=plan;day().comment=label;day().automatic=true;
+  if(changed)day().previousCore=previous;
   suggest();persist();closeDialog();render();notify('두 일정에 맞는 한 벌을 골랐어요.');return;
  }
  if(f.id==='brief-form')return submitBrief($('#brief').value);

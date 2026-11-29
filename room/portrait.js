@@ -1,6 +1,7 @@
+import {registerSavedFace,savedBody} from './saved-neck.js';
 import {basePhoto,defaultProfile,escapeHTML,hairChoices,looksFor,normalizeSrc} from './common.js';
 import {cached,isolate,loadBitmap,surface} from './photo-cutout.js';
-import {cardPortrait,preparePortrait} from './portrait-matte.js';
+import {cardPortrait,clearOldStudio} from './portrait-matte.js';
 import {stylePortrait} from './model-preview.js';
 
 const W=560,H=1440,folder='/room/portraits/';
@@ -14,7 +15,7 @@ const imageFor=part=>loadBitmap(folder+part.file+'.webp');
 function headName(p,angle){
  const gender=p.gender==='여성'?'female':'male';
  if(angle==='front')return 'models__'+basePhoto(p).split('/').pop().replace('.webp','');
- if(p.hair===hairChoices(p.gender)[1])return 'hair__'+(gender==='female'?'w-campus':'campus')+'__'+angle;
+ if(p.hair===hairChoices(p.gender)[1])return 'hair__'+(gender==='female'?'w-summer':'campus')+'__'+angle;
  return 'models__'+gender+'-fit-'+angle;
 }
 export const sampleReference=(p,angle)=>'/room/'+headName(p,angle).replaceAll('__','/')+'.webp';
@@ -48,24 +49,23 @@ function subject(src,angle){
   const im=await loadBitmap(src),scale=Math.min(1,1440/im.height,1050/im.width);
   const c=surface(Math.round(im.width*scale),Math.round(im.height*scale)),ctx=c.getContext('2d',{willReadFrequently:true});
   ctx.drawImage(im,0,0,c.width,c.height);
-  let px=ctx.getImageData(0,0,c.width,c.height),clear=0;
+  const px=ctx.getImageData(0,0,c.width,c.height);
+  let clear=0;
   for(let k=3;k<px.data.length;k+=4)if(px.data[k]<35)clear++;
   if(clear<c.width*c.height*.05){
-   const studio=preparePortrait(c,null,true);
-   if(studio){
-    ctx.clearRect(0,0,c.width,c.height);ctx.drawImage(await loadBitmap(studio),0,0,c.width,c.height);
-   }else{
+   // Keep the decoded skin and fabric pixels in their original coordinate system.
+   // A second image encode and resize softens the very features used to align the jaw.
+   if(!clearOldStudio(px.data,c.width,c.height,true)){
     const person=isolate(px);
     if(!person)throw Error('전신과 배경을 구분하기 어려운 사진이에요.');
     for(let i=0;i<person.mask.length;i++)if(!person.mask[i])px.data[i*4+3]=0;
-    ctx.putImageData(px,0,0);
    }
-   px=ctx.getImageData(0,0,c.width,c.height);
+   ctx.putImageData(px,0,0);
   }
   return {canvas:c,pixels:px,...geometry(px,angle)};
  },6);
 }
-function personalReference(p,angle,state){
+export function personalReference(p,angle,state){
  const model=state.models?.find(m=>m.id===p.modelId);
  const ref=normalizeSrc(model?.views?.[angle]||(angle==='front'&&model?.img));
  if(ref)return ref;
@@ -78,9 +78,9 @@ function personalReference(p,angle,state){
 function personalHead(s){
  const c=surface(s.canvas.width,s.canvas.height),ctx=c.getContext('2d');
  ctx.drawImage(s.canvas,0,0);
- const depth=Math.max(2,Math.round(s.height*.022)),start=Math.round(s.neck);
+ const depth=Math.max(2,Math.round(s.height*.018)),start=Math.round(s.jaw+(s.faceScale||s.height)*.018);
  ctx.clearRect(0,start+depth,c.width,c.height);
- const px=ctx.getImageData(0,start,c.width,depth),neck=s.rows[s.neck];
+ const px=ctx.getImageData(0,start,c.width,depth),neck=s.rows[start];
  for(let y=0;y<depth;y++)for(let x=0;x<c.width;x++){
   const k=(y*c.width+x)*4+3;
   px.data[k]*=x<neck.l||x>neck.r?0:1-smooth(y/depth);
@@ -90,18 +90,9 @@ function personalHead(s){
  const headWidth=Math.max(...forehead.map(r=>r.r))-Math.min(...forehead.map(r=>r.l))+1;
  return {image:c,box:[0,0,c.width,c.height],anchor:[s.cx,s.jaw,s.bottom],top:s.top,headWidth};
 }
-function dynamicBody(s){
- const c=surface(s.canvas.width,s.canvas.height),ctx=c.getContext('2d');
- const start=Math.max(0,Math.round(s.neck-s.height*.007)),end=Math.min(c.height,Math.round(s.neck+s.height*.008));
- ctx.drawImage(s.canvas,0,start,c.width,c.height-start,0,start,c.width,c.height-start);
- const px=ctx.getImageData(0,start,c.width,end-start);
- for(let y=0;y<px.height;y++)for(let x=0;x<c.width;x++)px.data[(y*c.width+x)*4+3]*=smooth(y/px.height);
- ctx.putImageData(px,0,start);
- return {image:c,box:[0,0,c.width,c.height],anchor:[s.cx,s.jaw,s.bottom]};
-}
 function stockBody(frame,src){
  return cached(stockBodies,src,async()=>{
-  const [photo,collar]=await Promise.all([loadBitmap(src),imageFor(frame)]);
+  const [photo,collar]=await Promise.all([loadBitmap(frame.photo||src),imageFor(frame)]);
   const c=surface(W,H),ctx=c.getContext('2d');
   const [x,y,w,h]=frame.box,[sx,sy,tx,ty]=frame.transform;
   // Reuse the complete original photograph from below the collar down. Only
@@ -147,10 +138,11 @@ async function assemble(job,styleBody){
  const {src,p,angle,ref,personal}=job,assets=await index(),sex=p.gender==='여성'?'female':'male';
  const canonical=assets.heads['models__'+sex+'-'+(angle==='front'?'default':'fit-'+angle)];
  const donor=assets.frames[src];
+ const reference=personal||!donor?{...canonical,top:canonical.box[1],image:await imageFor(canonical)}:null;
  let head;
  if(personal){
   if(!ref)throw Error('이 방향으로 저장된 모델 원본이 없어요.');
-  head=personalHead(await subject(ref,angle));
+  head=personalHead(registerSavedFace(await subject(ref,angle),reference,angle));
  }else{
   const part=assets.heads[headName(p,angle)];
   head={...part,image:await imageFor(part),top:part.box[1]};
@@ -158,7 +150,7 @@ async function assemble(job,styleBody){
  let body,cap;
  if(donor)body={box:[0,0,W,H],image:await stockBody(donor,src),anchor:canonical.anchor};
  else{
-  const saved=await subject(src,angle);body=dynamicBody(saved);
+  const saved=registerSavedFace(await subject(src,angle),reference,angle);body=savedBody(saved,angle,p.gender==='여성'?head:null);
   if(!job.hat)cap=savedCap(saved);
  }
  // One camera and floor for every outfit. The selected model owns every pixel of
@@ -167,8 +159,19 @@ async function assemble(job,styleBody){
  const at=personal?[W/2,H*.020+(head.anchor[1]-head.top)*ratio,H*.978]:
   angle!=='front'&&head.file.startsWith('hair-')?canonical.anchor:head.anchor;
  const c=surface(W,H),ctx=c.getContext('2d');ctx.imageSmoothingQuality='high';
+ const bodyWidth=!personal&&p.build==='듬직'?1.13:1;
+ if(!donor)position(ctx,body,at,bodyWidth);
+ if(donor?.underlay){
+  const backing=donor.underlay;
+  position(ctx,{...backing,image:await imageFor(backing),anchor:canonical.anchor},at,bodyWidth);
+ }
+ if(donor?.hairInFront)position(ctx,body,at,bodyWidth);
  position(ctx,head,at);
- position(ctx,body,at,!personal&&p.build==='듬직'?1.13:1);
+ if(donor&&!donor.hairInFront)position(ctx,body,at,bodyWidth);
+ else if(body.collar){
+  if(!personal){ctx.save();ctx.globalCompositeOperation='destination-out';position(ctx,body.trim,at,bodyWidth);ctx.restore();}
+  position(ctx,body.collar,at,bodyWidth);
+ }
  const hat=assets.hats[sex+'/'+(job.hat||(cap?'g25':''))+'/'+angle];
  if(hat){
   const [left,top,w,h]=hat.box,headScale=(at[2]-at[1])/(head.anchor[2]-head.anchor[1]);
