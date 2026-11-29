@@ -218,7 +218,7 @@ async function submitBrief(comment){
  if(changed)day().previousCore=previous;
  suggest();persist();render();
  if(changed&&next&&events.includes(next)&&corePieces(worn())===previous){
-  notify(day().locks.length?'고정한 옷으로 입을 수 있는 다른 코디가 없어요.':'현재 옷장에서 다른 착장을 찾을 수 없어요.');
+  notify(day().locks.length?'고정한 옷과 날씨에 맞는 다른 코디가 없어요.':'이 날씨에 맞는 코디가 한 벌이라 같은 착장을 유지했어요.');
  }
  if(!day().comment||!apiReady||events.includes(day().comment))return;
  const token=++sequence,key=selectedDay,pool=items().slice(0,120),current=day().comment;
@@ -283,7 +283,7 @@ function quickLooks(){
  const available=options.filter(matchesLocks);
  if(!available.length)return '<section class="quick-looks"><h2>바로 입는 코디</h2><p class="muted">다른 완성 코디를 보려면 아이템 고정을 풀어 주세요.</p></section>';
  const choices=rankLooks(available,brief(),[],pool,{}).filter(p=>archive&&p.design?p.key!==archive:signature(p.ids)!==active).slice(0,2);
- if(!choices.length)return '';
+ if(!choices.length)return '<section class="quick-looks"><h2>바로 입는 코디</h2><p class="muted">'+(day().locks.length?'고정한 옷과 날씨에 맞는 다른 코디가 없어요.':'현재 옷장에서 이 체감 기온에 맞는 다른 코디가 없어요.')+'</p></section>';
  const cards=choices.map(p=>{
   const garments=p.parts||p.ids.map(itemById),photo=p.design?state.photos[p.key].front:getViews(garments,photoState()).front;
   const visual=photo?portraitImage(photo,viewingProfile(usedProfile()),'front',state,{ids:p.ids,card:true,alt:p.title+' 착장'}):garments.slice(0,4).map(i=>'<img src="'+esc(i.img)+'" alt="">').join('');

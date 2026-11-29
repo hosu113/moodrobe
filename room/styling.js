@@ -66,6 +66,18 @@ export function uncoveredInCoolWeather({outer,top,bottom},feel){
  const legs=bottom?.kind==='shorts'||/반바지|쇼츠|(?:숏|쇼트|하프)\s*팬츠|버뮤다|\bshorts\b/i.test(bottom?.name||'');
  return Number(arms)+Number(legs);
 }
+// Distance outside this outfit's useful temperature range. Keep the closest
+// available choice when item locks or a small wardrobe leave no exact fit.
+export function temperatureMismatch(design,feel){
+ const {ideal,outer,top}=design;
+ const coldTolerance=feel<=0?8:6;
+ const distance=Math.max(0,ideal-feel-coldTolerance,feel-ideal-7);
+ const winterOuter=outer&&(Number(outer.warmth)>=4||design.kind==='insulated'||design.kind==='wool');
+ if(feel<=0&&!winterOuter)return distance+10;
+ if(feel<=5&&!winterOuter&&!(outer?.warmth>=3&&top?.warmth>=3))return distance+6;
+ if(feel<10&&!outer)return distance+3;
+ return distance;
+}
 // Use the date only as a tiebreaker between looks with similar weather suitability.
 function variation(key,date){
   let bits=2166136261;

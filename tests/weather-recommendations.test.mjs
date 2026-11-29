@@ -44,3 +44,25 @@ test('older saved garment names and layered short sleeves use the actual coverag
  assert.equal(uncoveredInCoolWeather({...outfit,outer:{name:'니트 가디건'}},11),1);
  assert.equal(uncoveredInCoolWeather({top:{kind:'tee',name:'긴팔 티셔츠'},bottom:{name:'베이지 치노'}},11),0);
 });
+
+test('all dates, moods and schedule chips respect layers before dress code or rotation',()=>{
+ const feels=[-2,11,9,9,14,9,10,19,10,11,6,9,4,-4,-6,-6];
+ for(const gender of ['남성','여성'])for(const [index,feel] of feels.entries()){
+  const date=new Date(Date.UTC(2026,10,29+index)).toISOString().slice(0,10);
+  let previousCore;
+  for(const mood of moods)for(const comment of ['',...events]){
+   const context={date,weather:{feel},thermal:0,mood,comment};
+   const [model]=rank(gender,context,{preferMood:true,previousCore});
+   const cards=rank(gender,context,{}).filter(e=>e.p.key!==model.p.key).slice(0,2);
+   for(const {design} of [model,...cards]){
+    assert.ok(feel>0||design.outer?.warmth>=4);
+    assert.ok(feel>5||(design.outer&&design.top.warmth>=3));
+    assert.ok(feel>=10||design.outer);
+    assert.ok(feel<14||design.kind!=='insulated');
+    assert.ok(feel<18||design.kind!=='wool');
+    assert.equal(uncoveredInCoolWeather(design,feel),0);
+   }
+   previousCore=corePieces([model.design.top,model.design.bottom,model.design.outer].filter(Boolean));
+  }
+ }
+});

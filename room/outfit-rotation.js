@@ -1,6 +1,6 @@
 import {events,findPreset,signature} from './common.js';
 import {atHour} from './day-plan.js';
-import {conditions,occasionFor,occasionScore,targetFormality,uncoveredInCoolWeather} from './styling.js';
+import {conditions,occasionFor,occasionScore,targetFormality,temperatureMismatch,uncoveredInCoolWeather} from './styling.js';
 
 // The oldest entry comes first. Missing dates occupy a slot, too.
 export const rotationDays=4;
@@ -53,12 +53,18 @@ function recommendationPool(entries,context,{preferMood,previousCore}){
  if(entries.length<2)return entries;
  const {mood,comment,plan,weather,date,thermal}=context;
  const readings=plan?.length?plan.map(event=>atHour(weather,event)):[weather];
- const feel=Math.min(...readings.map(reading=>conditions(reading,date,thermal).feel));
+ const temperatures=readings.map(reading=>conditions(reading,date,thermal).feel);
+ const feel=Math.min(...temperatures);
  const complete=entries.filter(e=>e.design.complete);
  let pool=complete.length?complete:entries;
  const coverage=pool.map(e=>uncoveredInCoolWeather(e.design,feel));
  const leastExposed=Math.min(...coverage);
  pool=pool.filter((_,i)=>coverage[i]===leastExposed);
+ // Evaluate the actual garments before variety, dress code or mood can exclude
+ // the only outfit warm enough for either appointment.
+ const gaps=pool.map(({design})=>Math.max(...temperatures.map(t=>temperatureMismatch(design,t))));
+ const nearestRange=Math.min(...gaps);
+ pool=pool.filter((_,i)=>gaps[i]===nearestRange);
  if(previousCore){
   const other=pool.filter(({design:d})=>corePieces([d.outer,d.top,d.bottom].filter(Boolean))!==previousCore);
   if(other.length)pool=other;
