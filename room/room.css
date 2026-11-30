@@ -224,6 +224,13 @@ img[data-portrait]:not([src]){visibility:hidden}
 .planner-select::after{content:"";position:absolute;top:calc(50% - 5px);right:18px;color:var(--soft)}
 .example-card p{color:var(--soft);font-size:14px;line-height:1.55;margin:0}
 #combo-result{display:grid;gap:20px}
+#combo-result>[data-action="select-wardrobe"],.example-more{justify-self:start}
+.combo-picker{display:grid;gap:12px}
+.combo-slots{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,185px),1fr));gap:10px 14px}
+.combo-slots .field,.combo-slots select{min-width:0;width:100%}
+.combo-slots .field{margin:0}
+.combo-fixed{display:grid;align-content:center;gap:4px}.combo-fixed small{color:var(--soft)}
+.example-more{margin-top:12px}
 #combo-result h2,#combo-result h3,#combo-result h4{margin:0;line-height:1.4}
 #combo-result h2{font-size:20px;letter-spacing:-.025em}
 #combo-result h3{font-size:17px}

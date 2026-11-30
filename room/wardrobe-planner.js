@@ -2,11 +2,16 @@ import {conditions, occasionFor} from './styling.js';
 
 const neutral = /블랙|화이트|아이보리|그레이|차콜|네이비|베이지|오트밀|크림|검정|흰색/;
 
-export function wardrobeCombos({owned, candidate, gender, weather, date, thermal, mood, brief}) {
+export function wardrobeCombos({owned, candidate, gender, weather, date, thermal, mood, brief, manual=false}) {
   const {feel} = conditions(weather, date, thermal);
   const slots = ['상의', '하의', '신발'];
   if (feel <= 7) slots.push('아우터');
   const pool = owned.filter(item => (item.gender || '남성') === gender || item.gender === '공용');
+  if (manual) {
+    const pieces = new Map(pool.map(item => [item.cat, item]));
+    if (candidate) pieces.set(candidate.cat, candidate);
+    return {looks:[[...pieces.values()]], missing:slots.filter(cat => !pieces.has(cat))};
+  }
   const idealWarmth = feel <= 7 ? 5 : feel < 14 ? 4 : feel < 19 ? 3 : feel < 24 ? 2 : 1;
   const formal = occasionFor(brief) ? 4 : /발표|출근|회의|데이트|소개팅/.test(brief) ? 3 : 2;
 

@@ -58,5 +58,5 @@ export function styleExamples(cat, pieces, {gender, mood, weather, date, thermal
     return {example, score, reason:[text, example.tip].filter(Boolean).join(' ')};
   }
   return examples.filter(item => item.cat === cat && (!item.gender || item.gender === gender))
-    .map(ranked).sort((a,b) => b.score-a.score).slice(0,2);
+    .map(ranked).sort((a,b) => b.score-a.score);
 }

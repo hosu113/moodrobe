@@ -310,27 +310,58 @@ const ownedIds=()=>new Set(state.userItems.map(i=>i.id));
 let comboResults=[];
 let exampleCategory='', comboBasis='', comboGender='';
 const pickedExamples=new Map();
+const exampleLimits=new Map();
+let manualSelection=null;
 let offeredExamples=[], fittingLooks=[];
 const comboFitting=createCombinationFitting({state,dialog,isOpen:()=>modal==='combo-fitting',persist});
 function combosDialog(selected='',resume=false){
  comboBasis=selected;
- if(!resume){exampleCategory='';pickedExamples.clear();}
+ if(!resume){exampleCategory='';pickedExamples.clear();exampleLimits.clear();manualSelection=null;}
  const choices=state.candidates.map(i=>'<option value="'+esc(i.id)+'" '+(selected===i.id?'selected':'')+'>'+esc(i.name)+'</option>').join('');
  const selector='<div class="combo-filter"><label for="combo-candidate">조합 기준</label><div class="planner-select"><select id="combo-candidate"><option value="">내 옷만 사용</option>'+choices+'</select></div></div>';
  dialog('combos','내 옷으로 코디 찾기',selector+'<div id="combo-result"></div>',footerClose());
  updateCombos();
 }
-function missingExamples(category,pieces,context){
+function missingExamples(category,pieces,context,wardrobe){
  if(!category)return '';
  offeredExamples=styleExamples(category,pieces,context).map(({example,reason})=>({
   item:exampleById('style-example:'+example.id),reason
  }));
- const cards=offeredExamples.map(({item,reason})=>{
+ const names=new Set(offeredExamples.map(e=>e.item.name));
+ const alternatives=wardrobe.filter(i=>stockItems.has(i.id)&&i.cat===category)
+  .map(item=>({item,score:scoreLook(describeOutfit([...pieces,item]),{...context,comment:context.brief})}))
+  .sort((a,b)=>b.score-a.score);
+ for(const {item} of alternatives){
+  if(names.has(item.name))continue;
+  names.add(item.name);
+  offeredExamples.push({item,reason:'기본 옷장'});
+ }
+ const limit=exampleLimits.get(category)||2;
+ const cards=offeredExamples.slice(0,limit).map(({item,reason})=>{
   const picked=pickedExamples.get(category)?.id===item.id;
   const button=mk('pick-example',item.name+' 선택',picked?'선택됨':'조합에 선택','btn example-pick','data-id="'+esc(item.id)+'" aria-pressed="'+picked+'"');
   return '<article class="example-card'+(picked?' picked':'')+'"><img src="'+esc(item.img)+'" alt="'+esc(item.name)+' 제품 예시"><div><h4>'+esc(item.name)+'</h4><p>'+esc(reason)+'</p>'+button+'</div></article>';
  }).join('');
- return '<div class="example-heading"><h3>'+esc(category)+' 추천</h3><span>AI 제작 예시</span></div><div class="example-grid">'+cards+'</div>';
+ const more=limit<offeredExamples.length?mk('more-examples',category+' 추천 더 보기','더 보기 ('+Math.min(2,offeredExamples.length-limit)+'개)','btn example-more','aria-controls="example-cards"'):'';
+ return '<div class="example-heading"><h3>'+esc(category)+' 추천</h3><span>'+Math.min(limit,offeredExamples.length)+' / '+offeredExamples.length+'개</span></div><div class="example-grid" id="example-cards">'+cards+'</div>'+more;
+}
+function wardrobePicker(wardrobe,candidate){
+ if(!manualSelection)return mk('select-wardrobe','내 옷에서 선택','내 옷에서 선택','btn');
+ const owned=ownedIds();
+ const fields=categories.map(cat=>{
+  if(candidate?.cat===cat)return '<div class="combo-fixed"><small>'+esc(cat)+' · 구매 후보</small><strong>'+esc(candidate.name)+'</strong></div>';
+  const choices=wardrobe.filter(i=>i.cat===cat);
+  const recommendation=pickedExamples.get(cat);
+  if(!choices.length&&!recommendation)return '';
+  const selected=manualSelection.get(cat)||recommendation?.id;
+  const fromExamples=recommendation&&!choices.some(i=>i.id===recommendation.id)?group('선택한 추천',[recommendation]):'';
+  function group(label,items){
+   if(!items.length)return '';
+   return '<optgroup label="'+label+'">'+items.map(i=>'<option value="'+esc(i.id)+'"'+(selected===i.id?' selected':'')+'>'+esc(i.name)+'</option>').join('')+'</optgroup>';
+  }
+  return '<label class="field">'+esc(cat)+'<select data-combo-slot="'+esc(cat)+'"><option value="">선택 안 함</option>'+fromExamples+group('등록한 내 옷',choices.filter(i=>owned.has(i.id)))+group('기본 옷장',choices.filter(i=>!owned.has(i.id)))+'</select></label>';
+ }).join('');
+ return '<section class="combo-picker"><div class="example-heading"><h2>내 옷에서 선택</h2>'+mk('auto-combos','자동 조합으로 돌아가기','자동 조합','btn')+'</div><div class="combo-slots">'+fields+'</div></section>';
 }
 function updateCombos(){
  comboBasis=$('#combo-candidate').value;
@@ -338,8 +369,9 @@ function updateCombos(){
  const gender=candidate?.gender&&candidate.gender!=='공용'?candidate.gender:state.profile.gender;
  comboGender=gender;
  const context={gender,weather:weatherNow(),date:selectedDay,thermal:state.profile.thermal,mood:mood(),brief:brief()};
- const ids=ownedIds();
- const {looks,missing}=wardrobeCombos({...context,owned:allItems().filter(i=>ids.has(i.id)),candidate});
+ const ids=ownedIds(),wardrobe=allItems().filter(i=>(i.gender||'남성')===gender||i.gender==='공용');
+ const owned=wardrobe.filter(i=>manualSelection?manualSelection.get(i.cat)===i.id:ids.has(i.id));
+ const {looks,missing}=wardrobeCombos({...context,owned,candidate,manual:!!manualSelection});
  for(const cat of pickedExamples.keys())if(!missing.includes(cat))pickedExamples.delete(cat);
  offeredExamples=[];
  fittingLooks=looks.map(look=>[...look,...pickedExamples.values()].sort((a,b)=>categories.indexOf(a.cat)-categories.indexOf(b.cat)));
@@ -347,23 +379,27 @@ function updateCombos(){
  if(!missing.includes(exampleCategory))exampleCategory='';
  const heading=missing.length?'부족한 품목':candidate?'후보 한 벌로 완성하는 조합':'내 옷으로 완성하는 조합';
  const buttons=missing.map(cat=>mk('style-examples',cat+' 추천 보기',esc(cat)+(pickedExamples.has(cat)?' ✓':'')+'<i aria-hidden="true"></i>','missing-chip','data-value="'+esc(cat)+'" aria-controls="style-examples" aria-expanded="'+(exampleCategory===cat)+'"')).join('');
- const missingPanel=missing.length?'<div class="missing-options">'+buttons+'</div><div id="style-examples" aria-live="polite">'+missingExamples(exampleCategory,(fittingLooks[0]||[]).filter(i=>i.cat!==exampleCategory),context)+'</div>':'';
+ const missingPanel=missing.length?'<div class="missing-options">'+buttons+'</div><div id="style-examples" aria-live="polite">'+missingExamples(exampleCategory,(fittingLooks[0]||[]).filter(i=>i.cat!==exampleCategory),context,wardrobe)+'</div>':'';
  const groups=fittingLooks.map((look,n)=>{
-  if(!look.length)return '';
+  if(!look.length)return manualSelection?'<article class="combo-look"><h3>피팅할 조합</h3><p class="muted">옷을 선택하면 여기에 표시돼요.</p></article>':'';
   const pieces=look.map(i=>{
    const picked=pickedExamples.get(i.cat)?.id===i.id;
-   return '<div class="combo-picked-row">'+plannerPiece(i,picked?'AI 추천':i.id===candidate?.id?'구매 후보':'내 옷')+
+   const tag=i.id===candidate?.id?'구매 후보':ids.has(i.id)?'내 옷':stockItems.has(i.id)?'기본 옷장':'AI 추천';
+   return '<div class="combo-picked-row">'+plannerPiece(i,tag)+
     (picked?mk('unpick-example',i.name+' 선택 해제',icon('close',16),'icon-button','data-cat="'+esc(i.cat)+'"'):'')+'</div>';
   }).join('');
   const fitting=comboFitting.actionFor(look,gender);
   const actions=mk('try-combo','조합 '+(n+1)+' '+fitting.label,esc(fitting.label),'btn primary','data-value="'+n+'" data-generate="'+!!fitting.generate+'"')+
    (comboResults.length?mk('apply-combo','조합 '+(n+1)+' 적용','오늘 착장에 적용','btn','data-value="'+n+'"'):'');
-  return '<article class="combo-look"><h3>'+(missing.length?'피팅할 조합':'조합 '+(n+1))+'</h3>'+pieces+'<div class="combo-look-actions">'+actions+'</div></article>';
+  return '<article class="combo-look"><h3>'+(manualSelection||missing.length?'피팅할 조합':'조합 '+(n+1))+'</h3>'+pieces+'<div class="combo-look-actions">'+actions+'</div></article>';
  }).join('');
  const register=missing.length?'<div class="combo-register">'+mk('register-owned','내 옷 등록',icon('plus',15)+'내 옷 등록','btn')+'</div>':'';
- const focused=document.activeElement?.closest('.missing-chip,.example-pick')?.dataset;
- $('#combo-result').innerHTML='<section class="combo-section"><h2>'+heading+'</h2>'+missingPanel+'</section>'+groups+register;
- if(focused)Array.from($('#combo-result').querySelectorAll('.missing-chip,.example-pick')).find(el=>el.dataset.action===focused.action&&el.dataset.id===focused.id&&el.dataset.value===focused.value)?.focus({preventScroll:true});
+ const focusedSlot=document.activeElement?.dataset.comboSlot;
+ const focused=document.activeElement?.closest('.missing-chip,.example-pick,.example-more')?.dataset;
+ const section=missing.length||!manualSelection?'<section class="combo-section"><h2>'+heading+'</h2>'+missingPanel+'</section>':'';
+ $('#combo-result').innerHTML=wardrobePicker(wardrobe,candidate)+section+groups+register;
+ if(focusedSlot)$('#combo-result select[data-combo-slot="'+focusedSlot+'"]')?.focus({preventScroll:true});
+ if(focused)Array.from($('#combo-result').querySelectorAll('.missing-chip,.example-pick,.example-more')).find(el=>el.dataset.action===focused.action&&el.dataset.id===focused.id&&el.dataset.value===focused.value)?.focus({preventScroll:true});
 }
 function applyCombo(index){
  const look=comboResults[index];if(!look)return;
@@ -788,6 +824,17 @@ async function act(b){
  case 'open-day-plan':go('today');return planDialog();
  case 'combos':return combosDialog();
  case 'candidate-combos':return combosDialog(detailId);
+ case 'select-wardrobe':{
+  const selected=(fittingLooks[0]||[]).filter(i=>i.id!==comboBasis&&!pickedExamples.has(i.cat));
+  manualSelection=new Map(selected.map(i=>[i.cat,i.id]));
+  updateCombos();$('#combo-result [data-combo-slot]')?.focus({preventScroll:true});return;
+ }
+ case 'auto-combos':manualSelection=null;updateCombos();$('#combo-result [data-action="select-wardrobe"]')?.focus({preventScroll:true});return;
+ case 'more-examples':{
+  const shown=exampleLimits.get(exampleCategory)||2;
+  exampleLimits.set(exampleCategory,shown+2);updateCombos();
+  $('#example-cards')?.querySelectorAll('.example-pick')[shown]?.focus({preventScroll:true});return;
+ }
  case 'apply-combo':return applyCombo(Number(value));
  case 'pick-example':{
   const selected=offeredExamples.find(e=>e.item.id===id)?.item;if(!selected)return;
@@ -905,7 +952,13 @@ document.addEventListener('input',e=>{const el=e.target;if(el.form?.id==='item-f
  if(el.dataset.slider==='profile'&&['height','weight'].includes(el.dataset.field))paintModel($('.profile-stage .body-display'),previewProfile({...state.profile,[el.dataset.field]:Number(el.value)}));});
 document.addEventListener('change',async e=>{
  const el=e.target;try{
- if(el.id==='combo-candidate'){exampleCategory='';pickedExamples.clear();return updateCombos();}
+ if(el.id==='combo-candidate'){exampleCategory='';pickedExamples.clear();exampleLimits.clear();manualSelection=null;return updateCombos();}
+ if(el.dataset.comboSlot&&manualSelection){
+  const cat=el.dataset.comboSlot;
+  if(el.value)manualSelection.set(cat,el.value);else manualSelection.delete(cat);
+  pickedExamples.delete(cat);
+  return updateCombos();
+ }
  if(el.matches('[data-plan-activity]')){
   const input=el.form.elements[el.name+'Text'],show=el.value===otherActivity;
   input.closest('label').hidden=!show;input.disabled=!show;input.required=show;
