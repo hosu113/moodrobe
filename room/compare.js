@@ -86,16 +86,6 @@ export function createComparison({state,items,candidateById,stockItems,worn,dial
   }catch(error){s.error=error.name==='TimeoutError'?'생성 시간이 초과됐어요. 저장된 사진은 다시 사용할 수 있어요.':(error.message||'생성하지 못했어요. 다시 시도해 주세요.');}
   finally{generating.delete(p.rightKey);if(isOpen()&&session)draw();}
  }
- function previewOption(button){
-  const slot=button.closest('.fixed-picker'),img=slot?.querySelector('.fixed-thumb img');
-  if(!img||img.dataset.previewId===button.dataset.value)return;
-  const item=items().find(i=>i.id===button.dataset.value);
-  const src=normalizeSrc(item?.img);
-  img.dataset.previewId=button.dataset.value;
-  img.alt=src?item.name:'';
-  img.hidden=!src;
-  if(src)img.src=src;else img.removeAttribute('src');
- }
  function select(slot,id){
   if(!session||generating.has(pair()?.rightKey))return;
   if(slot==='base')session.base=id;else session.fixed[slot]=id;
@@ -111,5 +101,5 @@ export function createComparison({state,items,candidateById,stockItems,worn,dial
  function mode(value){if(value==='product'||value==='model'){session.mode=value;draw();}}
  function angle(value){if(viewNames[value]){session.angle=value;draw();}}
  function decision(value){const c=candidateById(session.candidate.id);if(c){c.decision=value;persist();draw();notify('비교 결과를 저장했어요.');}}
- return {start,fit,select,previewOption,angle,mode,decision};
+ return {start,fit,select,angle,mode,decision};
 }

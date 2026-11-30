@@ -226,9 +226,29 @@ img[data-portrait]:not([src]){visibility:hidden}
 #combo-result{display:grid;gap:20px}
 #combo-result>[data-action="select-wardrobe"],.example-more{justify-self:start}
 .combo-picker{display:grid;gap:12px}
-.combo-slots{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,185px),1fr));gap:10px 14px}
-.combo-slots .field,.combo-slots select{min-width:0;width:100%}
-.combo-slots .field{margin:0}
+.drawer[data-panel="combos"]{width:clamp(420px,32vw,550px);max-width:100vw}
+.combo-picker>.example-heading{margin:0}
+.combo-slots{display:grid;gap:8px}
+.garment-picker{border:1px solid var(--line);border-radius:12px;background:var(--surface)}
+.garment-picker summary{display:grid;grid-template-columns:3.1em minmax(0,1fr) auto;gap:12px;align-items:center;min-height:46px;padding:10px 15px;cursor:pointer;list-style:none;border-radius:inherit}
+.garment-picker summary::after{margin-inline:3px}
+.garment-category,.garment-group-title{font-size:max(.9rem,14px);font-weight:650;color:var(--soft)}
+.garment-current,.garment-list button,.garment-preview figcaption{word-break:keep-all;overflow-wrap:anywhere;letter-spacing:-.015em}
+.garment-current{font-size:max(1rem,16px);line-height:1.5;font-weight:550}
+.garment-menu{grid-template-columns:minmax(0,1fr) minmax(0,35%);gap:12px;border:0;border-top:1px solid var(--line);border-radius:0;margin:0;padding:10px;background:transparent}
+.garment-list{max-height:min(310px,43dvh);scrollbar-width:thin;scrollbar-color:var(--soft) transparent;padding:2px}
+.garment-group{margin-top:6px;border-top:1px solid var(--line);padding-top:6px}
+.garment-group-title{padding:5px 9px;line-height:1.4}
+.garment-list button{display:flex;align-items:center;justify-content:space-between;gap:5px;min-height:40px;padding:7px 9px;border-radius:7px;font-size:max(1rem,16px);font-weight:450;line-height:1.45}
+.garment-list button svg{flex:none;color:var(--accent);visibility:hidden}
+.garment-list button[aria-pressed=true]{box-shadow:none;font-weight:650}
+.garment-list button[aria-pressed=true] svg{visibility:visible}
+.garment-list button:is(.is-previewing,:hover,:focus-visible){background:color-mix(in srgb,var(--accent) 13%,var(--surface))}
+.garment-preview{align-self:start;display:block;aspect-ratio:auto;margin:2px 0 0;overflow:visible}
+.garment-preview:has(img:not([hidden])){background:transparent}
+.garment-preview[hidden]{display:none}
+.garment-preview img{display:block;width:100%;height:auto;aspect-ratio:4/5;object-fit:contain;border-radius:8px;background:#efede9}
+.garment-preview figcaption{padding:8px 2px 2px;font-size:max(.9rem,14px);line-height:1.45;font-weight:550}
 .combo-fixed{display:grid;align-content:center;gap:4px}.combo-fixed small{color:var(--soft)}
 .example-more{margin-top:12px}
 #combo-result h2,#combo-result h3,#combo-result h4{margin:0;line-height:1.4}

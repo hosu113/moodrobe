@@ -353,13 +353,24 @@ function wardrobePicker(wardrobe,candidate){
   const choices=wardrobe.filter(i=>i.cat===cat);
   const recommendation=pickedExamples.get(cat);
   if(!choices.length&&!recommendation)return '';
-  const selected=manualSelection.get(cat)||recommendation?.id;
+  const selectedId=manualSelection.get(cat)||recommendation?.id||'';
+  const selected=choices.find(i=>i.id===selectedId)||recommendation;
+  const current=selected?.name||'선택 안 함';
+  const option=item=>{
+   const id=item?.id||'',name=item?.name||'선택 안 함';
+   return mk('combo-choice',name,'<span>'+esc(name)+'</span>'+icon('check',16),'',
+    'data-value="'+esc(id)+'" data-cat="'+esc(cat)+'" aria-pressed="'+(id===(selected?.id||''))+'"');
+  };
   const fromExamples=recommendation&&!choices.some(i=>i.id===recommendation.id)?group('선택한 추천',[recommendation]):'';
   function group(label,items){
    if(!items.length)return '';
-   return '<optgroup label="'+label+'">'+items.map(i=>'<option value="'+esc(i.id)+'"'+(selected===i.id?' selected':'')+'>'+esc(i.name)+'</option>').join('')+'</optgroup>';
+   return '<div class="garment-group" role="group" aria-label="'+label+'"><div class="garment-group-title" aria-hidden="true">'+label+'</div>'+items.map(option).join('')+'</div>';
   }
-  return '<label class="field">'+esc(cat)+'<select data-combo-slot="'+esc(cat)+'"><option value="">선택 안 함</option>'+fromExamples+group('등록한 내 옷',choices.filter(i=>owned.has(i.id)))+group('기본 옷장',choices.filter(i=>!owned.has(i.id)))+'</select></label>';
+  return '<details class="fixed-picker garment-picker" name="wardrobe-slot"><summary data-combo-slot="'+esc(cat)+'" aria-label="'+esc(cat+' 선택, '+current)+'">'+
+   '<span class="garment-category">'+esc(cat)+'</span><span class="garment-current">'+esc(current)+'</span></summary>'+
+   '<div class="fixed-menu garment-menu"><div class="fixed-list garment-list">'+option(null)+fromExamples+
+   group('등록한 내 옷',choices.filter(i=>owned.has(i.id)))+group('기본 옷장',choices.filter(i=>!owned.has(i.id)))+'</div>'+
+   '<figure class="fixed-thumb garment-preview" hidden><img hidden alt=""><figcaption></figcaption></figure></div></details>';
  }).join('');
  return '<section class="combo-picker"><div class="example-heading"><h2>내 옷에서 선택</h2>'+mk('auto-combos','자동 조합으로 돌아가기','자동 조합','btn')+'</div><div class="combo-slots">'+fields+'</div></section>';
 }
@@ -394,11 +405,11 @@ function updateCombos(){
   return '<article class="combo-look"><h3>'+(manualSelection||missing.length?'피팅할 조합':'조합 '+(n+1))+'</h3>'+pieces+'<div class="combo-look-actions">'+actions+'</div></article>';
  }).join('');
  const register=missing.length?'<div class="combo-register">'+mk('register-owned','내 옷 등록',icon('plus',15)+'내 옷 등록','btn')+'</div>':'';
- const focusedSlot=document.activeElement?.dataset.comboSlot;
+ const focusedSlot=document.activeElement?.closest('.garment-picker')?.querySelector('summary')?.dataset.comboSlot;
  const focused=document.activeElement?.closest('.missing-chip,.example-pick,.example-more')?.dataset;
  const section=missing.length||!manualSelection?'<section class="combo-section"><h2>'+heading+'</h2>'+missingPanel+'</section>':'';
  $('#combo-result').innerHTML=wardrobePicker(wardrobe,candidate)+section+groups+register;
- if(focusedSlot)$('#combo-result select[data-combo-slot="'+focusedSlot+'"]')?.focus({preventScroll:true});
+ if(focusedSlot)$('#combo-result [data-combo-slot="'+focusedSlot+'"]')?.focus({preventScroll:true});
  if(focused)Array.from($('#combo-result').querySelectorAll('.missing-chip,.example-pick,.example-more')).find(el=>el.dataset.action===focused.action&&el.dataset.id===focused.id&&el.dataset.value===focused.value)?.focus({preventScroll:true});
 }
 function applyCombo(index){
@@ -830,6 +841,14 @@ async function act(b){
   updateCombos();$('#combo-result [data-combo-slot]')?.focus({preventScroll:true});return;
  }
  case 'auto-combos':manualSelection=null;updateCombos();$('#combo-result [data-action="select-wardrobe"]')?.focus({preventScroll:true});return;
+ case 'combo-choice':{
+  if(!manualSelection)return;
+  if(value)manualSelection.set(cat,value);else manualSelection.delete(cat);
+  if(pickedExamples.get(cat)?.id!==value)pickedExamples.delete(cat);
+  updateCombos();
+  $('#combo-result [data-combo-slot="'+CSS.escape(cat)+'"]')?.focus({preventScroll:true});
+  return;
+ }
  case 'more-examples':{
   const shown=exampleLimits.get(exampleCategory)||2;
   exampleLimits.set(exampleCategory,shown+2);updateCombos();
@@ -911,17 +930,34 @@ async function act(b){
  }
 }
 const drawer=$('#drawer');
+function previewGarment(button){
+ const picker=button.closest('.fixed-picker'),img=picker.querySelector('.fixed-thumb img');
+ if(img.dataset.previewId===button.dataset.value)return;
+ const item=itemById(button.dataset.value),src=normalizeSrc(item?.img);
+ img.dataset.previewId=button.dataset.value;
+ img.alt=src?item.name+' 사진':'';
+ img.hidden=!src;
+ if(src)img.src=src;else img.removeAttribute('src');
+ const figure=picker.querySelector('.garment-preview');
+ if(figure){
+  figure.hidden=!item;
+  figure.querySelector('figcaption').textContent=item?(src?item.name:'사진 없음'):'';
+  picker.querySelector('.is-previewing')?.classList.remove('is-previewing');
+  if(item)button.classList.add('is-previewing');
+ }
+}
 function previewFixedOption(event){
- const button=event.target.closest('[data-action="fixed-choice"]');
- if(button)comparison.previewOption(button);
+ const button=event.target.closest('.fixed-list button');
+ if(button)previewGarment(button);
 }
 drawer.addEventListener('pointerover',previewFixedOption);
 drawer.addEventListener('focusin',previewFixedOption);
 drawer.addEventListener('toggle',event=>{
  const picker=event.target;
  if(picker.matches?.('.fixed-picker[open]')){
-  const selected=picker.querySelector('[aria-pressed="true"]');
-  if(selected)comparison.previewOption(selected);
+  let selected=picker.querySelector('[aria-pressed="true"]');
+  if(picker.matches('.garment-picker')&&!selected?.dataset.value)selected=picker.querySelector('.garment-group button');
+  if(selected)previewGarment(selected);
  }
 },true);
 drawer.addEventListener('keydown',event=>{
@@ -938,6 +974,8 @@ drawer.addEventListener('keydown',event=>{
  options[next].focus();
 });
 document.addEventListener('click',e=>{
+ const openPicker=drawer.querySelector('.garment-picker[open]');
+ if(openPicker&&!openPicker.contains(e.target))openPicker.open=false;
  const btn=e.target.closest('button');if(!btn)return;
  if(btn.dataset.nav){savedSnapshot=null;return go(btn.dataset.nav);}
  if(btn.dataset.action)Promise.resolve(act(btn)).catch(e=>showError(e.message));
@@ -953,12 +991,6 @@ document.addEventListener('input',e=>{const el=e.target;if(el.form?.id==='item-f
 document.addEventListener('change',async e=>{
  const el=e.target;try{
  if(el.id==='combo-candidate'){exampleCategory='';pickedExamples.clear();exampleLimits.clear();manualSelection=null;return updateCombos();}
- if(el.dataset.comboSlot&&manualSelection){
-  const cat=el.dataset.comboSlot;
-  if(el.value)manualSelection.set(cat,el.value);else manualSelection.delete(cat);
-  pickedExamples.delete(cat);
-  return updateCombos();
- }
  if(el.matches('[data-plan-activity]')){
   const input=el.form.elements[el.name+'Text'],show=el.value===otherActivity;
   input.closest('label').hidden=!show;input.disabled=!show;input.required=show;
