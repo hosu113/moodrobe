@@ -4,6 +4,7 @@ import {cached,isolate,loadBitmap,surface} from './photo-cutout.js';
 import {cardPortrait,clearOldStudio} from './portrait-matte.js';
 import {stylePortrait} from './model-preview.js';
 import {studioBody} from './studio-wardrobe.js';
+import {hatBox,wearHat} from './headwear.js';
 
 const W=560,H=1440,folder='/room/portraits/';
 const stockBodies=new Map(),subjects=new Map(),finished=new Map(),thumbnails=new Map(),queued=new Map();
@@ -87,9 +88,12 @@ function personalHead(s){
   px.data[k]*=x<neck.l||x>neck.r?0:1-smooth(y/depth);
  }
  ctx.putImageData(px,0,start);
- const forehead=s.rows.slice(s.top,s.top+Math.round(s.height*.10));
- const headWidth=Math.max(...forehead.map(r=>r.r))-Math.min(...forehead.map(r=>r.l))+1;
- return {image:c,box:[0,0,c.width,c.height],anchor:[s.cx,s.jaw,s.bottom],top:s.top,headWidth};
+ const headDepth=s.jaw-s.top;
+ const temple=s.rows.slice(Math.round(s.top+headDepth*.37),Math.round(s.top+headDepth*.45)+1)
+  .filter(row=>row.width>0).sort((a,b)=>a.width-b.width);
+ const row=temple[Math.floor(temple.length/2)]||s.rows[Math.round(s.jaw)];
+ const hatMount=[(row.l+row.r)/2,s.top+headDepth*.48,row.width,headDepth];
+ return {image:c,box:[0,0,c.width,c.height],anchor:[s.cx,s.jaw,s.bottom],top:s.top,hatMount};
 }
 function stockBody(frame,src){
  return cached(stockBodies,src,async()=>{
@@ -108,29 +112,39 @@ function position(ctx,piece,at,wide=1){
  const sy=(feet-y)/(bottom-cy),sx=sy*wide;
  ctx.drawImage(piece.image,x+(left-cx)*sx,y+(top-cy)*sy,w*sx,h*sy);
 }
+async function fitHeadwear(ctx,assets,id,angle,mount){
+ const part=assets.headwear[id]?.[angle];
+ if(!part)return false;
+ wearHat(ctx,await imageFor(part),part,hatBox(part,mount),angle);
+ return true;
+}
+export async function fitReferenceHat(ctx,id,angle,profile){
+ const assets=await index(),head=assets.heads[headName(profile,angle)];
+ const [cx,brow,width,depth]=head.hatMount;
+ const sx=W/head.size[0],sy=H/head.size[1];
+ return fitHeadwear(ctx,assets,id,angle,[cx*sx,brow*sy,width*sx,depth*sy]);
+}
 function savedCap(s){
  // Recognise a light cap in old saves that predate garment IDs. Only its fabric
  // above the brow is sampled. The model still supplies the hairline and face.
- const {top,height,cx,pixels}=s,w=pixels.width,head=s.rows[Math.round(top+height*.07)];
- const h=Math.ceil(height*.08),c=surface(w,h),ctx=c.getContext('2d'),px=ctx.createImageData(w,h);
+ const {top,height,pixels}=s,w=pixels.width,head=s.rows[Math.round(top+height*.07)];
+ const h=Math.ceil(height*.08);
  let total=0,count=0,minX=w,maxX=-1,minY=h,maxY=-1;
  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
-  const i=((top+y)*w+x)*4,k=(y*w+x)*4,d=pixels.data;
+  const i=((top+y)*w+x)*4,d=pixels.data;
   if(d[i+3]<80)continue;
   total++;
   const min=Math.min(d[i],d[i+1],d[i+2]),max=Math.max(d[i],d[i+1],d[i+2]);
   if(min<125||max-min>33||y>h*.92&&min<162)continue;
-  px.data.set(d.subarray(i,i+4),k);count++;
+  count++;
   minX=Math.min(minX,x);maxX=Math.max(maxX,x);minY=Math.min(minY,y);maxY=Math.max(maxY,y);
  }
- if(count<total*.44||maxX-minX<head.width*.78||maxY-minY<h*.32)return null;
- ctx.putImageData(px,0,0);
- return {image:c,left:minX,right:maxX,top:minY,bottom:maxY};
+ return count>=total*.44&&maxX-minX>=head.width*.78&&maxY-minY>=h*.32;
 }
 function snapshot(src,profile,angle,state,ids){
  const p={...profile},personal=p.modelId&&p.modelId!=='sample',ref=personal?personalReference(p,angle,state):'';
  const look=looksFor(p.gender).find(l=>src.includes('/'+l.key+'/'));
- const hat=(ids||[]).find(id=>id==='g25'||id==='g26')||look?.ids.find(id=>id==='g25'||id==='g26')||'';
+ const hat=(ids?.length?ids:look?.ids||[]).find(id=>id==='g25'||id==='g26')||'';
  const key=JSON.stringify([src,angle,p.gender,p.modelId,p.hair,p.height,p.weight,p.build,p.skin,ref,hat]);
  const original=personal?state.models?.find(m=>m.id===p.modelId)?.originalSettings:null;
  return {src,p,angle,personal,ref,hat,key,original};
@@ -193,14 +207,13 @@ async function assemble(job,styleBody){
   if(!personal){ctx.save();ctx.globalCompositeOperation='destination-out';position(ctx,body.trim,at,bodyWidth);ctx.restore();}
   position(ctx,body.collar,at,bodyWidth);
  }
- const hat=assets.hats[sex+'/'+(job.hat||(cap?'g25':''))+'/'+angle];
- if(hat){
-  const [left,top,w,h]=hat.box,headScale=(at[2]-at[1])/(head.anchor[2]-head.anchor[1]);
-  const widthScale=headScale*(head.headWidth||head.box[2])/canonical.box[2];
-  const x=at[0]+(left-canonical.anchor[0])*widthScale;
-  const y=at[1]+(head.top-head.anchor[1])*headScale+top-canonical.box[1];
-  if(cap)ctx.drawImage(cap.image,cap.left,cap.top,cap.right-cap.left+1,cap.bottom-cap.top+1,x,y,w*widthScale,h*widthScale);
-  else ctx.drawImage(await imageFor(hat),x,y,w*widthScale,h*widthScale);
+ const hatId=job.hat||(cap?'g25':'');
+ if(hatId){
+  const scale=(at[2]-at[1])/(head.anchor[2]-head.anchor[1]);
+  const [cx,brow,width,depth]=head.hatMount;
+  await fitHeadwear(ctx,assets,hatId,angle,[
+   at[0]+(cx-head.anchor[0])*scale,at[1]+(brow-head.anchor[1])*scale,width*scale,depth*scale
+  ]);
  }
  const style=personal?{...defaultProfile,...Object.fromEntries(['height','weight','build','skin'].filter(k=>job.original&&p[k]!==job.original[k]).map(k=>[k,p[k]]))}:p;
  const result=c.toDataURL('image/png');

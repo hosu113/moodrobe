@@ -1,4 +1,4 @@
-import {sampleReference} from './portrait.js';
+import {fitReferenceHat,sampleReference} from './portrait.js';
 import {looksFor,normalizeSrc} from './common.js';
 import {getViews,photoKey} from './fitting.js';
 import {cached,productCutout,surface} from './photo-cutout.js';
@@ -30,7 +30,7 @@ export function localPlan(items,profile,angle,catalog,model,withoutOuter=false){
  const companion=companionLook(layers,profile,catalog);
  if(angle!=='front'){
   if(!standard(profile)&&!normalizeSrc(model?.views?.[angle]))return null;
-  if(layers.some(i=>catalog.has(i.id)?!companion&&!catalogHasView(i.id,angle):!productPhoto(i,angle)))return null;
+  if(layers.some(i=>catalog.has(i.id)?!companion&&!(standard(profile)&&i.cat==='모자')&&!catalogHasView(i.id,angle):!productPhoto(i,angle)))return null;
  }
  const useDonor=angle!=='front'&&companion;
  let reference=standard(profile)?sampleReference(profile,angle):normalizeSrc(model?.views?.[angle]||(angle==='front'?model?.img:''));
@@ -145,6 +145,7 @@ export function composeLocal(plan,base){
     ctx.lineTo(389,682);ctx.lineTo(170,682);ctx.lineTo(162,420);ctx.closePath();ctx.clip();
    }
    try{
+   if(item.cat==='모자'&&!plan.personal&&plan.catalog.has(item.id)&&await fitReferenceHat(ctx,item.id,plan.angle,plan.profile))continue;
    if(plan.catalog.has(item.id)&&await drawCatalogLayer(ctx,item,plan.angle,plan.profile))continue;
    const src=productPhoto(item,plan.angle);
    if(!src)throw Error('이 방향의 상품 사진을 추가해 주세요.');
