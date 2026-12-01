@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {studioSelection} from '../room/studio-wardrobe.js';
+import {bottomPlacement,studioSelection} from '../room/studio-wardrobe.js';
 
 const room=new URL('../room/',import.meta.url);
 const getJSON=async path=>JSON.parse(await readFile(new URL(path,room),'utf8'));
@@ -9,6 +9,20 @@ const [items,index,portraits]=await Promise.all(['closet/catalog.json','studio-f
 const catalog=new Map(items.map(item=>[item.id,item]));
 const angles=['front','side','back'];
 const profile={modelId:'sample'};
+
+test('a long coat preserves trouser proportions and shoes stay under the hems',()=>{
+ for(const [id,views] of Object.entries(index.lower)){
+  for(const angle of angles){
+   const lower=views[angle],shoe=index.shoe[id.startsWith('f')?'f12':'g21'][angle];
+   const [cx,waist,width]=lower.hip;
+   const withHemAt=y=>bottomPlacement({hip:[cx,y,width]},lower,shoe);
+   const shortJacket=withHemAt(waist+85),longCoat=withHemAt(waist+350);
+   assert.deepEqual(longCoat,shortJacket);
+   assert.equal(Math.round(waist*longCoat.scaleY+longCoat.dy),waist);
+   assert.ok(lower.hem*longCoat.scaleY+longCoat.dy>=1416-shoe.box[3]);
+  }
+ }
+});
 
 test('each catalog item can replace its own slot and preserves every other slot',()=>{
  for(const item of items){
@@ -44,6 +58,13 @@ test('every stock garment has decodable WebP resources for all three directions'
     const frame=views[angle];
     assert.ok(frame.box[2]>0&&frame.box[3]>0);
     await photo('studio-fit/'+kind+'-'+id+'-'+angle+'.webp');
+    if(kind==='shoe'){
+     assert.ok(frame.cuff>0);
+     const [left,right]=frame.sockEdge;
+     assert.ok(0<=left&&left<right&&right<frame.box[2]);
+     await photo('studio-fit/worn-'+id+'-'+angle+'.webp');
+    }
+    if(frame.legsBox)await photo('studio-fit/legs-'+id+'-'+angle+'.webp');
     if(frame.opening)await photo('studio-fit/opening-'+id+'-'+angle+'.webp');
    }
   }

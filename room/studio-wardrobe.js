@@ -29,10 +29,12 @@ async function part(prefix,id,angle,entry){
 }
 function draw(ctx,layer){ctx.drawImage(layer.image,...layer.box);}
 
-function bottomPlacement(upper,lower,shoe){
+export function bottomPlacement(upper,lower,shoe){
  const [cx,waist,width]=upper.hip,[sourceX,sourceY,sourceWidth]=lower.hip;
- const scaleX=clamp(width/sourceWidth,.85,1.18);
- const targetY=Math.min(waist-8,lower.hem-230);
+ const scaleX=clamp(width/sourceWidth,.95,1.06);
+ // The waistband stays on the body even when a long coat hides it.
+ // A higher tucked or cropped shirt can still guide the visible waist.
+ const targetY=Math.min(waist-6,sourceY);
  const targetHem=Math.max(lower.hem,floor-shoe.box[3]+15);
  const scaleY=(targetHem-targetY)/Math.max(100,lower.hem-sourceY);
  return {scaleX,scaleY,dx:cx-sourceX*scaleX,dy:targetY-sourceY*scaleY};
@@ -44,7 +46,7 @@ function drawFootwear(ctx,shoe,lower,place,angle){
   if(angle==='side'){
    // The near ankle sits above the heel. The far shoe is a little higher in profile.
    const left=x-width*.73;
-   ctx.drawImage(shoe.image,left-7,floor-height-7,width*.96,height);
+   if(!lower.legsBox)ctx.drawImage(shoe.image,left-7,floor-height-7,width*.96,height);
    ctx.drawImage(shoe.image,left,floor-height,width,height);
   }else{
    ctx.save();
@@ -54,6 +56,31 @@ function drawFootwear(ctx,shoe,lower,place,angle){
    ctx.restore();
   }
  }
+}
+function drawLegs(ctx,legs,lower,place,shoe,angle){
+ const width=shoe.box[2],join=floor-shoe.box[3]-shoe.cuff;
+ const [left,right]=shoe.sockEdge;
+ ctx.save();
+ ctx.beginPath();
+ ctx.rect(0,0,560,join-30);
+ for(const sourceX of lower.ankles){
+  const x=sourceX*place.scaleX+place.dx;
+  const origin=x-width*(angle==='side'?.73:.5);
+  const flipped=angle!=='side'&&(x<280)===(angle==='front');
+  const l=origin+(flipped?width-right:left),r=origin+(flipped?width-left:right);
+  // Narrow the last few centimetres of real ankle into the sock opening.
+  ctx.moveTo(l-22,join-31);
+  ctx.lineTo(r+22,join-31);
+  ctx.lineTo(r,join+1);
+  ctx.lineTo(r,join+4);
+  ctx.lineTo(l,join+4);
+  ctx.lineTo(l,join+1);
+  ctx.closePath();
+ }
+ ctx.clip();
+ ctx.setTransform(place.scaleX,0,0,place.scaleY,place.dx,place.dy);
+ draw(ctx,legs);
+ ctx.restore();
 }
 async function bodyFor(selection,angle){
  if(!angles.has(angle))throw Error('이 방향의 착장 자료를 찾을 수 없어요.');
@@ -65,9 +92,13 @@ async function bodyFor(selection,angle){
  const lower=data.lower[bottom]?.[angle],foot=data.shoe[shoe]?.[angle];
  if(!upper||!lower||!foot)throw Error('이 조합의 착장 자료를 찾을 수 없어요.');
  const inner=upper.opening&&data.upper[topId]?.[angle];
- const [torso,pants,shoes,shirt,opening,hood]=await Promise.all([
+ const [torso,pants,legs,shoes,shirt,opening,hood]=await Promise.all([
   part(pairId?'upper':'shell',upperId,angle,upper),
-  part('lower',bottom,angle,lower),part('shoe',shoe,angle,foot),
+  part('lower',bottom,angle,lower),
+  lower.legsBox&&part('legs',bottom,angle,{box:lower.legsBox}),
+  lower.legsBox
+   ?part('worn',shoe,angle,{box:[0,0,foot.box[2],foot.box[3]+foot.cuff]})
+   :part('shoe',shoe,angle,foot),
   inner&&part('upper',topId,angle,inner),
   inner&&part('opening',shellId,angle,{box:upper.opening}),
   !pairId&&top==='g12'&&part('hood','g12',angle,data.hood[angle])
@@ -75,6 +106,7 @@ async function bodyFor(selection,angle){
  const canvas=surface(560,1440),ctx=canvas.getContext('2d');
  ctx.imageSmoothingQuality='high';
  const place=bottomPlacement(upper,lower,foot);
+ if(legs)drawLegs(ctx,legs,lower,place,foot,angle);
  drawFootwear(ctx,shoes,lower,place,angle);
  ctx.save();
  ctx.setTransform(place.scaleX,0,0,place.scaleY,place.dx,place.dy);
