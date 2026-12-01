@@ -1,4 +1,4 @@
-import {personalBasePhoto,personalReference,sampleReference} from './portrait.js';
+import {personalReference,sampleReference} from './portrait.js';
 import {findPreset,normalizeSrc,basePhoto,hairChoices,defaultProfile} from './common.js';
 import {cached,loadBitmap,surface} from './photo-cutout.js';
 import {preparePortrait,screenVotes} from './portrait-matte.js';
@@ -44,7 +44,7 @@ export function personalAdjustments(profile, model) {
  return Object.fromEntries(appearanceFields.filter(k => String(profile[k]) !== String(baseline[k])).map(k => [k,profile[k]]));
 }
 export async function fitRefs(items,state,focusId){
- const src=personalModel(state.profile)?await personalBasePhoto(state.profile,state):modelPhoto(state.profile,state.models);
+ const src=modelPhoto(state.profile,state.models);
  if(!src)throw Error('등록한 전신 사진을 찾을 수 없어요. 나에서 피팅 모델을 다시 선택해 주세요.');
  const refs=[{kind:'model',src}];
  const ordered=focusId?[...items.filter(i=>i.id===focusId),...items.filter(i=>i.id!==focusId)]:items;

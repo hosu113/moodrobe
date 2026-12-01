@@ -195,8 +195,8 @@ async function assemble(job,styleBody){
  return stylePortrait(result,appearance,styleBody&&p.build==='듬직',src);
 }
 export async function portraitSource(src,profile,angle,state,ids=[],card=false,styleBody=true,studio=null){
+ if(studio?.fittedView&&src)return card?cardPortrait(src):src;
  if(profile.modelId&&profile.modelId!=='sample'){
-  if(studio?.fittedView&&src)return card?cardPortrait(src):src;
   const model=state.models?.find(m=>m.id===profile.modelId);
   const pieces=studio?.items??personalPieces(ids,state);
   if(!pieces.length&&ids.length)throw Error('저장한 옷의 상품 사진이 필요해요.');
@@ -226,9 +226,7 @@ function drain(){
    const note=document.createElement('span');
    note.className='portrait-error';note.setAttribute('role','status');
    note.textContent=error.message||'착장 사진을 불러오지 못했어요.';
-   if(error.code==='GARMENT_FIT'&&!job.card&&img.closest('.stage')){
-    img.dispatchEvent(new CustomEvent('garment-fit-error',{bubbles:true,detail:{items:job.studio?.items||[],profile:job.profile}}));
-   }else if(job.profile.modelId&&job.profile.modelId!=='sample'&&!job.card&&img.closest('.stage,.profile-stage')){
+   if(error.code!=='GARMENT_FIT'&&job.profile.modelId&&job.profile.modelId!=='sample'&&!job.card&&img.closest('.stage,.profile-stage')){
     const edit=document.createElement('button');edit.type='button';edit.className='btn';edit.dataset.action='edit-model';edit.textContent='전신 사진 조정';note.append(' ',edit);
    }
    img.replaceWith(note);

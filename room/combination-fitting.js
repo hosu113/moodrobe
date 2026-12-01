@@ -19,8 +19,8 @@ export function createCombinationFitting({state, dialog, isOpen, persist}) {
   }
 
   function wornPhotos(items, profile) {
-    if(personalModel(profile))return {};
     const archive = state.photos[photoKey(items, profile)] || {};
+    if(personalModel(profile))return Object.fromEntries(angles.map(a=>[a,normalizeSrc(archive[a])]));
     const views = getViews(items, {...state, profile});
     const defaultHair = hairChoices(profile.gender)[0];
     const stockBody = stockModel({...profile, hair:defaultHair}) && items.every(item => !Number(item.revision));
@@ -36,8 +36,8 @@ export function createCombinationFitting({state, dialog, isOpen, persist}) {
   }
   function actionFor(items, gender) {
     const profile = profileFor(gender);
-    if (Object.values(wornPhotos(items, profile)).some(Boolean)||studio(items,profile,'front')) return {label:'착장 사진 보기'};
     if (generating.has(photoKey(items, profile))) return {label:'생성 중인 착장 보기'};
+    if (Object.values(wornPhotos(items, profile)).some(Boolean)) return {label:'착장 사진 보기'};
     return {label:'AI로 모델에 입혀보기 · 크레딧 사용', generate:true};
   }
 
@@ -51,7 +51,7 @@ export function createCombinationFitting({state, dialog, isOpen, persist}) {
     if(model&&!angles.every(a=>studio(items,profile,a)))linkGeneratedViews(model).then(linked=>{
       if(linked&&session===opened&&isOpen())draw();
     }).catch(()=>{});
-    if (allowGeneration && !angle && !generating.has(session.key)) return generate();
+    if (allowGeneration && !completeFit(photos) && !generating.has(session.key)) return generate();
     draw();
   }
 
@@ -62,13 +62,14 @@ export function createCombinationFitting({state, dialog, isOpen, persist}) {
     const angle = available.includes(session.angle) ? session.angle : available[0];
     const names = items.map(i => i.name).join(' · ');
     const busy = generating.has(key);
-    const generated = generatedView(state.models?.find(m=>m.id===profile.modelId),angle);
+    const fitted = angle&&state.photos[key]?.[angle]===saved[angle]&&Boolean(saved[angle]);
+    const generated = fitted?state.photos[key]?.aiFit:generatedView(state.models?.find(m=>m.id===profile.modelId),angle);
     const caption = (generated?'AI로 만든 ':'')+viewNames[angle]+'모습';
-    const photo = angle ? '<figure class="combo-fit-stage">'+portraitImage(saved[angle]||'',profile,angle,state,{studio:saved[angle]?null:studio(items,profile,angle),ids:items.map(i=>i.id),cls:'combo-fit-photo',alt:names+' 착장 '+caption})+'<figcaption>'+caption+'</figcaption></figure>' : '';
+    const photo = angle&&!busy ? '<figure class="combo-fit-stage">'+portraitImage(saved[angle]||'',profile,angle,state,{studio:fitted?{fittedView:true}:saved[angle]?null:studio(items,profile,angle),ids:items.map(i=>i.id),cls:'combo-fit-photo',alt:names+' 착장 '+caption})+'<figcaption>'+caption+'</figcaption></figure>' : '';
     const tabs = available.length > 1 ? '<div class="gallery-tabs">'+available.map(a =>
       '<button type="button" class="chip" data-action="combo-fit-angle" data-value="'+a+'" aria-pressed="'+(angle===a)+'">'+viewNames[a]+'</button>').join('')+'</div>' : '';
     const progress = busy ? '<div class="combo-fit-status" role="status"><span class="combo-fit-spinner" aria-hidden="true"></span><strong>모델이 이 조합을 입은 사진을 만들고 있어요.</strong><p>완성된 앞·옆·뒤 사진은 이 브라우저에 저장돼요.</p></div>' : '';
-    const generateButton = personalModel(profile)&&available.length<angles.length?'<p>다른 방향은 나에서 해당 방향의 전신 사진을 추가해 주세요.</p>':!busy && available.length<angles.length ? '<button type="button" class="btn primary" data-action="combo-fit-ai">'+(error?'다시 생성하기':angle?'다른 방향도 만들기':'AI로 모델에 입혀보기')+' · 크레딧 사용</button>' : '';
+    const generateButton = !busy&&!completeFit(saved) ? '<button type="button" class="btn primary" data-action="combo-fit-ai">'+(error?'다시 생성하기':'AI로 모델에 입혀보기')+' · 크레딧 사용</button>' : '';
     dialog('combo-fitting', '조합 입어보기', photo+tabs+progress+
       (error?'<p role="alert" class="error">'+esc(error)+'</p>':'')+
       '<p class="combo-fit-names">'+esc(names)+'</p>'+generateButton,
