@@ -1,5 +1,6 @@
 import {normalizeSrc,viewNames} from './common.js';
 import {photoKey,requestFitSheet,splitFitSheet} from './fitting.js';
+import {cached,loadBitmap,surface} from './photo-cutout.js';
 
 const angles=Object.keys(viewNames);
 const pending=new Map(), unsavedSheets=new Map(), archived=new WeakSet();
@@ -99,6 +100,7 @@ export async function loadFitLibrary(state){
  for(const rec of [...state.saved,...Object.values(state.history)]){
   if(!rec.items||!rec.profile||!generated(rec.photos))continue;
   const key=rec.archiveKey||photoKey(rec.items,rec.profile);
+  if(!key.startsWith(photoKey([],rec.profile)+'|'))continue;
   state.photos[key]=mergeViews(state.photos[key],{...rec.photos,items:rec.items.map(fitItemInfo)});
  }
  try{
@@ -139,7 +141,19 @@ export function savedFits(photos){
 export function fitItemInfo(item){
  const {id,name,cat,kind,color,swatch,style,warmth,formality,revision,gender,brand}=item;
  return {id,name,cat,kind,color,swatch,style,warmth,formality,revision,gender,brand,
-  img:item.img?.startsWith('/room/')?item.img:undefined};
+  img:normalizeSrc(item.img)||normalizeSrc(item.photos?.find(p=>p.role==='정면')?.src)||normalizeSrc(item.photos?.[0]?.src)};
+}
+const covers=new Map();
+async function archiveItem(item){
+ const result=fitItemInfo(item);
+ if(!result.img?.startsWith('data:image/'))return result;
+ result.img=await cached(covers,result.img,async()=>{
+  const im=await loadBitmap(result.img),scale=Math.min(1,384/Math.max(im.width,im.height));
+  const canvas=surface(Math.max(1,Math.round(im.width*scale)),Math.max(1,Math.round(im.height*scale)));
+  canvas.getContext('2d').drawImage(im,0,0,canvas.width,canvas.height);
+  return canvas.toDataURL('image/webp',.88);
+ },8).catch(()=>result.img);
+ return result;
 }
 export function fitProfile(key){
  const [modelId,height,weight,build,gender,skin,hair]=key.split('|');
@@ -185,7 +199,7 @@ export function ensureFit({items,state,focusId,comparisonPose,existing={},replac
   }
   // If cropping fails or the page reloads, retry with the saved original.
   const result=await splitFitSheet(sheet);
-  const record={...result,origins:{},aiFit:true,at:Date.now(),names:items.map(i=>i.name),items:items.map(fitItemInfo)};
+  const record={...result,origins:{},aiFit:true,at:Date.now(),names:items.map(i=>i.name),items:await Promise.all(items.map(archiveItem))};
   const latest=mergeViews(state.photos[key],current);
   for(const a of angles){
    if(latest[a]&&!needsReplace(a,latest)){

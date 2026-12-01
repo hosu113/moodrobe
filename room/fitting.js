@@ -7,6 +7,15 @@ export const stockModel = profile => (!profile.modelId || profile.modelId==='sam
 export function photoKey(items,profile){
  return [profile.modelId||'sample',...sizes.map(k=>profile[k]),...items.map(i=>i.id+'@'+(i.revision||0)).sort()].join('|');
 }
+// A garment selection can be shared between profiles, but a fitted photo cannot.
+export function selectedFitViews(items,profile,photos,archiveKey,snapshot){
+ const key=photoKey(items,profile),prefix=photoKey([],profile)+'|';
+ const current=photos[key],archived=archiveKey?.startsWith(prefix)?photos[archiveKey]:null;
+ const matchingSnapshot=snapshot?.profile&&photoKey([],snapshot.profile)+'|'===prefix&&
+  (!snapshot.archiveKey||snapshot.archiveKey.startsWith(prefix))?snapshot.photos:null;
+ return Object.fromEntries(['front','side','back'].map(a=>[a,
+  normalizeSrc(current?.[a])||normalizeSrc(archived?.[a])||normalizeSrc(matchingSnapshot?.[a])]));
+}
 export function getViews(items,state){
  const key=photoKey(items,state.profile), cached=state.photos[key]||{};
  const personal=personalModel(state.profile);

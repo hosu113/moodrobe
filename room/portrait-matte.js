@@ -211,3 +211,23 @@ export function cardPortrait(src){
   return out.toDataURL('image/png');
  },32);
 }
+
+const detailRegions={
+ '아우터':[79,67,80,83],'상의':[105,69,30,47],'하의':[90,170,60,80],
+ '신발':[86,276,68,39],'모자':[94,6,52,38]
+};
+const detailCache=new Map();
+export function paintGarmentDetails(root){
+ for(const image of root.querySelectorAll('img.archived-detail')){
+  const src=image.getAttribute('src'),slot=image.dataset.detailSlot,region=detailRegions[slot];
+  if(!region)continue;
+  cached(detailCache,slot+'|'+src,async()=>{
+   const normalized=await cardPortrait(src),bitmap=await loadBitmap(normalized);
+   const [x,y,w,h]=region,canvas=surface(w*3,h*3);
+   canvas.getContext('2d').drawImage(bitmap,x*bitmap.width/240,y*bitmap.height/320,w*bitmap.width/240,h*bitmap.height/320,0,0,canvas.width,canvas.height);
+   return canvas.toDataURL('image/webp',.9);
+  },28).then(crop=>{
+   if(image.isConnected&&image.getAttribute('src')===src){image.src=crop;image.classList.remove('archived-detail');}
+  }).catch(()=>{/* The original outfit remains visible if the crop cannot be decoded. */});
+ }
+}
