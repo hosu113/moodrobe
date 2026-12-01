@@ -86,7 +86,9 @@ async function bodyFor(selection,angle){
   const inset=surface(560,1440),layer=inset.getContext('2d'),neck=angle==='front'?240:230;
   // Align the hem inside the jacket while preserving the original neck position.
   const sy=clamp((upper.hip[1]+8-neck)/Math.max(100,inner.hip[1]-neck),.7,1.55);
-  layer.setTransform(1,0,0,sy,0,neck*(1-sy));
+  // Some profile openings sit forward of the standalone garment's chest.
+  // Register its fabric under that opening, preserving the jacket and hands.
+  layer.setTransform(1,0,0,sy,upper.innerOffsetX||0,neck*(1-sy));
   draw(layer,shirt);
   layer.resetTransform();
   layer.globalCompositeOperation='destination-in';
