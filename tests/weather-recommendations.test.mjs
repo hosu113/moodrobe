@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs';
 import test from 'node:test';
 import {events,looksFor,moods} from '../room/common.js';
 import {corePieces,rankForDay} from '../room/outfit-rotation.js';
-import {describeOutfit,scoreLook,uncoveredInCoolWeather} from '../room/styling.js';
+import {describeOutfit,isSuitLike,scoreLook,uncoveredInCoolWeather} from '../room/styling.js';
 
 const catalog=JSON.parse(readFileSync(new URL('../room/closet/catalog.json',import.meta.url)));
 const byId=new Map(catalog.map(item=>[item.id,item]));
@@ -65,4 +65,38 @@ test('all dates, moods and schedule chips respect layers before dress code or ro
    previousCore=corePieces([model.design.top,model.design.bottom,model.design.outer].filter(Boolean));
   }
  }
+});
+
+const suitPresets=new Set(['tailored','m-talk','m-guest','w-interview','w-talk','w-guest']);
+test('weather matching excludes suits and dress-shirt ensembles before the forecast and schedule ranking',()=>{
+ for(const gender of ['남성','여성']){
+  const presets=looksFor(gender),entries=presets.map(p=>({p,score:0,design:describeOutfit(p.ids.map(id=>byId.get(id)))}));
+  for(const e of entries){
+   assert.equal(isSuitLike(e.design),suitPresets.has(e.p.key),e.p.title);
+   // A one-item candidate list also occurs when a garment is locked.
+   const singleton=rankForDay([e],[],{...day,mood:'알아서'},[],{});
+   assert.equal(singleton.length,suitPresets.has(e.p.key)?0:1);
+   assert.equal(rankForDay([e],[],{...day,mood:'클래식'},[],{}).length,1);
+  }
+  for(const feel of [-6,2,7,11,16,22,29])for(const comment of ['',...events]){
+   const context={...day,weather:{feel},mood:'알아서',comment};
+   for(const options of [{preferMood:true},{preferMood:false},{}]){
+    const result=rank(gender,context,options);
+    assert.ok(result.length);
+    assert.ok(result.every(e=>!suitPresets.has(e.p.key)));
+   }
+  }
+ }
+});
+
+test('saved outfits without current product IDs use garment descriptions',()=>{
+ const part=(cat,name)=>({cat,name});
+ const formal=describeOutfit([part('상의','화이트 드레스 셔츠'),part('하의','네이비 정장 팬츠'),part('신발','블랙 더비')]);
+ const other={...formal,top:part('상의','화이트 티셔츠')};
+ const archived={p:{ids:['archived-dress'],exactItems:false},design:formal,score:200};
+ const casual={p:{ids:['archived-casual'],exactItems:false},design:other,score:0};
+ const weather={...day,mood:'알아서',plan:[{activity:'면접',time:'10:00'},{activity:'하객',time:'16:00'}]};
+ assert.deepEqual(rankForDay([archived,casual],[],weather,[],{}).map(e=>e.p),[casual.p]);
+ assert.deepEqual(rankForDay([archived],[],weather,[],{}),[]);
+ assert.equal(isSuitLike(describeOutfit([part('아우터','차콜 테일러드 재킷')])),true);
 });

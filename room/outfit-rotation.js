@@ -1,6 +1,6 @@
 import {events,findPreset,signature} from './common.js';
 import {atHour} from './day-plan.js';
-import {conditions,occasionFor,occasionScore,targetFormality,temperatureMismatch,uncoveredInCoolWeather} from './styling.js';
+import {conditions,isSuitLike,occasionFor,occasionScore,targetFormality,temperatureMismatch,uncoveredInCoolWeather} from './styling.js';
 
 // The oldest entry comes first. Missing dates occupy a slot, too.
 export const rotationDays=4;
@@ -50,8 +50,9 @@ export function orderForDate(ranked,previous,context,locks=[]){
 }
 
 function recommendationPool(entries,context,{preferMood,previousCore}){
- if(entries.length<2)return entries;
  const {mood,comment,plan,weather,date,thermal}=context;
+ if(mood==='알아서')entries=entries.filter(({design})=>!isSuitLike(design));
+ if(entries.length<2)return entries;
  const readings=plan?.length?plan.map(event=>atHour(weather,event)):[weather];
  const temperatures=readings.map(reading=>conditions(reading,date,thermal).feel);
  const feel=Math.min(...temperatures);

@@ -33,6 +33,22 @@ export function describeOutfit(parts){
  return {ideal,kind,styleWeights,formal,top,bottom,shoe,outer,casualShoe,contrast,tonal,complete,signature};
 }
 
+// Judge the outfit by the garments actually worn, including older saved looks
+// whose only surviving product information is a category and name.
+export function isSuitLike({outer,top,bottom,shoe}){
+ const tailoring=/블레이[저져]|테일러드\s*(?:재킷|자켓)|정장|턱시도|(?:^|\s)(?:수트|슈트)(?:$|\s|재킷|자켓|셋업|세트)|\b(?:blazer|tuxedo|suit|tailored jacket|sport coat)\b/i;
+ if(outer?.kind==='blazer'||[outer,top].some(i=>tailoring.test(i?.name||'')))return true;
+ const shirtName=top?.name||'';
+ const shirt=['oxford','blouse','stripe','dress-shirt'].includes(top?.kind)||
+  (!/티셔츠|스웨트|스웻|맨투맨|데님|오버셔츠|티[ -]?셔츠|t[ -]?shirt|sweatshirt|denim|overshirt/i.test(shirtName)&&/셔츠|블라우스|\b(?:shirt|blouse)\b/i.test(shirtName));
+ const bottomName=bottom?.name||'';
+ const dressBottom=bottom?.kind==='slacks'||/슬랙스|정장\s*(?:바지|팬츠|치마)|펜슬\s*스커트|\b(?:slacks|dress pants|pencil skirt)\b/i.test(bottomName)||
+  ((bottom?.kind==='skirt'||/스커트|치마/.test(bottomName))&&(/A\s*라인|플리츠/i.test(bottomName)||Number(bottom.formality)>=4)&&!/데님|청치마|denim/i.test(bottomName));
+ const dressShoe=['derby','loafers','flats','pumps','oxford'].includes(shoe?.kind)||
+  /구두|더비|로퍼|메리제인|플랫|펌프스|옥스퍼드|\b(?:loafers?|derb(?:y|ies)|pumps?|dress shoes?)\b/i.test(shoe?.name||'');
+ return shirt&&dressBottom&&dressShoe;
+}
+
 const occasions = [
   ['면접', /면접|인터뷰/],
   ['발표', /발표|프레젠테이션|피칭/],

@@ -199,7 +199,7 @@ function repairIds(){
 }
 function currentReason(){
  const parts=worn();
- if(!parts.length)return savedSnapshot?.archiveKey||day().archiveKey?'사진에 옷 정보가 남아 있지 않아요.':'옷장에서 입을 옷을 골라 주세요.';
+ if(!parts.length)return savedSnapshot?.archiveKey||day().archiveKey?'사진에 옷 정보가 남아 있지 않아요.':(!savedSnapshot&&day().reason)||'옷장에서 입을 옷을 골라 주세요.';
  const context={comment:brief(),plan:savedSnapshot?null:day().plan};
  // A useful short stylist note from a free-text request can be shown directly.
  // Older long notes, including snapshot temperatures, are re-described locally.
@@ -228,8 +228,7 @@ function candidatesFor(pool,locks,byId){
  const complete=pool.filter(p=>p.design||p.ids.every(id=>byId.has(id)));
  const matched=complete.filter(p=>respectsLocks(p,locks,byId));
  if(matched.length)return matched;
- const editable=complete.filter(p=>!p.design);
- return editable.length?editable:looksFor(usedProfile().gender);
+ return complete.filter(p=>!p.design);
 }
 function recentDesigns(pool,byId){
  const gender=usedProfile().gender,recent=[];
@@ -255,14 +254,15 @@ function recentDesigns(pool,byId){
  return recent;
 }
 function rankLooks(options,comment,hint=[],rotationPool=null,preferences){
- if(options.length<2)return options;
+ if(!options.length||(!preferences&&options.length===1))return options;
  const context={...stylingContext(),comment,plan:savedSnapshot?null:day().plan};
  const byId=new Map(fittingItems().map(i=>[i.id,i]));
+ for(const part of day().retainedParts||[])if(day().locks.includes(part.id))byId.set(part.id,part);
  const ranked=options.map(p=>scoreCandidate(p,context,byId,day().locks,hint));
  const recent=rotationPool&&!savedSnapshot?recentDesigns(rotationPool,byId):[];
  return rankForDay(ranked,recent,context,day().locks,preferences).map(entry=>entry.p);
 }
-function selectOutfit(proposed,look){
+function selectOutfit(proposed,look,reason=''){
  day().recommended=true;
  if(look?.design&&matchesLocks(look)){
   Object.assign(day(),{ids:[...look.ids],archiveKey:look.key,reason:''});
@@ -275,13 +275,22 @@ function selectOutfit(proposed,look){
  for(const id of d.locks){const i=dayItem(id,d);if(i)byCat.set(i.cat,i);}
  const result=categories.map(cat=>byCat.get(cat)).filter(Boolean);
  retainMissing(d,result);delete d.archiveKey;
- d.ids=result.map(item=>item.id);day().reason='';angle='front';persist();
+ d.ids=result.map(item=>item.id);d.reason=reason;angle='front';persist();
 }
 function suggest(cycle=false){
  const current=outfitOptions();
  const byId=new Map(fittingItems().map(i=>[i.id,i]));
  const eligible=candidatesFor(current,day().locks,byId);
- const options=rankLooks(eligible,day().comment,[],current,{preferMood:!cycle,previousCore:cycle?null:day().previousCore});
+ const preferences={preferMood:!cycle,previousCore:cycle?null:day().previousCore};
+ let options=rankLooks(eligible,day().comment,[],current,preferences);
+ if(!options.length&&day().locks.length){
+  const alternatives=current.filter(p=>!p.design&&!eligible.includes(p)&&p.ids.every(id=>byId.has(id)));
+  options=rankLooks(alternatives,day().comment,[],current,preferences);
+ }
+ if(!options.length){
+  const reason=day().locks.length?'고정한 옷과 함께 추천할 코디가 없어요.':'현재 옷장에 추천 조건을 만족하는 코디가 없어요.';
+  selectOutfit([],null,reason);return;
+ }
  if(cycle){
   const index=options.findIndex(p=>day().archiveKey?p.key===day().archiveKey:signature(p.ids)===signature(day().ids));if(index>=0)day().cycle=index;
  }
