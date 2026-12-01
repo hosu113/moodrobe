@@ -27,7 +27,10 @@ test('a model reference permits generation and an archived outfit reopens all th
  const photos={};
  for(const angle of ['front','side','back']){
   photos[angle]='data:image/webp;base64,'+btoa(angle);
-  assert.equal(await portraitSource(photos[angle],profile,angle,session,[],false,true,{fittedView:true}),photos[angle]);
+  await assert.rejects(
+   portraitSource(photos[angle],profile,angle,{...session,models:[]},[],false,true,{fittedView:true}),
+   /전신 사진을 등록/
+  );
  }
  session.photos[key]=photos;
  assert.equal(fitting.actionFor(items,profile.gender).label,'착장 사진 보기');
@@ -63,6 +66,7 @@ test('the authenticated fitting route forwards the model, pose and garment bytes
   assert.deepEqual(await Promise.all(options.body.getAll('image[]').map(f=>f.text())),pieces);
   assert.equal(options.body.get('n'),'1');
   assert.ok(options.body.get('prompt').includes(shirt.name));
+  assert.match(options.body.get('prompt'),/Preserve any face mask or glasses/);
   return Response.json({data:[{b64_json:'dGVzdA=='}]});
  });
  const req=new Request('https://studio.test/api/try-on',{method:'POST',headers:{origin:'https://studio.test','oai-authenticated-user-id':'test-user'},body:form});

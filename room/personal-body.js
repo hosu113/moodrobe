@@ -112,17 +112,21 @@ function cleanJawEdges(full,skin,head,box){
   }
  }
 }
-export async function personalOutfitPhoto(model,angle,items){
+export async function registeredPerson(model,angle){
  if(!model)throw Error('나에서 전신 사진을 등록해 주세요.');
  if(angle==='front'||!model.views?.[angle])await linkGeneratedViews(model).catch(()=>false);
  const src=bodySource(model,angle),selection=selectionKey(sourceBox(model,angle));
  const figure=await registeredFigure(model,angle);
- if(bodySource(model,angle)!==src||selectionKey(sourceBox(model,angle))!==selection)return personalOutfitPhoto(model,angle,items);
+ if(bodySource(model,angle)!==src||selectionKey(sourceBox(model,angle))!==selection)return registeredPerson(model,angle);
  if(!decoded.has(figure))decoded.set(figure,restoreFigure(src,figure).catch(e=>{decoded.delete(figure);throw e;}));
- let cache=renders.get(figure);if(!cache){cache=new Map();renders.set(figure,cache);}
+ return decoded.get(figure);
+}
+export async function personalOutfitPhoto(model,angle,items){
+ const person=await registeredPerson(model,angle);
+ let cache=renders.get(person);if(!cache){cache=new Map();renders.set(person,cache);}
  const key=JSON.stringify([angle,items.map(i=>[i.id,i.cat,i.kind,i.name,i.revision||0,i.img,i.photos?.map(p=>[p.role,p.src])])]);
  return cached(cache,key,async()=>{
-  const [{dressPerson},person]=await Promise.all([import('./personal/posed-garments.js'),decoded.get(figure)]);
+  const {dressPerson}=await import('./personal/posed-garments.js');
   const outfit=await dressPerson(person,items,angle,angle==='front'?generatedLimbs(model):'');
   // Keep the individual's aspect ratio and original camera resolution.
   // The stage fits it to height; wide shoulders or an extended arm do not

@@ -59,7 +59,7 @@ export function createComparison({state,items,candidateById,stockItems,worn,dial
   if(pairReady)body+='<div class="compare-angles compare-modes">'+[['product','상품 사진'],['model','모델 착장']].map(([v,label])=>'<button data-action="compare-mode" data-value="'+v+'" aria-pressed="'+(s.mode===v)+'">'+label+'</button>').join('')+'</div>';
   const preview=(label,garment,views,parts)=>{
    const src=views[s.angle],record=state.photos[photoKey(parts,p.profile)];
-   const image=src?portraitImage(src,p.profile,s.angle,state,{ids:parts.map(i=>i.id),studio:record?.[s.angle]===src?{fittedView:true}:null,alt:garment.name+' '+viewNames[s.angle]+' 착장'}):'<img src="'+esc(garment.img)+'" alt="'+esc(garment.name+' 상품 사진')+'">';
+   const image=src?portraitImage(src,p.profile,s.angle,state,{ids:parts.map(i=>i.id),studio:record?.[s.angle]===src?{fittedView:true,items:parts}:null,alt:garment.name+' '+viewNames[s.angle]+' 착장'}):'<img src="'+esc(garment.img)+'" alt="'+esc(garment.name+' 상품 사진')+'">';
    return '<figure><figcaption><span>'+label+'</span><strong>'+esc(garment.name)+'</strong></figcaption><div class="compare-image '+(src?'dressed':'flat')+'">'+image+'</div><small>'+(src?viewNames[s.angle]+' 착장':'상품 사진')+'</small></figure>';
   };
   const base=all.find(i=>i.id===s.base);

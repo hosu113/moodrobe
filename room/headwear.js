@@ -5,6 +5,16 @@ export function hatBox(part,[cx,brow,width,depth]){
  return [cx+left*width,brow+top*depth,w*width,h*depth];
 }
 
+// Keep the lowest part of a curved brim above both brows, including its
+// descending edges next to the temples. Coordinates are in the upload's pixels.
+export function clearBrows(box,hem,eyes,depth){
+ const [x,y,w,h]=box,margin=depth*.18;
+ const first=Math.max(0,Math.floor((Math.min(...eyes.map(p=>p.x))-margin-x)/w*(hem.length-1)));
+ const last=Math.min(hem.length-1,Math.ceil((Math.max(...eyes.map(p=>p.x))+margin-x)/w*(hem.length-1)));
+ if(last<first)return box;
+ const rim=Math.max(...hem.slice(first,last+1)),brow=Math.min(...eyes.map(p=>p.y))-depth*.13;
+ return [x,Math.min(y,brow-h*rim),w,h];
+}
 function shadeHair(ctx,part,[x,y,w,h],angle){
  const left=Math.max(0,Math.floor(x)),top=Math.max(0,Math.floor(y+h*.42));
  const right=Math.min(ctx.canvas.width,Math.ceil(x+w)),bottom=Math.min(ctx.canvas.height,Math.ceil(y+h*1.08));

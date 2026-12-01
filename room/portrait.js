@@ -5,7 +5,7 @@ import {cardPortrait,clearOldStudio} from './portrait-matte.js';
 import {stylePortrait} from './model-preview.js';
 import {studioBody} from './studio-wardrobe.js';
 import {hatBox,wearHat} from './headwear.js';
-import {bodySource,personalOutfitPhoto} from './personal-body.js';
+import {bodySource,personalOutfitPhoto,registeredPerson} from './personal-body.js';
 import {exampleById} from './style-examples.js';
 
 const W=560,H=1440,folder='/room/portraits/';
@@ -195,7 +195,14 @@ async function assemble(job,styleBody){
  return stylePortrait(result,appearance,styleBody&&p.build==='듬직',src);
 }
 export async function portraitSource(src,profile,angle,state,ids=[],card=false,styleBody=true,studio=null){
- if(studio?.fittedView&&src)return card?cardPortrait(src):src;
+ // A fitting key identifies the selected outfit. Its generated face is not a registration photo.
+ if(studio?.fittedView&&src&&profile.modelId&&profile.modelId!=='sample'){
+  const model=state.models?.find(m=>m.id===profile.modelId);
+  const [person,{composePersonalFit}]=await Promise.all([registeredPerson(model,angle),import('./personal/saved-outfit.js')]);
+  const items=studio.items??personalPieces(ids,state),hat=items.find(item=>item.cat==='모자');
+  const photo=await composePersonalFit(person,src,angle,hat,subject);
+  return card?cardPortrait(photo):photo;
+ }
  if(profile.modelId&&profile.modelId!=='sample'){
   const model=state.models?.find(m=>m.id===profile.modelId);
   const pieces=studio?.items??personalPieces(ids,state);
@@ -204,7 +211,7 @@ export async function portraitSource(src,profile,angle,state,ids=[],card=false,s
   return card?cardPortrait(photo):photo;
  }
  const job=snapshot(src,profile,angle,ids);
- if(studio){job.studio=studio;job.hat=studio.hat;job.key+='|studio:'+JSON.stringify(studio);}
+ if(studio&&!studio.fittedView){job.studio=studio;job.hat=studio.hat;job.key+='|studio:'+JSON.stringify(studio);}
  const full=()=>cached(finished,job.key+'|'+styleBody,()=>assemble(job,styleBody),8);
  return card?cached(thumbnails,job.key,async()=>cardPortrait(await full()),36):full();
 }

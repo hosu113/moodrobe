@@ -5,7 +5,7 @@ import {wornGarments} from './worn-garments.js';
 import {standingPose,photographedOutfit,registerOutfit} from './standing-outfit.js';
 import {neckBase,joinNeck} from './standing-neck.js';
 import {joinGarmentSeams,neckUnderlay,registerCollar} from './garment-seams.js';
-import {wearHat} from '../headwear.js';
+import {wearHat,clearBrows} from '../headwear.js';
 import {loadBitmap} from '../photo-cutout.js';
 import {drawGeneratedLimb} from './generated-views.js';
 
@@ -22,7 +22,7 @@ const clothSurface=(w,h)=>{const c=document.createElement('canvas');c.width=w;c.
 
 // Each photograph owns its geometry. A joint's z is used only for painter's
 // order when the two arms or legs cross in the image.
-function measure(person){
+export function measure(person){
  const {canvas,landmarks}=person,w=canvas.width,h=canvas.height;
  const pts=landmarks.map(p=>({x:p.x*w,y:p.y*h,z:p.z||0,visibility:p.visibility??1}));
  const origin=mid(pts[11],pts[12]),hips=mid(pts[23],pts[24]),spine=unit(origin,hips);
@@ -404,7 +404,10 @@ async function headwear(ctx,pose,person,item,texture,angle){
  const x=angle==='side'&&part?center+part.placement[0]*width:center-wide/2;
  ctx.save();
  if(mirror){ctx.translate(center*2,0);ctx.scale(-1,1);}
- if(part)wearHat(ctx,texture.image,part,[x,y,wide,height],angle);
+ if(part){
+  const box=[x,y,wide,height];
+  wearHat(ctx,texture.image,part,angle==='front'?clearBrows(box,part.hem,[pose.pts[2],pose.pts[5]],depth):box,angle);
+ }
  else ctx.drawImage(texture.image,x,y,wide,height);
  ctx.restore();
 }
@@ -454,7 +457,7 @@ function photographedLimb(ctx,person,pose,start,joint,end,radius,photo=person.ca
  ctx.save();ctx.beginPath();points.forEach((p,i)=>ctx[i?'lineTo':'moveTo'](p.x,p.y));
  ctx.closePath();ctx.clip();ctx.drawImage(photo,0,0);ctx.restore();
 }
-function preserveFace(ctx,person,pose,angle,hat){
+function preserveFace(ctx,person,pose,angle,hat,pad=0){
  if(angle==='back'||!person.head||!person.headBox)return;
  const b=person.headBox,w=pose.w,h=pose.h;
  const eyes=[pose.pts[2],pose.pts[5]],mouth=mid(pose.pts[9],pose.pts[10]),nose=pose.pts[0],depth=pose.face.h;
@@ -464,7 +467,7 @@ function preserveFace(ctx,person,pose,angle,hat){
  const width=Math.min(w-x,Math.ceil(Math.max((b.x+b.width*.84)*w,Math.max(...fx)+depth*.09))-x);
  const height=Math.min(h-y,Math.ceil(Math.max((b.y+b.height*.92)*h,Math.max(...fy)+depth*.05))-y);
  if(width<=0||height<=0)return;
- const src=person.head.getContext('2d').getImageData(x,y,width,height).data,pix=ctx.getImageData(x,y,width,height);
+ const src=person.head.getContext('2d').getImageData(x,y,width,height).data,pix=ctx.getImageData(x+pad,y,width,height);
  const ear=mid(pose.pts[7],pose.pts[8]),nearFace=angle==='side'?mid(nose,ear,.43):nose;
  const oval=(px,py,a,rx,ry)=>((px-a.x)/rx)**2+((py-a.y)/ry)**2<1;
  for(let i=0;i<src.length;i+=4){
@@ -483,7 +486,17 @@ function preserveFace(ctx,person,pose,angle,hat){
   // alpha blending and colour conversion can otherwise slightly blur it.
   pix.data[i]=src[i];pix.data[i+1]=src[i+1];pix.data[i+2]=src[i+2];pix.data[i+3]=255;
  }
- ctx.putImageData(pix,x,y);
+ ctx.putImageData(pix,x+pad,y);
+}
+
+export async function photographedHead(person,pose,angle,hat){
+ if(!hat)return person.head;
+ hat=await matchPhotographedItem(hat,angle);
+ const head=clothSurface(pose.w,pose.h),ctx=head.getContext('2d');
+ ctx.drawImage(person.head,0,0);
+ await headwear(ctx,pose,person,hat,await garmentTexture(hat,angle),angle);
+ preserveFace(ctx,person,pose,angle,true);
+ return head;
 }
 
 export async function dressPerson(person,items=[],angle='front',limbSource=''){
@@ -497,15 +510,10 @@ export async function dressPerson(person,items=[],angle='front',limbSource=''){
  if(upright){
   const body=await photographedOutfit([top,bottom,shoes,outer].filter(Boolean),angle);
   if(body){
-   let head=person.head;
-   if(hat){
-    head=clothSurface(pose.w,pose.h);
-    const headCtx=head.getContext('2d');
-    headCtx.drawImage(person.head,0,0);
-    await headwear(headCtx,pose,person,hat,await garmentTexture(hat,angle),angle);
-   }
+   const head=await photographedHead(person,pose,angle,hat);
    const dressed=registerOutfit(person,pose,angle,body,head);
    if(accessory)bagOnPerson(dressed.ctx,pose,await garmentTexture(accessory,angle),accessory,angle);
+   preserveFace(dressed.ctx,person,pose,angle,!!hat,(dressed.canvas.width-pose.w)/2);
    return dressed.canvas;
   }
  }
