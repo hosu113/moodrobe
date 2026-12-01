@@ -1,5 +1,7 @@
 import {garmentTexture,neutralItems} from './garment-textures.js';
 import {sourceUnderlay} from './source-underlay.js';
+import {wornGarments} from './worn-garments.js';
+import {joinGarmentSeams,neckUnderlay,registerCollar} from './garment-seams.js';
 import {wearHat} from '../headwear.js';
 
 const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
@@ -382,6 +384,15 @@ function footwear(ctx,pose,s,texture,person,original,angle){
    bounds.x=Math.min(bounds.x,x);bounds.r=Math.max(bounds.r,x);bounds.y=Math.min(bounds.y,y);bounds.b=Math.max(bounds.b,y);
   }
  if(bounds.b<=bounds.y||bounds.r<=bounds.x){bounds.x=center.x-size*.53;bounds.r=center.x+size*.53;bounds.y=top;bounds.b=bottom;}
+ // Low shoes show part of the wearer's own ankle or sock. Trace it between
+ // the photographed shin and instep so a higher trouser hem stays connected.
+ const shin=unit(s.ankle,s.knee),across=normal(shin);
+ const ankleWidth=pose.breadth(s.ankle,shin,l*.062);
+ const shinEnd=offset(s.ankle,shin,l*.13),instep=mid(s.ankle,mid(heel,nose),.47);
+ const bridge=[offset(shinEnd,across,-ankleWidth),offset(shinEnd,across,ankleWidth),
+  offset(instep,across,ankleWidth*.78),offset(instep,across,-ankleWidth*.78)];
+ ctx.save();ctx.beginPath();bridge.forEach((q,i)=>ctx[i?'lineTo':'moveTo'](q.x,q.y));
+ ctx.closePath();ctx.clip();ctx.drawImage(person.canvas,0,0);ctx.restore();
  if(angle==='side'){
   const extent=Math.max(bounds.r-bounds.x,distance(s.knee,s.ankle)*.50);
   if(nose.x<heel.x){bounds.r=Math.max(bounds.r,heel.x+l*.035);bounds.x=bounds.r-extent}
@@ -455,6 +466,14 @@ function skinDetails(ctx,person,pose,hat){
   ctx.clip();ctx.drawImage(person.skin,0,0);ctx.restore();
  }
 }
+function photographedLimb(ctx,person,pose,start,joint,end,radius){
+ const cross=normal(unit(start,end));
+ const section=(center,width)=>[offset(center,cross,-width),offset(center,cross,width)];
+ const a=section(start,radius),b=section(joint,radius),c=section(end,radius*.78);
+ const points=[a[0],b[0],c[0],c[1],b[1],a[1]];
+ ctx.save();ctx.beginPath();points.forEach((p,i)=>ctx[i?'lineTo':'moveTo'](p.x,p.y));
+ ctx.closePath();ctx.clip();ctx.drawImage(person.canvas,0,0);ctx.restore();
+}
 function preserveFace(ctx,person,pose,angle,hat){
  if(angle==='back'||!person.head||!person.headBox)return;
  const b=person.headBox,w=pose.w,h=pose.h;
@@ -475,9 +494,10 @@ function preserveFace(ctx,person,pose,angle,hat){
    if(py<Math.min(...eyes.map(p=>p.y))-depth*.05)continue;
    const feature=eyes.some(e=>oval(px,py,e,depth*.087,depth*.049))
     ||oval(px,py,nose,depth*.083,depth*.085)||oval(px,py,mouth,depth*.103,depth*.055);
+   const belowEyes=py>=Math.max(...eyes.map(p=>p.y))+depth*.045;
    const r=src[i],g=src[i+1],b=src[i+2];
    const flesh=r>38&&r>g*1.03&&r>b*1.065;
-   if(!feature&&(!flesh||Math.abs(px-nearFace.x)>depth*(angle==='side'?.26:.41)))continue;
+   if(!feature&&!belowEyes&&(!flesh||Math.abs(px-nearFace.x)>depth*(angle==='side'?.26:.41)))continue;
   }
   // Copy the photographed face once at its original coordinates. Repeated
   // alpha blending and colour conversion can otherwise slightly blur it.
@@ -492,25 +512,43 @@ export async function dressPerson(person,items=[],angle='front'){
  const entry=cat=>items.find(i=>i.cat===cat)||neutralItems.find(i=>i.cat===cat);
  const top=entry('상의'),bottom=entry('하의'),shoes=entry('신발'),outer=items.find(i=>i.cat==='아우터'),hat=items.find(i=>i.cat==='모자');
  const accessory=items.find(i=>i.cat==='가방');
- const [shirt,pants,foot,jacket,cap,bag]=await Promise.all([top,bottom,shoes,outer,hat,accessory].map(i=>i&&garmentTexture(i,angle)));
- const plainTop=neutralItems.find(i=>i.cat==='상의'),plainBottom=neutralItems.find(i=>i.cat==='하의');
- ctx.drawImage(sourceUnderlay(person,{top:shirt,bottom:pants,outer:jacket},angle),0,0);
+ const [[shirt,pants,foot,jacket,cap,bag],worn]=await Promise.all([
+  Promise.all([top,bottom,shoes,outer,hat,accessory].map(i=>i&&garmentTexture(i,angle))),
+  wornGarments(person,items,angle).catch(()=>null)
+ ]);
+ const covered={upper:!!(worn?.covered.upper||worn?.overlayOuter),lower:!!worn?.covered.lower};
+ const openShoulder=!jacket&&shirt.sleeve==='none';
+ if(!covered.upper||!covered.lower)
+  ctx.drawImage(sourceUnderlay(person,{top:shirt,bottom:pants,outer:jacket},covered),0,0);
  ctx.drawImage(person.skin,0,0);
+ neckUnderlay(ctx,person,pose,openShoulder,angle);
  const hem=(pants.kind||bottom.kind||'')+' '+bottom.name;
- for(const s of [...pose.sides].sort((a,b)=>b.ankle.z-a.ankle.z))footwear(ctx,pose,s,foot,person,!items.some(i=>i.cat==='신발'),angle);
- if(/쇼츠|반바지|short|치마|스커트|skirt/i.test(hem)&&pose.sides.some(s=>!pose.exposed(s.knee,s.ankle)))
-  lower(ctx,pose,await garmentTexture(plainBottom,angle),plainBottom,angle);
- lower(ctx,pose,pants,bottom,angle);
- if(shirt.sleeve!=='long'&&!jacket){
-  const sleeves=pose.sides.filter(s=>!pose.exposed(s.elbow,s.wrist));
-  if(sleeves.length){const base=await garmentTexture(plainTop,angle);for(const s of sleeves)sleeve(ctx,pose,s,base);}
+ for(const s of [...pose.sides].sort((a,b)=>b.ankle.z-a.ankle.z)){
+  if(/쇼츠|반바지|short|치마|스커트|skirt/i.test(hem)&&!pose.exposed(s.knee,s.ankle))
+   photographedLimb(ctx,person,pose,mid(s.hip,s.knee,.62),s.knee,s.ankle,pose.length*.185);
+  footwear(ctx,pose,s,foot,person,!items.some(i=>i.cat==='신발'),angle);
  }
- upper(ctx,pose,shirt,top,false,angle);
- if(jacket)upper(ctx,pose,jacket,outer,true,angle);
+ if(worn?.covered.lower){finishMesh(ctx);ctx.drawImage(worn.lower,0,0);}
+ else lower(ctx,pose,pants,bottom,angle);
+ if(shirt.sleeve!=='long'&&!jacket){
+  for(const s of pose.sides)photographedLimb(ctx,person,pose,s.shoulder,s.elbow,s.wrist,pose.length*.15);
+ }
+ if(worn?.covered.upper){finishMesh(ctx);ctx.drawImage(registerCollar(worn.upper,pose,angle,openShoulder),0,0);}
+ else if(worn?.overlayOuter){
+  const layer=clothSurface(pose.w,pose.h),flat=layer.getContext('2d');
+  upper(flat,pose,shirt,top,false,angle);finishMesh(flat);
+  finishMesh(ctx);ctx.drawImage(registerCollar(await worn.overlayOuter(layer),pose,angle,openShoulder),0,0);
+ }
+ else{
+  upper(ctx,pose,shirt,top,false,angle);
+  if(jacket)upper(ctx,pose,jacket,outer,true,angle);
+ }
  finishMesh(ctx);
  if(bag)bagOnPerson(ctx,pose,bag,accessory,angle);
  skinDetails(ctx,person,pose,!!cap);
+ if(person.head)ctx.drawImage(person.head,0,0);
  if(cap)await headwear(ctx,pose,person,hat,cap,angle);
+ joinGarmentSeams(ctx,person,pose);
  preserveFace(ctx,person,pose,angle,!!cap);
  return canvas;
 }

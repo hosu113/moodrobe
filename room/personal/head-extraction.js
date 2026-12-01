@@ -67,7 +67,10 @@ async function locate(image){
  const best=found[0];
  if(!best)throw issue('HEAD_BOX_REQUIRED','사진에서 머리를 찾기 어려워요. 머리 영역을 직접 지정해 주세요.');
  const other=found.find(f=>Math.hypot(f.cx-best.cx,f.cy-best.cy)>Math.max(f.bw,best.bw)*.70);
- if(other&&other.rank>best.rank*.82)throw issue('HEAD_BOX_REQUIRED','여러 사람이 보여요. 모델로 쓸 사람의 머리를 지정해 주세요.');
+ if(other&&other.rank>best.rank*.82){
+  const error=issue('HEAD_BOX_REQUIRED','여러 사람이 보여요. 모델로 쓸 사람의 머리를 지정해 주세요.');
+  error.ambiguous=true;throw error;
+ }
  return {x:best.cx-best.bw*.66,y:best.cy-best.bh*.95,width:best.bw*1.32,height:best.bh*1.55};
 }
 function boundedRect(rect,w,h){

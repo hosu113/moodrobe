@@ -18,7 +18,7 @@ function photoField(angle){
 }
 export function modelEditorForm(model){
  return '<form id="model-form"><label class="field">모델 이름<input name="name" maxlength="18" value="'+esc(model?.name||'')+'" placeholder="내 피팅 모델" required></label>'+
-  '<p class="subtle">머리부터 신발까지 보이는 전신 사진을 올려 주세요. 사진 속 체형과 자세에 기본 상의와 긴바지를 입혀요. 사진은 이 기기에서 처리돼요.</p>'+
+  '<p class="subtle">머리부터 신발까지 보이는 전신 사진을 올려 주세요. 사진 속 체형과 자세에 옷을 맞춰요. 반팔·반바지로 입어 볼 때는 팔과 다리가 보이는 사진이 좋아요. 가려진 부분은 원래 사진의 소매와 바짓단이 보여요. 사진은 이 기기에서 처리돼요.</p>'+
   photoField('front')+'<details class="model-directions"><summary>옆·뒤 사진 추가 (선택)</summary><p class="subtle">옆모습은 왼쪽을 바라본 사진을 사용하세요. 등록한 방향마다 같은 옷을 돌려 볼 수 있어요.</p>'+
   photoField('side')+photoField('back')+'</details><p class="error" id="form-error" role="alert"></p></form>';
 }
@@ -61,7 +61,7 @@ export function mountModelEditor(form,model,profile){
     result.hidden=true;status.textContent='사진을 준비하고 있어요…';form.querySelector('.error').textContent='';
     if(file){
      delete draft.figures[angle];delete draft.subjectBoxes[angle];delete draft.views[angle];adjust.hidden=true;
-     const src=await imageUpload(file,2000);
+     const src=await imageUpload(file,2000,{lossless:true});
      if(!live())return;draft.views[angle]=src;
     }
     const src=draft.views[angle];if(!src)return;

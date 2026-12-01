@@ -21,10 +21,15 @@ export function getViews(items,state){
  }));
 }
 const loadImage=src=>new Promise((resolve,reject)=>{const i=new Image();i.onload=()=>resolve(i);i.onerror=()=>reject(Error('사진을 읽을 수 없어요.'));i.src=src;});
-export async function imageUpload(file,maxEdge=1200){
+export async function imageUpload(file,maxEdge=1200,{lossless=false}={}){
  if(!file||file.size===0||file.size>15*1024*1024||!['image/jpeg','image/webp','image/png'].includes(file.type))throw Error('15MB 이하의 JPG, PNG 또는 WebP 사진을 선택해 주세요.');
  const url=URL.createObjectURL(file);
- try{const img=await loadImage(url),ratio=Math.min(1,maxEdge/Math.max(img.width,img.height));const c=document.createElement('canvas');c.width=Math.max(1,Math.round(img.width*ratio));c.height=Math.max(1,Math.round(img.height*ratio));c.getContext('2d').drawImage(img,0,0,c.width,c.height);return c.toDataURL('image/webp',maxEdge>1200?.97:.88);}finally{URL.revokeObjectURL(url)}
+ try{
+  const img=await loadImage(url),ratio=Math.min(1,maxEdge/Math.max(img.width,img.height));
+  const c=surface(Math.max(1,Math.round(img.width*ratio)),Math.max(1,Math.round(img.height*ratio)));
+  const ctx=c.getContext('2d');ctx.imageSmoothingQuality='high';ctx.drawImage(img,0,0,c.width,c.height);
+  return lossless?c.toDataURL('image/png'):c.toDataURL('image/webp',.88);
+ }finally{URL.revokeObjectURL(url)}
 }
 export const personalModel = profile => Boolean(profile.modelId && profile.modelId !== 'sample');
 export function modelPhoto(profile, models) {

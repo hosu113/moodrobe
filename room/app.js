@@ -88,12 +88,13 @@ const chosenModel=p=>state.models.find(m=>m.id===p.modelId);
 const modelReference=p=>modelPhoto(p,state.models);
 const migrationStarted=new WeakSet();
 function migrateActiveModel(){
- const p=usedProfile(),m=chosenModel(p);
+ const p=viewingProfile(usedProfile()),m=chosenModel(p);
  if(!m||migrationStarted.has(m))return;
  migrationStarted.add(m);
- const missing=orderedViews.filter(a=>personalReference(p,a,state)&&!m.figures?.[a]);
- if(missing.length)Promise.allSettled(missing.map(a=>registeredFigure(m,a))).then(results=>{
-  if(results.some(r=>r.status==='fulfilled')&&state.models.includes(m))persist();
+ const available=orderedViews.filter(a=>personalReference(p,a,state));
+ const previous=available.map(a=>m.figures?.[a]);
+ if(available.length)Promise.allSettled(available.map(a=>registeredFigure(m,a))).then(results=>{
+  if(state.models.includes(m)&&results.some((r,i)=>r.status==='fulfilled'&&r.value!==previous[i]))persist();
  });
 }
 function profileFigure(p){
@@ -935,8 +936,8 @@ async function act(b){
   persist();render();return notify('기본 모델로 돌아왔어요.');
  }
  case 'model-photo':return modelDialog();
- case 'edit-model':return modelDialog(chosenModel(usedProfile()));
- case 'model-directions':return modelDialog(chosenModel(usedProfile()),true);
+ case 'edit-model':return modelDialog(chosenModel(viewingProfile(usedProfile())));
+ case 'model-directions':return modelDialog(chosenModel(viewingProfile(usedProfile())),true);
  case 'photo-dialog':return photoDialog();
  case 'ref-sheet':return referenceSheet(worn(),photoState());
  case 'select-fits':albumSelection=albumSelection?null:new Set();render();return document.querySelector('[data-action="select-fits"]')?.focus({preventScroll:true});

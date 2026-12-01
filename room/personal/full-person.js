@@ -152,8 +152,50 @@ function cleanBackdrop(data,w,h){
  if(border.filter(i=>data[i*4+3]<10).length>border.length*.92)return i=>data[i*4+3]/255;
  const bg=[0,1,2].map(k=>median(border.map(i=>data[i*4+k])));
  const distance=i=>Math.max(Math.abs(data[i*4]-bg[0]),Math.abs(data[i*4+1]-bg[1]),Math.abs(data[i*4+2]-bg[2]));
- if(border.filter(i=>distance(i)<9).length<border.length*.92)return null;
- return i=>unit((distance(i)-3)/18);
+ const even=border.filter(i=>distance(i)<9).length>=border.length*.92;
+ if(even&&Math.min(...bg)<242)return i=>unit((distance(i)-3)/18);
+ // Studio floors often have a faint, smoothly shaded contact shadow. Count
+ // restrained variation across the border and ignore that shadow outside
+ // the person, while retaining white fabric supported by the person mask.
+ if(!even&&(border.filter(i=>distance(i)<20).length<border.length*.96||border.filter(i=>distance(i)<8).length<border.length*.74))return null;
+ const minimum=even?22:33,studio=i=>unit((distance(i)-minimum)/17);
+ studio.softStudio=true;
+ studio.color=bg;
+ return studio;
+}
+function studioContours(layers,matte,raw,w,h,bg){
+ const pixels=layers.map(c=>c.getContext('2d').getImageData(0,0,w,h)),step=Math.max(1,Math.round(h/800));
+ for(let y=step;y<h-step;y++)for(let x=step;x<w-step;x++){
+  const i=y*w+x,k=i*4;
+  if(matte[i]<.05){
+   for(const image of pixels)image.data[k+3]=0;
+   continue;
+  }
+  let nx=0,ny=0,edges=0;
+  for(const dy of [-step,0,step])for(const dx of [-step,0,step]){
+   if(matte[(y+dy)*w+x+dx]>.5)continue;
+   nx-=dx;ny-=dy;edges++;
+  }
+  const length=Math.hypot(nx,ny);
+  if(!edges||!length)continue;
+  const ix=clamp(Math.round(x+nx/length*step*2),0,w-1),iy=clamp(Math.round(y+ny/length*step*2),0,h-1);
+  const inner=iy*w+ix;
+  if(matte[inner]<.97)continue;
+  const dx=raw[inner*4]-bg[0],dy=raw[inner*4+1]-bg[1],dz=raw[inner*4+2]-bg[2];
+  const rx=raw[k]-bg[0],ry=raw[k+1]-bg[1],rz=raw[k+2]-bg[2],den=dx*dx+dy*dy+dz*dz;
+  if(den<1800)continue;
+  const a=(rx*dx+ry*dy+rz*dz)/den;
+  if(a<.12||a>.94||Math.hypot(rx-a*dx,ry-a*dy,rz-a*dz)>18)continue;
+  // Undo the camera's blend against the white background only at its real
+  // outermost edge. The source colours in the interior stay untouched.
+  for(const image of pixels){
+   const data=image.data;
+   if(!data[k+3])continue;
+   data[k+3]=Math.min(data[k+3],Math.round(a*255));
+   data[k]=bg[0]+rx/a;data[k+1]=bg[1]+ry/a;data[k+2]=bg[2]+rz/a;
+  }
+ }
+ for(let i=0;i<layers.length;i++)layers[i].getContext('2d').putImageData(pixels[i],0,0);
 }
 function recoverPlainSilhouette(matte,w,h,j,background){
  if(!background)return false;
@@ -170,6 +212,31 @@ function recoverPlainSilhouette(matte,w,h,j,background){
   for(const k of [x?i-1:-1,x+1<w?i+1:-1,i-w,i+w])if(k>=0&&k<mask.length&&!seen[k]&&mask[k]>.09){queue[n++]=k;seen[k]=1;}
  }
  if(n<w*h*.05||native<n*.59)return false;
+ if(background.softStudio){
+  // The white face of a sneaker can match the sweep exactly. Connect the
+  // exterior from the frame, leaving enclosed colour-matched highlights
+  // and confidently interior light garments opaque.
+  const exterior=new Uint8Array(w*h),inner=new Uint8Array(w*h);
+  const step=Math.max(2,Math.round(h*.008));
+  for(let y=step;y<h-step;y++)for(let x=step;x<w-step;x++){
+   const i=y*w+x;
+   if(matte[i]>.97&&matte[i-step]>.95&&matte[i+step]>.95&&matte[i-step*w]>.95&&matte[i+step*w]>.95)inner[i]=1;
+  }
+  read=0;n=0;
+  const visit=i=>{if(!exterior[i]&&!inner[i]&&(!seen[i]||mask[i]<.14)){exterior[i]=1;queue[n++]=i;}};
+  for(let x=0;x<w;x++){visit(x);visit((h-1)*w+x);}
+  for(let y=0;y<h;y++){visit(y*w);visit(y*w+w-1);}
+  while(read<n){
+   const i=queue[read++],x=i%w;
+   if(x)visit(i-1);if(x+1<w)visit(i+1);if(i>=w)visit(i-w);if(i+w<mask.length)visit(i+w);
+  }
+  for(let i=0;i<matte.length;i++){
+   if(exterior[i])matte[i]=0;
+   else if(seen[i]||inner[i]||matte[i]>.55)matte[i]=1;
+   else matte[i]=0;
+  }
+  return true;
+ }
  for(let i=0;i<matte.length;i++){
   if(seen[i])matte[i]=mask[i];
   else if(mask[i]<.05&&matte[i]>.97)matte[i]=.98;
@@ -267,6 +334,91 @@ function cleanSkinIslands(mask,w,h,j){
   }
   if(n<(hand?Math.max(2,h*h*.000035):minimum))for(let i=0;i<n;i++)mask[queue[i]]=0;
  }
+}
+function trimNeckline(skin,body,raw,w,h,j,box,angle){
+ const hh=box.height*h,hw=box.width*w,cx=(box.x+box.width/2)*w;
+ const eyes=(j[2].y+j[5].y)*h/2,mouth=(j[9].y+j[10].y)*h/2;
+ const chin=angle==='back'?(box.y+box.height*.92)*h:mouth+Math.max(hh*.14,mouth-eyes)*.96;
+ const top=Math.max(0,Math.ceil(chin)),shoulder=(j[11].y+j[12].y)*h/2;
+ const bottom=Math.min(h-1,Math.ceil(Math.min(shoulder+hh*.45,chin+hh*.74)));
+ const band=Math.max(2,Math.round(hh*.075));
+ for(let x=Math.max(0,Math.floor(cx-hw*.51));x<Math.min(w,cx+hw*.51);x++){
+  let edge=bottom;
+  while(edge>top&&skin[edge*w+x]<.04)edge--;
+  if(edge<=top||edge+band>=h)continue;
+  const inside=[],outside=[];
+  const inward=Math.sign(cx-x);
+  for(let y=Math.max(top,edge-band*3);y<=edge-band*.55;y++)for(let dx=0;dx<=Math.ceil(band*.70);dx++){
+   const i=y*w+x+dx*inward;if(skin[i]>.67)inside.push(i);
+  }
+  for(let y=edge+1;y<=edge+band;y++){
+   const i=y*w+x;if(body[i]>.88&&skin[i]<.17)outside.push(i);
+  }
+  if(inside.length<2||outside.length<2)continue;
+  const channels=[0,1,2],sample=(list,k)=>median(list.map(i=>raw[i*4+k]));
+  const cloth=channels.map(k=>sample(outside,k)),flesh=channels.map(k=>sample(inside,k)-cloth[k]);
+  const distance=flesh.reduce((sum,v)=>sum+v*v,0);
+  if(distance<2500)continue;
+  // At a contrasting neckline the photographed edge contains both fabric
+  // and skin. Keep the skin side of that transition in the reusable matte.
+  for(let y=Math.max(top,edge-band*2);y<=edge;y++){
+   const i=y*w+x;
+   if(!skin[i])continue;
+   const a=channels.reduce((sum,k)=>sum+(raw[i*4+k]-cloth[k])*flesh[k],0)/distance;
+   if(a<.45&&skin[i]<.045){skin[i]=0;continue;}
+   if(a>.95)continue;
+   const error=channels.reduce((s,k)=>s+(raw[i*4+k]-cloth[k]-a*flesh[k])**2,0);
+   if(error<distance*.10+90)skin[i]*=unit((a-.73)/.22);
+  }
+ }
+}
+function restoreCoveredFace(head,skin,raw,matte,box,j,angle){
+ if(angle==='back')return;
+ const w=head.width,h=head.height,hw=box.width*w,hh=box.height*h;
+ const eyes=(j[2].y+j[5].y)*h/2,mouth=(j[9].y+j[10].y)*h/2;
+ const depth=mouth-eyes;
+ if(depth<hh*.13||depth>hh*.56)return;
+ const faceX=(j[9].x+j[10].x)*w/2,headX=(box.x+box.width*.5)*w;
+ const cx=faceX*.36+headX*.64,top=Math.max(0,Math.floor(eyes));
+ const bottom=Math.min(h-1,Math.ceil(Math.min((box.y+box.height*1.04)*h,mouth+depth*1.04)));
+ const x0=Math.max(0,Math.floor(cx-hw*.61)),x1=Math.min(w-1,Math.ceil(cx+hw*.61));
+ if(x1<=x0||bottom<=top)return;
+ const hc=head.getContext('2d'),sc=skin.getContext('2d');
+ const hd=hc.getImageData(x0,top,x1-x0+1,bottom-top+1),sd=sc.getImageData(x0,top,hd.width,hd.height);
+ let inside=0,missing=0;
+ const colours=[[],[],[]];
+ for(let y=top;y<=bottom;y++)for(let x=x0;x<=x1;x++){
+  if(y<mouth-depth*.26||y>mouth+depth*.37||Math.abs(x-faceX)>hw*.17)continue;
+  const i=y*w+x,a=((y-top)*hd.width+x-x0)*4+3;
+  if(matte[i]<.85)continue;
+  inside++;
+  if(hd.data[a]<155&&sd.data[a]<155){
+   missing++;
+   for(let k=0;k<3;k++)colours[k].push(raw[i*4+k]);
+  }
+ }
+ if(inside<5||missing/inside<.28)return;
+ const covering=colours.map(median);
+ // A face covering can be labelled as clothing. At a confirmed interior
+ // gap, keep the original silhouette from the eyes through the anatomical
+ // chin, including the fabric and its real curved boundary against skin.
+ for(let y=top;y<=bottom;y++){
+  const v=unit((y-eyes)/Math.max(1,bottom-eyes)),half=hw*(.59-.22*v*v);
+  for(let x=x0;x<=x1;x++){
+   const i=y*w+x,amount=unit((half-Math.abs(x-cx))/Math.max(1,hw*.035));
+   const a=Math.round(matte[i]*amount*raw[i*4+3]);
+   if(a<3)continue;
+   const k=((y-top)*hd.width+x-x0)*4;
+   const rgb=raw.subarray(i*4,i*4+3);
+   const skinTone=rgb[0]>rgb[1]*1.055&&rgb[1]>rgb[2]*1.015;
+   const belowCover=y>mouth+depth*.16&&(sd.data[k+3]>125||skinTone)&&Math.hypot(rgb[0]-covering[0],rgb[1]-covering[1],rgb[2]-covering[2])>86;
+   for(const out of belowCover?[sd.data]:[hd.data,sd.data]){
+    if(out[k+3]>=a)continue;
+    out[k]=raw[i*4];out[k+1]=raw[i*4+1];out[k+2]=raw[i*4+2];out[k+3]=a;
+   }
+  }
+ }
+ hc.putImageData(hd,x0,top);sc.putImageData(sd,x0,top);
 }
 function trimCrossingLegs(matte,raw,w,h,j,angle){
  if(angle==='side')return;
@@ -382,7 +534,7 @@ export async function extractPerson(image,{headBox,angle='front'}={}){
  const scan=surface(w,h);scan.getContext('2d').drawImage(image,0,0,w,h);
  let head;
  try{head=await extractHead(image,{headBox,angle})}catch(e){
-  if(headBox||angle==='front'||e.code!=='HEAD_BOX_REQUIRED')throw e;
+  if(headBox||e.ambiguous||e.code!=='HEAD_BOX_REQUIRED')throw e;
   head=await extractHead(image,{headBox:await inferProfileHead(scan,ow,oh,angle),angle});
  }
  const headOnScan={x:head.headBox.x*w/ow,y:head.headBox.y*h/oh,width:head.headBox.width*w/ow,height:head.headBox.height*h/oh};
@@ -427,15 +579,18 @@ export async function extractPerson(image,{headBox,angle='front'}={}){
   sp[i]=unit((flesh-.28)/.50);
  }
  const matte=smoothEdges(ap,raw,cw,ch),skinMatte=new Float32Array(ap.length);
- const plain=recoverPlainSilhouette(matte,cw,ch,normalized,cleanBackdrop(raw,cw,ch));
+ const backdrop=cleanBackdrop(raw,cw,ch),plain=recoverPlainSilhouette(matte,cw,ch,normalized,backdrop);
  if(!plain)trimCrossingLegs(matte,raw,cw,ch,normalized,angle);
  handSkin(sp,matte,raw,cw,ch,normalized,head.skin,plain);
  const feet=alignFeet(normalized,matte,cw,ch,angle);
  for(let i=0;i<matte.length;i++)skinMatte[i]=matte[i]*sp[i];
  cleanSkinIslands(skinMatte,cw,ch,normalized);
+ const normalizedHead={x:(head.headBox.x-crop.x)/crop.width,y:(head.headBox.y-crop.y)/crop.height,width:head.headBox.width/crop.width,height:head.headBox.height/crop.height};
+ trimNeckline(skinMatte,matte,raw,cw,ch,normalized,normalizedHead,angle);
  const canvas=pixelAlpha(raw,cw,ch,matte),skin=pixelAlpha(raw,cw,ch,skinMatte),headLayer=surface(cw,ch);
  const hx=(head.crop.x-crop.x)*cw/crop.width,hy=(head.crop.y-crop.y)*ch/crop.height;
  for(const output of [canvas,skin,headLayer])output.getContext('2d').drawImage(head.canvas,hx,hy,head.crop.width*cw/crop.width,head.crop.height*ch/crop.height);
- const normalizedHead={x:(head.headBox.x-crop.x)/crop.width,y:(head.headBox.y-crop.y)/crop.height,width:head.headBox.width/crop.width,height:head.headBox.height/crop.height};
+ restoreCoveredFace(headLayer,skin,raw,matte,normalizedHead,normalized,angle);
+ if(plain&&backdrop.softStudio)studioContours([canvas,skin,headLayer],matte,raw,cw,ch,backdrop.color);
  return {canvas,skin,head:headLayer,landmarks:normalized,headBox:normalizedHead,crop,facing:head.facing,feet,maskSource:instance.approximate?'pose-and-semantics':'pose-instance'};
 }

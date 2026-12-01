@@ -21,7 +21,7 @@ function segmentDistance(x,y,a,b){
  const dx=b.x-a.x,dy=b.y-a.y,t=clamp(((x-a.x)*dx+(y-a.y)*dy)/(dx*dx+dy*dy||1),0,1);
  return Math.hypot(x-a.x-t*dx,y-a.y-t*dy);
 }
-export function sourceUnderlay(person,textures){
+export function sourceUnderlay(person,textures,covered={}){
  const {canvas,landmarks,headBox}=person,w=canvas.width,h=canvas.height;
  const p=landmarks.map(v=>({x:v.x*w,y:v.y*h}));
  const left=p[11],right=p[12],shoulderY=(left.y+right.y)/2,hipY=(p[23].y+p[24].y)/2;
@@ -64,7 +64,9 @@ export function sourceUnderlay(person,textures){
    if(y>=hipY&&y<p[27+s].y-length*.07&&lowerDistance<length*.088)leg=true;
   }
   if(!core&&!arm&&!leg)continue;
-  const material=arm||core?top:pants;
+  const upper=arm||core;
+  if(upper?covered.upper:covered.lower)continue;
+  const material=upper?top:pants;
   const smooth=average(x,y,radius),local=average(x,y,radius*4);
   const light=clamp(.96+(smooth-local)/260+(local-122)/1350,.72,1.18);
   const tx=Math.floor(x/tile*28)%28,ty=Math.floor(y/tile*28)%28,t=(ty*28+tx)*4;

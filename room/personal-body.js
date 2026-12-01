@@ -4,10 +4,15 @@ import {cached,loadBitmap,surface} from './photo-cutout.js';
 // just the three mattes alongside the original, so reloading never needs a
 // second lossy encode of someone's face, hands or shoes.
 const prepared=new WeakMap(),decoded=new WeakMap(),renders=new WeakMap();
-const revision=1;
+const revision=2;
 export const bodySource=(model,angle)=>model?.views?.[angle]||(angle==='front'?model?.img:'');
 
-export async function prepareFigure(src,angle,headBox){
+const selectionKey=box=>box?JSON.stringify([box.x,box.y,box.width,box.height]):'';
+async function sourceHash(src){
+ const hash=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(src));
+ return Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('');
+}
+export async function prepareFigure(src,angle,headBox,hash){
  const {extractPerson}=await import('./personal/full-person.js');
  const person=await extractPerson(await loadBitmap(src),{angle,headBox});
  const {canvas,skin,landmarks,crop}=person,{width:w,height:h}=canvas;
@@ -19,20 +24,25 @@ export async function prepareFigure(src,angle,headBox){
   packed.data[i]=rgba[i+3];packed.data[i+1]=skinRgba[i+3];packed.data[i+2]=headRgba[i+3];packed.data[i+3]=255;
  }
  ctx.putImageData(packed,0,0);
- const figure={revision,mask:mask.toDataURL('image/png'),crop,landmarks,headBox:person.headBox,facing:person.facing,feet:person.feet,maskSource:person.maskSource};
+ const figure={revision,sourceHash:hash??await sourceHash(src),selection:selectionKey(headBox),mask:mask.toDataURL('image/png'),crop,landmarks,headBox:person.headBox,facing:person.facing,feet:person.feet,maskSource:person.maskSource};
  return figure;
 }
 export function registeredFigure(model,angle){
  const src=bodySource(model,angle);
  if(!src)throw Error('이 방향으로 촬영한 본인 전신 사진을 추가해 주세요.');
- if(model.figures?.[angle]?.revision===revision)return Promise.resolve(model.figures[angle]);
  let slots=prepared.get(model);if(!slots){slots=new Map();prepared.set(model,slots);}
- if(!slots.has(angle)){
-  slots.set(angle,prepareFigure(src,angle,model.subjectBoxes?.[angle]).then(figure=>{
-   model.figures??={};model.figures[angle]=figure;return figure;
-  }));
- }
- return slots.get(angle);
+ const box=model.subjectBoxes?.[angle],selection=selectionKey(box),previous=slots.get(angle);
+ if(previous?.src===src&&previous.selection===selection)return previous.job;
+ const slot={src,selection};slots.set(angle,slot);
+ slot.job=(async()=>{
+  const hash=await sourceHash(src),current=model.figures?.[angle];
+  if(current?.revision===revision&&current.sourceHash===hash&&current.selection===selection)return current;
+  const next=await prepareFigure(src,angle,box,hash);
+  if(slots.get(angle)!==slot||bodySource(model,angle)!==src||selectionKey(model.subjectBoxes?.[angle])!==selection)
+   throw Error('모델 사진이 변경되었어요. 새 사진으로 다시 입혀 주세요.');
+  model.figures??={};model.figures[angle]=next;return next;
+ })().catch(error=>{if(slots.get(angle)===slot)slots.delete(angle);throw error;});
+ return slot.job;
 }
 async function restoreFigure(src,figure){
  const [photo,mask]=await Promise.all([loadBitmap(src),loadBitmap(figure.mask)]);
@@ -48,11 +58,12 @@ async function restoreFigure(src,figure){
 }
 export async function personalOutfitPhoto(model,angle,items){
  if(!model)throw Error('나에서 전신 사진을 등록해 주세요.');
- const src=bodySource(model,angle);
+ const src=bodySource(model,angle),selection=selectionKey(model.subjectBoxes?.[angle]);
  const figure=await registeredFigure(model,angle);
+ if(bodySource(model,angle)!==src||selectionKey(model.subjectBoxes?.[angle])!==selection)return personalOutfitPhoto(model,angle,items);
  if(!decoded.has(figure))decoded.set(figure,restoreFigure(src,figure).catch(e=>{decoded.delete(figure);throw e;}));
  let cache=renders.get(figure);if(!cache){cache=new Map();renders.set(figure,cache);}
- const key=JSON.stringify(items.map(i=>[i.id,i.cat,i.name,i.revision||0,i.img]));
+ const key=JSON.stringify([angle,items.map(i=>[i.id,i.cat,i.kind,i.name,i.revision||0,i.img,i.photos?.map(p=>[p.role,p.src])])]);
  return cached(cache,key,async()=>{
   const [{dressPerson},person]=await Promise.all([import('./personal/posed-garments.js'),decoded.get(figure)]);
   const outfit=await dressPerson(person,items,angle);
