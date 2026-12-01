@@ -11,15 +11,37 @@ const angles=['front','side','back'];
 const profile={modelId:'sample'};
 
 test('a long coat preserves trouser proportions and shoes stay under the hems',()=>{
- for(const [id,views] of Object.entries(index.lower)){
+ for(const views of Object.values(index.lower)){
   for(const angle of angles){
-   const lower=views[angle],shoe=index.shoe[id.startsWith('f')?'f12':'g21'][angle];
+   const lower=views[angle];
    const [cx,waist,width]=lower.hip;
-   const withHemAt=y=>bottomPlacement({hip:[cx,y,width]},lower,shoe);
+   const withHemAt=y=>bottomPlacement({hip:[cx,y,width]},lower);
    const shortJacket=withHemAt(waist+85),longCoat=withHemAt(waist+350);
    assert.deepEqual(longCoat,shortJacket);
    assert.equal(Math.round(waist*longCoat.scaleY+longCoat.dy),waist);
-   assert.ok(lower.hem*longCoat.scaleY+longCoat.dy>=1416-shoe.box[3]);
+   for(const place of [longCoat,withHemAt(waist-24)]){
+    assert.equal(Math.round(1416*place.scaleY+place.dy),1416);
+   }
+  }
+ }
+});
+
+test('each shoe has a continuous waistband-to-sole photograph and overlaps every compatible trouser hem',async()=>{
+ const shoes=items.filter(item=>item.cat==='신발'),bottoms=items.filter(item=>item.cat==='하의');
+ for(const shoe of shoes){
+  for(const angle of angles){
+   const frame=index.fitted[shoe.id][angle],bottom=index.lower[frame.bottom][angle];
+   const [x,y,width,height]=frame.box;
+   assert.equal(y,bottom.hip[1]);
+   assert.equal(y+height,1416);
+   assert.equal(frame.ankles.length,angle==='side'?1:2);
+   assert.ok(frame.ankles.every(anchor=>anchor>x&&anchor<x+width));
+   assert.ok(['shorts','skirt'].includes(catalog.get(frame.bottom).kind));
+   for(const item of bottoms.filter(item=>item.gender===shoe.gender&&item.id!==frame.bottom)){
+    assert.ok(index.lower[item.id][angle].hem>frame.shinY+15);
+   }
+   const bytes=await readFile(new URL('studio-fit/fitted-'+shoe.id+'-'+angle+'.webp',room));
+   assert.equal(bytes.toString('ascii',8,12),'WEBP');
   }
  }
 });
