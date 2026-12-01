@@ -1,7 +1,12 @@
 import {cached,loadBitmap,surface} from './photo-cutout.js';
+import {fitProfileOpening} from './personal/profile-opening.js';
+import {studioLower,withUploadedShoes} from './studio-lower.js';
 
 const folder='/room/studio-fit/';
 const bodies=new Map();
+const dressedLayers=new WeakMap();
+const pairedGarments=new Map();
+let necklines,frames;
 const angles=new Set(['front','side','back']);
 const floor=1416;
 let manifest;
@@ -31,6 +36,32 @@ async function part(prefix,id,angle,entry){
 }
 function draw(ctx,layer){ctx.drawImage(layer.image,...layer.box);}
 
+// For outfits photographed together, retain their actual placket, cuff and
+// collar. Clip out the photographed head at the measured skin/fabric edge.
+export async function pairedGarment(outer,top,angle){
+ const id=outer+'.'+top;
+ necklines??=fetch('/room/personal/paired-necklines.json').then(r=>r.json()).catch(e=>{necklines=null;throw e;});
+ const edge=(await necklines)[id]?.[angle];
+ if(!edge)return null;
+ return cached(pairedGarments,id+'/'+angle,async()=>{
+  const data=await wardrobe(),look=data.pairs[id],src='/room/looks/'+look+'/'+angle+'.webp';
+  frames??=fetch('/room/portraits/index.json').then(r=>r.json()).catch(e=>{frames=null;throw e;});
+  const box=data.upper[look][angle].box;
+  const [base,photo,manifest]=await Promise.all([part('upper',look,angle,{box}),loadBitmap(src),frames]);
+  const [x,y,w,h]=box,canvas=surface(w,h),ctx=canvas.getContext('2d');
+  ctx.drawImage(base.image,0,0,w,h);
+  ctx.translate(-x,-y);
+  const left=edge[0][0],right=edge.at(-1)[0],chest=385;
+  ctx.clearRect(left,0,right-left,chest);
+  ctx.beginPath();ctx.moveTo(left,chest);
+  for(const [px,py] of edge)ctx.lineTo(px,py);
+  ctx.lineTo(right,chest);ctx.closePath();ctx.clip();
+  const [sx,sy,tx,ty]=manifest.frames[src].transform;
+  ctx.transform(sx,0,0,sy,tx,ty);ctx.drawImage(photo,0,0);
+  return {image:canvas,box};
+ },12);
+}
+
 export function bottomPlacement(upper,lower){
  const [cx,waist,width]=upper.hip,[sourceX,sourceY,sourceWidth]=lower.hip;
  const scaleX=clamp(width/sourceWidth,.95,1.06);
@@ -40,77 +71,103 @@ export function bottomPlacement(upper,lower){
  const scaleY=(floor-targetY)/(floor-sourceY);
  return {scaleX,scaleY,dx:cx-sourceX*scaleX,dy:targetY-sourceY*scaleY};
 }
-function drawFeetUnderHems(ctx,photo,fit,lower){
- const [x,y,w,h]=fit.box;
- const top=Math.max(fit.shinY,lower.hem-40);
+function drawFeetUnderHems(ctx,photo,lower){
+ const [x,y,w,h]=photo.box;
+ const top=Math.max(photo.shinY,lower.hem-40);
  const height=y+h-top;
- const split=fit.ankles.length===2?Math.round((fit.ankles[0]+fit.ankles[1])/2):x+w;
- for(const [i,anchor] of fit.ankles.entries()){
+ const split=photo.ankles.length===2?Math.round((photo.ankles[0]+photo.ankles[1])/2):x+w;
+ for(const [i,anchor] of photo.ankles.entries()){
   const left=i===0?x:split,right=i===0?split:x+w;
   const width=right-left;
   ctx.drawImage(photo.image,left-x,top-y,width,height,left+lower.ankles[i]-anchor,top,width,height);
  }
 }
-async function bodyFor(selection,angle){
+async function bodyFor(selection,angle,personal){
  if(!angles.has(angle))throw Error('이 방향의 착장 자료를 찾을 수 없어요.');
  const data=await wardrobe();
  const {outer,top,bottom,shoe}=selection,topId=data.tops[top],shellId=data.outers[outer];
- const pairId=outer?data.pairs[outer+'.'+top]:topId;
+ const pairId=outer?(selection.shellOnly?'':data.pairs[outer+'.'+top]):topId;
  const upperId=pairId||shellId;
  const upper=(pairId?data.upper:data.shell)[upperId]?.[angle];
  const lower=data.lower[bottom]?.[angle],foot=data.fitted[shoe]?.[angle];
  if(!upper||!lower||!foot)throw Error('이 조합의 착장 자료를 찾을 수 없어요.');
  const inner=upper.opening&&data.upper[topId]?.[angle];
- const [torso,pants,photo,shirt,opening,hood]=await Promise.all([
-  part(pairId?'upper':'shell',upperId,angle,upper),
-  bottom!==foot.bottom&&part('lower',bottom,angle,lower),
-  part('fitted',shoe,angle,foot),
-  inner&&part('upper',topId,angle,inner),
-  inner&&part('opening',shellId,angle,{box:upper.opening}),
-  !pairId&&top==='g12'&&part('hood','g12',angle,data.hood[angle])
+ const [pants,base,legs]=await Promise.all([
+  personal?.pants||bottom!==foot.bottom&&part('lower',bottom,angle,lower),
+  studioLower(data,shoe,angle),
+  bottom!==foot.bottom&&lower.legsBox&&part('legs',bottom,angle,{box:lower.legsBox})
  ]);
+ const photo=personal?.footwear?await withUploadedShoes(base,personal.footwear,angle):base;
  const canvas=surface(560,1440),ctx=canvas.getContext('2d');
  ctx.imageSmoothingQuality='high';
  const place=bottomPlacement(upper,lower);
  ctx.save();
  ctx.setTransform(place.scaleX,0,0,place.scaleY,place.dx,place.dy);
  if(pants){
-  drawFeetUnderHems(ctx,photo,foot,lower);
+  if(personal?.pants&&bottom===foot.bottom)draw(ctx,photo);
+  else{
+   if(legs)draw(ctx,legs);
+   drawFeetUnderHems(ctx,photo,lower);
+  }
   draw(ctx,pants);
  }else{
-  // The exposed leg, clothing opening and shoe are one continuous photograph.
   draw(ctx,photo);
  }
  ctx.restore();
- if(inner){
-  const inset=surface(560,1440),layer=inset.getContext('2d'),neck=angle==='front'?240:230;
-  // Align the hem inside the jacket while preserving the original neck position.
-  const sy=clamp((upper.hip[1]+8-neck)/Math.max(100,inner.hip[1]-neck),.7,1.55);
-  const dy=neck*(1-sy);
-  layer.setTransform(1,0,0,sy,0,dy);
-  draw(layer,shirt);
-  layer.resetTransform();
-  if(upper.innerOffsetX){
-   // The side opening on the cardigan curves forward below the collar.
-   // Keep the photographed neckline, then shift the chest fabric continuously.
-   const start=330,end=422,offset=upper.innerOffsetX,shear=offset/(end-start);
-   layer.clearRect(0,start,560,1440-start);
-   layer.save();layer.beginPath();layer.rect(0,start,560,end-start);layer.clip();
-   layer.setTransform(1,0,shear*sy,sy,shear*(dy-start),dy);
-   draw(layer,shirt);layer.restore();
-   layer.save();layer.beginPath();layer.rect(0,end,560,1440-end);layer.clip();
-   layer.setTransform(1,0,0,sy,offset,dy);
-   draw(layer,shirt);layer.restore();
+ const makeUpper=async()=>{
+  const [torso,shirt,opening,hood]=await Promise.all([
+   personal?.torso||part(pairId?'upper':'shell',upperId,angle,upper),
+   inner&&(personal?.shirt||part('upper',topId,angle,inner)),
+   inner&&part('opening',shellId,angle,{box:upper.opening}),
+   !pairId&&top==='g12'&&part('hood','g12',angle,data.hood[angle])
+  ]);
+  const topCanvas=surface(560,Math.max(upper.box[1]+upper.box[3],hood?hood.box[1]+hood.box[3]:0)),topCtx=topCanvas.getContext('2d');
+  if(inner){
+   const inset=surface(560,topCanvas.height),layer=inset.getContext('2d'),neck=angle==='front'?240:230;
+   // Align the hem inside the jacket while preserving the original neck position.
+   const sy=clamp((upper.hip[1]+8-neck)/Math.max(100,inner.hip[1]-neck),.7,1.55);
+   const dy=neck*(1-sy);
+   layer.setTransform(1,0,0,sy,0,dy);
+   draw(layer,shirt);
+   layer.resetTransform();
+   if(upper.innerOffsetX){
+    // The side opening on the cardigan curves forward below the collar.
+    // Keep the photographed neckline, then shift the chest fabric continuously.
+    const start=330,end=422,offset=upper.innerOffsetX,shear=offset/(end-start);
+    layer.clearRect(0,start,560,1440-start);
+    layer.save();layer.beginPath();layer.rect(0,start,560,end-start);layer.clip();
+    layer.setTransform(1,0,shear*sy,sy,shear*(dy-start),dy);
+    draw(layer,shirt);layer.restore();
+    layer.save();layer.beginPath();layer.rect(0,end,560,1440-end);layer.clip();
+    layer.setTransform(1,0,0,sy,offset,dy);
+    draw(layer,shirt);layer.restore();
+   }
+   if(personal&&upper.innerOffsetX&&angle==='side'&&data.upper[upperId]?.[angle]){
+    const silhouette=await part('upper',upperId,angle,data.upper[upperId][angle]);
+    fitProfileOpening(layer,torso,opening,silhouette);
+   }else{
+    layer.globalCompositeOperation='destination-in';
+    draw(layer,opening);
+   }
+   topCtx.drawImage(inset,0,0);
   }
-  layer.globalCompositeOperation='destination-in';
-  draw(layer,opening);
-  ctx.drawImage(inset,0,0);
- }
- draw(ctx,torso);
- if(hood)draw(ctx,hood);
+  draw(topCtx,torso);
+  if(hood)draw(topCtx,hood);
+  return topCanvas;
+ };
+ let dressed;
+ if(personal){
+  const key=personal.torso.image,inside=personal.shirt?.image||key;
+  if(!dressedLayers.has(key))dressedLayers.set(key,new WeakMap());
+  const byShirt=dressedLayers.get(key);
+  if(!byShirt.has(inside))byShirt.set(inside,makeUpper().catch(e=>{byShirt.delete(inside);throw e;}));
+  dressed=await byShirt.get(inside);
+ }else dressed=await makeUpper();
+ ctx.drawImage(dressed,0,0);
  return {canvas,look:pairId||''};
 }
-export function studioBody(selection,angle){
+export function studioBody(selection,angle,personal){
+ if(personal)return bodyFor(selection,angle,personal);
  const {outer,top,bottom,shoe}=selection;
- return cached(bodies,[outer,top,bottom,shoe,angle].join('|'),()=>bodyFor(selection,angle),6);
+ return cached(bodies,[outer,top,bottom,shoe,angle,!!selection.shellOnly].join('|'),()=>bodyFor(selection,angle),6);
 }

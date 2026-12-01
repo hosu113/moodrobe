@@ -2,6 +2,10 @@ import {cached,loadBitmap,productCutout,surface} from '../photo-cutout.js';
 import {normalizeSrc} from '../common.js';
 
 const textures=new Map();
+const isolatedUploads=new Map();
+const signatures=new Map();
+const identified=new Map();
+let stockList;
 const stockRoot='/room/closet/';
 const facefreeShoes=new Set(['g21','g22','g23','g24','mg02','f10','f11','f12','fw03','ww03']);
 const stockHats=new Set(['g25','g26']);
@@ -47,8 +51,42 @@ function sleeves(item){
 }
 function sourceFor(item,a){
  const selected=item.photos?.find(p=>p.role===role[a]&&p.src);
- const src=selected?.src||(a==='front'?item.img:'');
+ const stock=stockRoot+item.id,stale=selected?.src?.startsWith(stock)&&item.img&&item.img!==stock+'.webp'&&item.img!==item.id+'.webp';
+ const src=(!stale&&selected?.src)||(a==='front'?item.img:'');
  return normalizeSrc(src)||(src===item.id+'.webp'?stockRoot+src:'');
+}
+async function sameView(a,b,strict=false){
+ if(a===b)return true;
+ if(!a||!b)return false;
+ const stamp=src=>cached(signatures,src,async()=>{
+  const photo=await loadBitmap(src),ctx=surface(80,80).getContext('2d',{willReadFrequently:true});
+  ctx.fillStyle='white';ctx.fillRect(0,0,80,80);ctx.drawImage(photo,0,0,80,80);
+  return {ratio:photo.width/photo.height,data:ctx.getImageData(0,0,80,80).data};
+ },24);
+ const [one,two]=await Promise.all([stamp(a),stamp(b)]);
+ if(Math.abs(one.ratio/two.ratio-1)>(strict?.006:.04))return false;
+ let changed=0,total=0,max=0;
+ for(let i=0;i<one.data.length;i+=4){
+  const d=Math.max(...[0,1,2].map(c=>Math.abs(one.data[i+c]-two.data[i+c])));
+  if(d>12)changed++;total+=d;max=Math.max(max,d);
+ }
+ return strict?changed<5&&max<45&&total<80*80:changed<34&&total<80*80*2;
+}
+export async function matchPhotographedItem(item,angle){
+ const src=sourceFor(item,'front');
+ if(!src||src===stockRoot+item.id+'.webp')return item;
+ const directional=angle!=='front'&&sourceFor(item,angle);
+ if(directional&&!await sameView(src,directional))return item;
+ const key=JSON.stringify([item.cat,item.name,src]);
+ const found=await cached(identified,key,async()=>{
+  stockList??=fetch(stockRoot+'catalog.json').then(r=>r.json()).catch(e=>{stockList=null;throw e;});
+  const options=(await stockList).filter(i=>i.cat===item.cat&&(i.name===item.name||item.cat==='신발'));
+  for(const i of options){
+   if(await sameView(src,stockRoot+i.img,true))return {...i,img:stockRoot+i.img};
+  }
+  return null;
+ },24);
+ return found||item;
 }
 function geometry(item,sleeve){
  // Rectangles are normalized to the cutout. The fabric sample is an interior
@@ -73,15 +111,15 @@ function garmentBounds(image){
  return count>w*h*.013?[left,top,right-left+1,bottom-top+1]:null;
 }
 async function isolateUploaded(src,cat){
- const isolated=await productCutout(src,cat==='아우터'?'outer':cat==='상의'?'top':false);
+ const isolated=await productCutout(src,cat==='아우터'?'outer':cat==='상의'?'top':cat==='하의'?'bottom':false);
  // A person wearing a photographed product must never become the model
  // texture. Detect human material locally, then retain only clothing pixels.
  const photo=await loadBitmap(src),scale=Math.min(1,480/Math.max(photo.width,photo.height));
  const preview=surface(Math.max(1,Math.round(photo.width*scale)),Math.max(1,Math.round(photo.height*scale)));
  preview.getContext('2d').drawImage(photo,0,0,preview.width,preview.height);
- const {personParser}=await import('./head-extraction.js');
+ const {personParser,faceDetector}=await import('./head-extraction.js');
  const task=await personParser();
- let wearer=false,clothMask=null;
+ let wearer=false,clothMask=null,checkShoeLining=false;
  task.segment(preview,result=>{
   const cm=result.confidenceMasks,m=cm.map(v=>v.getAsFloat32Array()),n=m[0].length;
   let face=0,limb=0,clothing=0;
@@ -91,6 +129,7 @@ async function isolateUploaded(src,cat){
    if(m[4][i]>.65)clothing++;
   }
   wearer=face>n*.003||limb>n*.035&&clothing>n*.03;
+  checkShoeLining=wearer&&cat==='신발'&&isolated.clear&&limb<n*.01&&clothing<n*.025;
   if(!wearer||!['상의','아우터','하의'].includes(cat))return;
   // Never include a second outfit item or a bare limb as substitute fabric.
   // A full body photo is ambiguous when upper and lower pieces touch.
@@ -110,6 +149,7 @@ async function isolateUploaded(src,cat){
   }
   ctx.putImageData(alpha,0,0);
  });
+ if(checkShoeLining)wearer=(await faceDetector()).detect(preview).detections.length>0;
  if(wearer){
   if(!clothMask)throw Error('착용한 사람과 옷을 구분하기 어려워요. 옷 한 벌만 나온 상품 사진을 선택해 주세요.');
   const ctx=preview.getContext('2d');ctx.globalCompositeOperation='destination-in';ctx.drawImage(clothMask,0,0,preview.width,preview.height);
@@ -167,7 +207,8 @@ function fabricView(image,panel,neckline,angle){
 async function prepare(item,a){
  const data=await index(),id=item.id,stockPath=stockRoot+id+'.webp';
  const front=sourceFor(item,'front'),stock=!front||front===stockPath;
- const directed=a==='front'?'':sourceFor(item,a);
+ let directed=a==='front'?'':sourceFor(item,a);
+ if(directed&&await sameView(front,directed))directed='';
  let image,originalProduct,inferred=false,singleLeg=false,source='product';
  const upper=['상의','아우터'].includes(item.cat),hood=/hood|후드|후디/i.test((item.kind||'')+' '+item.name);
  const collar=stock&&data.neckline[id]||uploadCollar(item);
@@ -192,8 +233,8 @@ async function prepare(item,a){
  }else{
   const src=directed||front;
   if(!src)throw Error('피팅에 쓸 상품 사진을 등록해 주세요.');
-  image=await isolateUploaded(src,item.cat);
-  if(upper)originalProduct=image;
+  image=await cached(isolatedUploads,item.cat+'|'+src,()=>isolateUploaded(src,item.cat),12);
+ if(upper||item.cat==='하의')originalProduct=image;
   if(upper&&!directed){
    image=openCollar(image,collar);
    if(hood)image=fittedHood(image);

@@ -59,8 +59,58 @@ async function restoreFigure(src,figure){
  const full=ctx.getImageData(0,0,w,h),exposed=new ImageData(new Uint8ClampedArray(full.data),w,h),face=new ImageData(new Uint8ClampedArray(full.data),w,h);
  sk.drawImage(mask,0,0);const alpha=sk.getImageData(0,0,w,h).data;
  for(let i=0;i<alpha.length;i+=4){full.data[i+3]=alpha[i];exposed.data[i+3]=alpha[i+1];face.data[i+3]=alpha[i+2];}
+ cleanJawEdges(full,exposed,face,figure.headBox);
  ctx.putImageData(full,0,0);sk.putImageData(exposed,0,0);head.getContext('2d').putImageData(face,0,0);
  return {canvas,skin,head,landmarks:figure.landmarks,headBox:figure.headBox,crop:figure.crop,facing:figure.facing,feet:figure.feet,maskSource:figure.maskSource};
+}
+
+// The saved mattes contain opacity only. Undo the original studio backdrop's
+// colour at the actual outline when reconstructing an older or a new figure.
+function cleanJawEdges(full,skin,head,box){
+ if(!box)return;
+ const {width:w,height:h,data}=full,source=new Uint8ClampedArray(data);
+ const y0=Math.max(1,Math.floor((box.y+box.height*.40)*h)),y1=Math.min(h-1,Math.ceil((box.y+box.height*1.48)*h));
+ const x0=Math.max(1,Math.floor((box.x-box.width*.26)*w)),x1=Math.min(w-1,Math.ceil((box.x+box.width*1.26)*w));
+ const span=x1-x0,rows=y1-y0;
+ if(span<4||rows<4)return;
+ const outside=new Uint8Array(span*rows),queue=[],bg=[];
+ for(let y=y0;y<y1;y++){
+  const l=y*w*4,r=l+(w-1)*4;
+  if([0,1,2].some(c=>Math.abs(source[l+c]-source[r+c])>20))return;
+  bg.push([0,1,2].map(c=>(source[l+c]+source[r+c])/2));
+ }
+ const visit=(x,y)=>{
+  if(x<0||x>=span||y<0||y>=rows)return;
+  const j=y*span+x;if(outside[j])return;
+  const k=4*((y0+y)*w+x0+x);
+  if(source[k+3]>20&&bg[y].some((v,c)=>Math.abs(source[k+c]-v)>10))return;
+  outside[j]=1;queue.push(j);
+ };
+ for(let y=0;y<rows;y++){visit(0,y);visit(span-1,y);}
+ for(let n=0;n<queue.length;n++){
+  const j=queue[n],x=j%span,y=Math.floor(j/span);
+  visit(x-1,y);visit(x+1,y);visit(x,y-1);visit(x,y+1);
+ }
+ const reach=Math.max(2,Math.min(5,Math.round(box.width*w*.028)));
+ for(let y=reach;y<rows-reach;y++)for(let x=reach;x<span-reach;x++){
+  const j=y*span+x,k=4*((y0+y)*w+x0+x);
+  if(!source[k+3])continue;
+  if(outside[j]){for(const img of [full,skin,head])img.data[k+3]=0;continue;}
+  let dx=0,dy=0;
+  for(let b=-reach;b<=reach;b++)for(let a=-reach;a<=reach;a++){
+   if(a*a+b*b<=reach*reach&&outside[j+b*span+a]){dx-=a;dy-=b;}
+  }
+  const length=Math.hypot(dx,dy);if(!length)continue;
+  const ix=x+Math.round(dx/length*reach),iy=y+Math.round(dy/length*reach),q=4*((iy+y0)*w+ix+x0);
+  const fg=bg[y].map((v,c)=>source[q+c]-v),v=bg[y].map((b,c)=>source[k+c]-b);
+  const den=fg.reduce((s,f)=>s+f*f,0);if(den<1200)continue;
+  const opacity=Math.max(0,Math.min(1,v.reduce((s,e,c)=>s+e*fg[c],0)/den));
+  if(opacity>.97||Math.hypot(...v.map((e,c)=>e-opacity*fg[c]))>20)continue;
+  for(const img of [full,skin,head]){
+   const d=img.data;d[k+3]=Math.min(d[k+3],Math.round(opacity*255));
+   for(let c=0;c<3;c++)d[k+c]=bg[y][c]+v[c]/Math.max(opacity,.03);
+  }
+ }
 }
 export async function personalOutfitPhoto(model,angle,items){
  if(!model)throw Error('나에서 전신 사진을 등록해 주세요.');

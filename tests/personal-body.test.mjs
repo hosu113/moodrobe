@@ -6,6 +6,7 @@ import {personalReference,portraitSource} from '../room/portrait.js';
 import {bodySource,registeredFigure} from '../room/personal-body.js';
 import {studioSelection} from '../room/studio-wardrobe.js';
 import {joinGarmentSeams} from '../room/personal/garment-seams.js';
+import {joinNeck} from '../room/personal/standing-neck.js';
 import {isolate} from '../room/photo-cutout.js';
 import {generatedView,sameSourcePhoto} from '../room/personal/generated-views.js';
 
@@ -48,6 +49,26 @@ test('a gap at a collar follows the photographed silhouette and preserves the ex
  assert.deepEqual(pixel(9,14),[130,100,80,255]);
  assert.deepEqual(pixel(10,15),[32,57,80,255]);
  assert.deepEqual(pixel(11,15),[0,0,0,0]);
+});
+test('a deep collar connects to the photographed neck without repainting the shirt or background',()=>{
+ const w=16,h=22,raw=new Uint8ClampedArray(w*h*4),pad=4;
+ const flesh=[218,177,150,255],cloth=[245,245,244,255];
+ for(let y=0;y<h;y++)for(let x=4;x<=12;x++)raw[4*(y*w+x)+3]=255;
+ // This face and shoulder crop spans all 16 columns and starts at row 6.
+ const sub=new Uint8ClampedArray(w*16*4),at=(x,y)=>4*(y*w+x);
+ for(let y=0;y<3;y++)for(let x=6;x<=10;x++)sub.set(flesh,at(x,y));
+ for(let y=5;y<16;y++)for(let x=1;x<15;x++)sub.set(cloth,at(x,y));
+ for(let x=5;x<=11;x++)sub.fill(0,at(x,5),at(x,5)+4);
+ const context={getImageData:(x,y,width,height)=>{
+  assert.deepEqual([x,y,width,height],[pad,6,16,16]);return {data:sub};
+ },putImageData:()=>{}};
+ joinNeck(context,pad,{w,h,raw,face:{x:4,y:0,w:8,h:8},origin:{y:20},length:10},
+  {tones:[{x:8,rgb:flesh.slice(0,3)}]});
+ const pixel=(x,y)=>Array.from(sub.slice(at(x,y),at(x,y)+4));
+ assert.deepEqual(pixel(8,3),flesh);
+ assert.deepEqual(pixel(8,5),flesh);
+ assert.deepEqual(pixel(4,5),cloth);
+ assert.deepEqual(pixel(2,4),[0,0,0,0]);
 });
 test('a saved outfit or head-only record cannot supply a missing personal body view',async()=>{
  const model={id:'mine',img:'data:image/png;base64,AAAA',heads:{side:{src:'old face'}}};

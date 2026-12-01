@@ -37,7 +37,7 @@ function parser(){
  if(!maskReady)maskReady=import('./vision/vision.js').then(async({ImageSegmenter})=>ImageSegmenter.createFromOptions(wasm(),{baseOptions:{modelAssetBuffer:unpackWeights(await bytes('head.bin')),delegate:'CPU'},runningMode:'IMAGE',outputCategoryMask:false,outputConfidenceMasks:true})).catch(e=>{maskReady=null;throw e});
  return maskReady;
 }
-export {parser as personParser,wasm as visionFileset,bytes as modelBytes};
+export {parser as personParser,detector as faceDetector,wasm as visionFileset,bytes as modelBytes};
 function cropFrame(image,rect,size){
  const canvas=surface(size,size);canvas.getContext('2d').drawImage(image,rect.x,rect.y,rect.width,rect.height,0,0,size,size);return canvas;
 }

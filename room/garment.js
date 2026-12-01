@@ -39,6 +39,7 @@ export function archivedSlot(name){
  return suggestedSlot(name)||families.find(([,pattern])=>pattern.test(name))?.[0]||'기타';
 }
 export function suggestedSlot(name){
+ if(/(?:팬츠|슬랙스|트라우저|반바지|청바지|트레이닝바지|쇼츠|스커트|치마|pants|trousers|shorts|skirt)(?:\s|$|[([])/i.test(name)&&!/재킷|자켓|세트|셋업|set\b/i.test(name))return '하의';
  if(/패딩|다운\s*(?:재킷|자켓|점퍼|베스트)|푸퍼|블레이저|코트|트러커\s*(?:재킷|자켓)|puffer|down jacket/i.test(name)&&!/바지|팬츠|부츠|슈즈|슬리퍼|백팩|가방|스커트|모자|머플러/i.test(name))return '아우터';
  return '';
 }

@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
 import {bottomPlacement,studioSelection} from '../room/studio-wardrobe.js';
+import {joinAtCuff} from '../room/studio-lower.js';
 
 const room=new URL('../room/',import.meta.url);
 const getJSON=async path=>JSON.parse(await readFile(new URL(path,room),'utf8'));
@@ -9,6 +10,23 @@ const [items,index,portraits]=await Promise.all(['closet/catalog.json','studio-f
 const catalog=new Map(items.map(item=>[item.id,item]));
 const angles=['front','side','back'];
 const profile={modelId:'sample'};
+
+test('changing shoes keeps the original calf up to a curved cuff without copying the old toe',()=>{
+ const width=6,height=20,ref=new Uint8ClampedArray(width*height*4),data=new Uint8ClampedArray(ref.length);
+ const leg=[218,173,142,255],donor=[182,142,120,255],loafer=[126,68,23,255],boot=[24,25,27,255];
+ const edge=[10,9,8,9,12,17],at=(x,y)=>4*(y*width+x);
+ for(let y=0;y<height;y++)for(let x=0;x<width;x++){
+  ref.set(y<14?leg:loafer,at(x,y));
+  data.set(y<edge[x]?donor:boot,at(x,y));
+ }
+ joinAtCuff({data,width,height},ref,[0,width],8,14);
+ const pixel=(x,y)=>Array.from(data.slice(at(x,y),at(x,y)+4));
+ assert.deepEqual(pixel(0,9),leg);
+ assert.deepEqual(pixel(0,10),boot);
+ assert.deepEqual(pixel(2,8),boot);
+ assert.deepEqual(pixel(5,15),donor);
+ assert.deepEqual(pixel(5,17),boot);
+});
 
 test('a long coat preserves trouser proportions and shoes stay under the hems',()=>{
  for(const views of Object.values(index.lower)){

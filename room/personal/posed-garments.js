@@ -1,7 +1,9 @@
-import {garmentTexture,neutralItems} from './garment-textures.js';
+import {garmentTexture,neutralItems,matchPhotographedItem} from './garment-textures.js';
 import {dressFeet} from './fitted-footwear.js';
 import {sourceUnderlay} from './source-underlay.js';
 import {wornGarments} from './worn-garments.js';
+import {standingPose,photographedOutfit,registerOutfit} from './standing-outfit.js';
+import {neckBase,joinNeck} from './standing-neck.js';
 import {joinGarmentSeams,neckUnderlay,registerCollar} from './garment-seams.js';
 import {wearHat} from '../headwear.js';
 import {loadBitmap} from '../photo-cutout.js';
@@ -485,11 +487,28 @@ function preserveFace(ctx,person,pose,angle,hat){
 }
 
 export async function dressPerson(person,items=[],angle='front',limbSource=''){
+ items=await Promise.all(items.map(item=>matchPhotographedItem(item,angle)));
  const pose=measure(person),canvas=clothSurface(pose.w,pose.h),ctx=canvas.getContext('2d');
  ctx.imageSmoothingQuality='high';
  const entry=cat=>items.find(i=>i.cat===cat)||neutralItems.find(i=>i.cat===cat);
  const top=entry('상의'),bottom=entry('하의'),shoes=entry('신발'),outer=items.find(i=>i.cat==='아우터'),hat=items.find(i=>i.cat==='모자');
  const accessory=items.find(i=>i.cat==='가방');
+ const upright=standingPose(pose,angle);
+ if(upright){
+  const body=await photographedOutfit([top,bottom,shoes,outer].filter(Boolean),angle);
+  if(body){
+   let head=person.head;
+   if(hat){
+    head=clothSurface(pose.w,pose.h);
+    const headCtx=head.getContext('2d');
+    headCtx.drawImage(person.head,0,0);
+    await headwear(headCtx,pose,person,hat,await garmentTexture(hat,angle),angle);
+   }
+   const dressed=registerOutfit(person,pose,angle,body,head);
+   if(accessory)bagOnPerson(dressed.ctx,pose,await garmentTexture(accessory,angle),accessory,angle);
+   return dressed.canvas;
+  }
+ }
  const [[shirt,pants,jacket,cap,bag],worn]=await Promise.all([
   Promise.all([top,bottom,outer,hat,accessory].map(i=>i&&garmentTexture(i,angle))),
   wornGarments(person,items,angle).catch(()=>null)
@@ -504,7 +523,11 @@ export async function dressPerson(person,items=[],angle='front',limbSource=''){
   ctx.drawImage(sourceUnderlay(person,{top:shirt,bottom:pants,outer:jacket},covered),0,0);
  const skinEnd=bareLegs?pose.h:clamp(Math.ceil(pose.hips.y+pose.length*.05),1,pose.h);
  ctx.drawImage(person.skin,0,0,pose.w,skinEnd,0,0,pose.w,skinEnd);
- neckUnderlay(ctx,person,pose,openShoulder,angle);
+ const neck=upright&&neckBase(person,pose,angle);
+ if(neck){
+  ctx.drawImage(neck.canvas,neck.x,neck.y);
+  if(person.head)ctx.drawImage(person.head,0,0);
+ }else neckUnderlay(ctx,person,pose,openShoulder,angle);
  for(const s of [...pose.sides].sort((a,b)=>b.ankle.z-a.ankle.z)){
   if(bareLegs&&!pose.exposed(s.knee,s.ankle)){
    if(limbImage)drawGeneratedLimb(ctx,limbImage,'leg',s.sign<0,s.knee,s.ankle);
@@ -534,9 +557,10 @@ export async function dressPerson(person,items=[],angle='front',limbSource=''){
  finishMesh(ctx);
  if(bag)bagOnPerson(ctx,pose,bag,accessory,angle);
  hands(ctx,person,pose);
- if(person.head)ctx.drawImage(person.head,0,0);
+ if(person.head&&!neck)ctx.drawImage(person.head,0,0);
  if(cap)await headwear(ctx,pose,person,hat,cap,angle);
- joinGarmentSeams(ctx,person,pose,angle);
+ joinGarmentSeams(ctx,person,pose,angle,!neck);
+ if(neck)joinNeck(ctx,0,pose,neck);
  preserveFace(ctx,person,pose,angle,!!cap);
  return canvas;
 }

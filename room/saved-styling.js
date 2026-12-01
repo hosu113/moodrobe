@@ -49,7 +49,7 @@ export function resolveSavedLook(key,record,profile,available,byId=new Map(avail
  });
  return {key,ids:parts.map(i=>i.id),parts,design,title,complete,gender:original.gender,
   original,exactModel,exactItems,editable:exactModel&&exactItems&&new Set(parts.map(i=>i.cat)).size===parts.length,
-  rankable:parts.some(i=>['아우터','상의','하의','신발'].includes(i.cat))};
+  rankable:new Set(parts.map(i=>i.cat)).size===parts.length&&parts.some(i=>['아우터','상의','하의','신발'].includes(i.cat))};
 }
 export function savedLooks(photos,profile,available){
  const byId=new Map(available.map(i=>[i.id,i]));

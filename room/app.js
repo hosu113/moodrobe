@@ -30,11 +30,12 @@ let page=pageFromHash(), selectedDay=today, angle='front', filter='전체', sear
 let modal=null, focusReturn=null, albumIndex=0, draftPics=[], draftCover='', fileBusy=false;
 let sequence=0, briefBusy=false, savedSnapshot=null, apiReady=false;
 const activeFits=new Set(), fitErrors=new Map();
+let newGarmentFit='',apiStatus;
 let stockItems=new Map(), innerPreview=false;
 const usedProfile=()=>savedSnapshot?.profile||state.profile;
 const photoState=()=>({...state,profile:usedProfile()});
 const day=()=>getDay(selectedDay,usedProfile().gender);
-const allItems=()=>[...catalog,...state.userItems].filter(i=>!state.hidden.includes(i.id)).map(i=>({...i,...state.edits[i.id]}));
+const allItems=()=>[...new Map([...catalog,...state.userItems].map(i=>[i.id,i])).values()].filter(i=>!state.hidden.includes(i.id)).map(i=>({...i,...state.edits[i.id]}));
 const items=()=>allItems().filter(i=>(i.gender||'남성')===state.profile.gender||i.gender==='공용');
 const candidateById=id=>state.candidates.find(item=>item.id===id);
 const shelfItems=()=>page==='candidates'?state.candidates:items();
@@ -110,7 +111,23 @@ const previewProfile=p=>personalModel(p)?defaultProfile:p;
 function preferredLookup(id,gender=state.profile.gender){
  return rankLooks(looksFor(gender).filter(p=>p.ids.includes(id)&&p.ids.every(k=>itemById(k))),day().comment)[0];
 }
-function worn(){return savedSnapshot?.items||activeArchive()?.parts||day().ids.map(itemById).filter(Boolean);}
+function onePerSlot(parts,locks=[]){
+ const slots=new Map();
+ const priority=i=>locks.includes(i.id)?3:state.userItems.some(row=>row.id===i.id)?2:1;
+ for(const part of parts){
+  const current=slots.get(part.cat);
+  if(!current||priority(part)>priority(current))slots.set(part.cat,part);
+ }
+ return [...slots.values()].sort((a,b)=>categories.indexOf(a.cat)-categories.indexOf(b.cat));
+}
+function worn(){
+ const parts=onePerSlot(savedSnapshot?.items||activeArchive()?.parts||day().ids.map(itemById).filter(Boolean),savedSnapshot?[]:day().locks);
+ if(personalModel(usedProfile())&&parts.some(i=>i.cat==='아우터')&&!parts.some(i=>i.cat==='상의')){
+  const top=itemById(usedProfile().gender==='여성'?'f04':'g08');
+  if(top)parts.splice(1,0,top);
+ }
+ return parts;
+}
 const hasUploadedItem=list=>list.some(i=>!stockItems.has(i.id));
 function views(){
  const record=savedSnapshot?.photos||(!savedSnapshot&&state.photos[day().archiveKey]);
@@ -140,7 +157,14 @@ function dayItemsKey(){return (savedSnapshot?savedSnapshot.archiveKey:day().arch
 function go(p){if(page!==p&&['closet','candidates'].includes(p)){filter='전체';search='';}if(modal)closeDialog();page=p;const hash=p==='today'?'#today':'#'+p;if(location.hash!==hash)history.pushState(null,'',hash);render();window.scrollTo(0,0);}
 function prepareChange(){innerPreview=false;if(savedSnapshot){day().archiveKey=savedSnapshot.archiveKey;day().ids=savedSnapshot.items.map(i=>i.id).filter(id=>day().archiveKey||itemById(id));savedSnapshot=null;}sequence++;briefBusy=false;}
 function repairIds(){
- const byId=new Map(fittingItems().map(i=>[i.id,i]));for(const d of Object.values(state.days)){if(!completeFit(state.photos[d.archiveKey])){delete d.archiveKey;d.ids=(d.ids||[]).filter(id=>byId.has(id));}d.locks=(d.locks||[]).filter(id=>d.ids.includes(id));}
+ const byId=new Map(fittingItems().map(i=>[i.id,i]));
+ for(const d of Object.values(state.days)){
+  if(!completeFit(state.photos[d.archiveKey])){
+   delete d.archiveKey;
+   d.ids=onePerSlot((d.ids||[]).map(id=>byId.get(id)).filter(Boolean),d.locks||[]).map(i=>i.id);
+  }
+  d.locks=(d.locks||[]).filter(id=>d.ids.includes(id));
+ }
 }
 function currentReason(){
  const parts=worn();
@@ -458,7 +482,10 @@ function previewPlan(a){
  return localPlan(worn(),profile,a,stockItems,innerPreview);
 }
 function availableAngles(){
- if(personalModel(viewingProfile(usedProfile())))return orderedViews.filter(a=>personalReference(viewingProfile(usedProfile()),a,state));
+ if(personalModel(viewingProfile(usedProfile()))){
+  const p=viewingProfile(usedProfile()),exact=state.photos[photoKey(worn(),p)];
+  return orderedViews.filter(a=>personalReference(p,a,state)||!innerPreview&&exact?.[a]&&['pose','upload'].includes(exact.origins?.[a]));
+ }
  const existing=views();
  if(day().archiveKey||savedSnapshot?.archiveKey)return orderedViews.filter(a=>existing[a]);
  if(hasUploadedItem(worn()))return orderedViews.filter(a=>existing[a]);
@@ -478,15 +505,18 @@ function modelStage(){
  const key=dayItemsKey(),busy=activeFits.has(key),fitError=fitErrors.get(key),custom=hasUploadedItem(list)||personalModel(usedProfile());
  const p=viewingProfile(usedProfile()),personal=personalModel(p);
  const pictures=views(),supported=personal?{items:innerPreview?list.filter(i=>i.cat!=='아우터'):list}:studioSelection(list,p,stockItems,innerPreview);
- const img=(personal||innerPreview&&supported)?'':pictures[angle];
+ const exact=personal&&!innerPreview&&state.photos[photoKey(list,p)];
+ const fittedView=exact?.[angle]&&['pose','upload'].includes(exact.origins?.[angle]);
+ const img=fittedView?exact[angle]:(personal||innerPreview&&supported)?'':pictures[angle];
  const studio=!img&&supported;
  const visibleItems=innerPreview?list.filter(i=>i.cat!=='아우터'):list;
- const generated=personal&&generatedView(chosenModel(p),angle);
+ const generated=personal&&!fittedView&&generatedView(chosenModel(p),angle);
  const label=(visibleItems.map(i=>i.name).join(', ')||'기본')+' 착장 '+viewNames[angle]+'모습'+(generated?' · AI 생성':'');
  let visual='';
- if(img||studio){
+ if((busy||fitError)&&personal&&!img)visual=fittingStatus(busy,fitError);
+ else if(img||studio){
   const profile=viewingProfile(usedProfile()),height=(bodyDimensions(previewProfile(profile)).heightFraction*100).toFixed(2);
-  visual='<div class="fit-figure" style="--figure-height:'+height+'%">'+portraitImage(img||'',profile,angle,state,{ids:list.map(i=>i.id),alt:label,studio})+'</div>';
+  visual='<div class="fit-figure" style="--figure-height:'+height+'%">'+portraitImage(img||'',profile,angle,state,{ids:list.map(i=>i.id),alt:label,studio:fittedView?{fittedView:true}:studio})+'</div>';
   if(generated)visual+='<span class="generated-angle-note">AI로 만든 '+viewNames[angle]+'모습</span>';
   if(studio&&list.some(i=>i.cat==='아우터')){
    const toggle=innerPreview?'겉옷 입혀 보기':'안쪽 상의 보기';
@@ -758,7 +788,7 @@ function modelDialog(model,showDirections=false){
 }
 function outfitRecord(){
  const archive=activeArchive();
- const list=worn(),photos=views();photos.origins=Object.fromEntries(orderedViews.filter(a=>photos[a]).map(a=>[a,photoOrigin(photos,a,savedSnapshot?.photos,state.photos[dayItemsKey()])]));return {archiveKey:archive?.key||savedSnapshot?.archiveKey,id:crypto.randomUUID(),key:recordKey(),date:selectedDay,title:findPreset(list.map(i=>i.id))?.title||list.map(i=>i.name).slice(0,2).join(' · ')||'나의 착장',mood:mood(),comment:brief(),items:list.map(({id,name,cat,img,swatch,brand,color,warmth,formality,revision,kind,style,photos})=>({id,name,cat,img,swatch,brand,color,warmth,formality,revision,kind,style,photos:(photos||[]).slice(0,1)})),reason:currentReason(),photos,profile:{...usedProfile(),...archive?.original},weather:{...weatherNow()}};
+ const list=worn(),photos=views();photos.origins=Object.fromEntries(orderedViews.filter(a=>photos[a]).map(a=>[a,photoOrigin(photos,a,savedSnapshot?.photos,state.photos[dayItemsKey()])]));return {archiveKey:archive?.key||savedSnapshot?.archiveKey,id:crypto.randomUUID(),key:recordKey(),date:selectedDay,title:findPreset(list.map(i=>i.id))?.title||list.map(i=>i.name).slice(0,2).join(' · ')||'나의 착장',mood:mood(),comment:brief(),items:list.map(({id,name,cat,img,swatch,brand,color,warmth,formality,revision,kind,style,photos})=>({id,name,cat,img,swatch,brand,color,warmth,formality,revision,kind,style,photos:(photos||[]).filter((p,n)=>n===0||['정면','옆면','뒷면'].includes(p.role))})),reason:currentReason(),photos,profile:{...usedProfile(),...archive?.original},weather:{...weatherNow()}};
 }
 function saveRecord(wear){
  if(!worn().length&&!activeArchive()&&!savedSnapshot?.archiveKey)return notify('먼저 옷장에서 옷을 선택해 주세요.');const rec=outfitRecord();
@@ -853,6 +883,7 @@ function wearItem(i,newRegistration=false){
    const reusable=reusableOutfit(state.photos,state.profile,i,items(),day().locks);
    if(reusable)selectOutfit(reusable);
   }
+  newGarmentFit=newRegistration&&personalModel(usedProfile())?photoKey(worn(),usedProfile()):'';
   go('today');
   if(custom&&views().front)notify('저장된 코디 사진을 불러왔어요.');
   else if(custom&&newRegistration)void runFit(i.id);
@@ -1038,10 +1069,16 @@ document.addEventListener('change',async e=>{
  if(el.id==='model-select')return setProfile('modelId',el.value);
  if(el.dataset.slider==='profile')return setProfile(el.dataset.field,Number(el.value));
  if(el.dataset.slider==='item'){state.edits[detailId]={...state.edits[detailId],[el.dataset.field]:Number(el.value)};persist();render();return;}
- if(el.dataset.photoRole){const p=draftPics.find(p=>p.id===el.dataset.photoRole);if(p)p.role=el.value;return;}
+ if(el.dataset.photoRole){
+  const photo=draftPics.find(p=>p.id===el.dataset.photoRole);if(!photo)return;
+  if(['정면','옆면','뒷면'].includes(el.value)){
+   for(const other of draftPics)if(other!==photo&&other.role===el.value)other.role='디테일';
+  }
+  photo.role=el.value;renderDraft();return;
+ }
  if(el.id==='item-files'){
   const files=[...el.files];el.value='';if(files.length+draftPics.length>8)throw Error('아이템마다 사진을 최대 8장 등록할 수 있어요.');const form=$('#item-form');fileBusy=true;
-  try{const start=draftPics.length, group=[];for(const [j,file] of files.entries())group.push({id:crypto.randomUUID(),src:await imageUpload(file),role:['정면','뒷면','옆면'][start+j]||'디테일'});if(form?.isConnected){draftPics.push(...group);draftCover=draftCover||draftPics[0]?.id;renderDraft();$('#form-error').textContent='';}}finally{fileBusy=false;}return;
+  try{const start=draftPics.length, group=[];for(const [j,file] of files.entries())group.push({id:crypto.randomUUID(),src:await imageUpload(file),role:start+j===0?'정면':'디테일'});if(form?.isConnected){draftPics.push(...group);draftCover=draftCover||draftPics[0]?.id;renderDraft();$('#form-error').textContent='';}}finally{fileBusy=false;}return;
  }
  if(el.dataset.importAngle&&el.files.length){
   const key=dayItemsKey(),a=el.dataset.importAngle,src=await imageUpload(el.files[0]);
@@ -1088,6 +1125,7 @@ document.addEventListener('submit',async e=>{
   const i={id:detailId||'u'+crypto.randomUUID(),gender:val('gender')||(candidate?'공용':state.profile.gender),name:val('name')||('후보 '+val('cat')),cat:val('cat'),brand:val('brand')||(candidate?'':'내 옷'),pattern:'무지',color:val('color'),swatch:colors[val('color')],shop:val('shop'),coverId:draftCover,img:(draftPics.find(p=>p.id===draftCover)||draftPics[0]).src,photos:draftPics.slice()};
   const previous=candidate?candidateById(i.id):itemById(i.id);i.slotReviewed=true;
   if(!previous&&!f.dataset.categoryChosen)i.cat=suggestedSlot(i.name)||i.cat;
+  if(previous?.cat===i.cat&&previous.name===i.name&&previous.kind)i.kind=previous.kind;
   const sameReferences=previous&&previous.cat===i.cat&&previous.color===i.color&&previous.coverId===i.coverId&&previous.photos?.length===i.photos.length&&i.photos.every((p,n)=>p.src===previous.photos[n].src&&p.role===previous.photos[n].role);
   i.revision=sameReferences?previous.revision:crypto.randomUUID();
   const changed=!previous||['cat','name','color','img'].some(k=>previous[k]!==i[k]);
@@ -1106,18 +1144,20 @@ document.addEventListener('submit',async e=>{
  }catch(err){showError(err.message);}
 });
 window.addEventListener('popstate',()=>{if(modal)closeDialog();page=pageFromHash();render();});
-function migrateOuterwear(){
+function migrateGarmentSlots(){
  const corrected=new Set();
  for(const item of state.userItems){
-  if(item.slotReviewed||item.cat!=='상의'||suggestedSlot(item.name)!=='아우터')continue;
-  item.cat='아우터';item.slotReviewed=true;Object.assign(item,classifyGarment(item));corrected.add(item.id);
+  const slot=suggestedSlot(item.name);
+  if(item.slotReviewed||item.cat!=='상의'||!slot)continue;
+  item.cat=slot;item.slotReviewed=true;Object.assign(item,classifyGarment(item));corrected.add(item.id);
  }
  if(!corrected.size)return;
  for(const [key,d] of Object.entries(state.days)){
   if(d.archiveKey)continue;
-  const jacket=(d.locks||[]).find(id=>corrected.has(id))||(d.ids||[]).find(id=>corrected.has(id));
-  if(!jacket||!d.ids.includes(jacket))continue;
-  d.ids=d.ids.filter(id=>itemById(id)?.cat!=='아우터'||id===jacket);d.locks=(d.locks||[]).filter(id=>d.ids.includes(id));
+  const selected=(d.ids||[]).filter(id=>corrected.has(id));if(!selected.length)continue;
+  const parts=d.ids.map(itemById).filter(Boolean);
+  d.ids=onePerSlot(parts,[...(d.locks||[]),...selected]).map(i=>i.id);
+  d.locks=(d.locks||[]).filter(id=>d.ids.includes(id));
   if(!d.ids.some(id=>itemById(id)?.cat==='상의')){
    const rank=p=>p.ids.filter(id=>d.ids.includes(id)).length;
    const tops=looksFor(key.startsWith('여성/')?'여성':'남성').sort((a,b)=>rank(b)-rank(a)).flatMap(p=>p.ids);
@@ -1134,10 +1174,16 @@ async function init(){
  stockItems=new Map(catalog.map(i=>[i.id,i]));
  setPortraitCatalog(stockItems);
  await loadFitLibrary(state);
- migrateOuterwear();
+ migrateGarmentSlots();
  for(const i of state.userItems){i.photos=i.photos?.length?i.photos:[{id:i.id+'-front',src:i.img,role:'정면'}];}
  weather.place=state.location;startWeather(today);getDay(today);repairIds();if(day().automatic||(!day().ids.length&&!day().archiveKey))suggest();render();
  void refreshWeather(state.location,state.autoLocation,weatherChanged);
- fetch('/api/status',{cache:'no-store'}).then(r=>r.json()).then(d=>{apiReady=d.configured===true;}).catch(()=>{});
+ apiStatus=fetch('/api/status',{cache:'no-store'}).then(r=>r.json()).then(d=>apiReady=d.configured===true).catch(()=>false);
 }
+document.addEventListener('garment-fit-error',async event=>{
+ const {items,profile}=event.detail,key=photoKey(items,profile);
+ if(newGarmentFit!==key||!await apiStatus)return;
+ if(newGarmentFit!==key||page!=='today'||savedSnapshot||innerPreview||day().archiveKey||photoKey(worn(),usedProfile())!==key)return;
+ newGarmentFit='';void runFit();
+});
 init().catch(e=>{$('#main').innerHTML='<p class="empty">'+esc(e.message)+' <button onclick="location.reload()">다시 열기</button></p>';});

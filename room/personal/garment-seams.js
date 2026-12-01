@@ -64,12 +64,12 @@ export function registerCollar(layer,pose,angle,open){
 
 // Join an open collar, cropped shirt or trouser hem only where the uploaded
 // photograph shows a continuous body between the two fabric edges.
-export function joinGarmentSeams(ctx,person,pose,angle='front'){
+export function joinGarmentSeams(ctx,person,pose,angle='front',includeNeck=true){
  const {w,h,length,origin,hips,face,sides,raw}=pose;
  const frame=ctx.getImageData(0,0,w,h),out=frame.data;
  const skin=person.skin.getContext('2d',{willReadFrequently:true}).getImageData(0,0,w,h).data;
  const neckX=(face.x+face.w/2+origin.x)/2;
- if(angle!=='front'){
+ if(includeNeck&&angle!=='front'){
   const radius=Math.max(face.w*.72,Math.abs(sides[0].shoulder.x-sides[1].shoulder.x)*.64);
   const top=Math.max(0,Math.floor(face.y+face.h*.88)),bottom=Math.min(h-1,Math.ceil(origin.y+length*.18));
   // Use the garment's first visible fold to continue its surface along the
@@ -98,6 +98,7 @@ export function joinGarmentSeams(ctx,person,pose,angle='front'){
   {x:hips.x,r:waistWidth,top:origin.y+length*.42,bottom:hips.y+length*.29,limit:length*.35,region:'waist'}
  ];
  for(const b of bands){
+  if(b.region==='neck'&&!includeNeck)continue;
   const y0=Math.max(0,Math.floor(b.top)),y1=Math.min(h-1,Math.ceil(b.bottom));
   for(let x=Math.max(0,Math.floor(b.x-b.r));x<=Math.min(w-1,Math.ceil(b.x+b.r));x++){
    let last=-1;

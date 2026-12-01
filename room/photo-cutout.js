@@ -66,7 +66,7 @@ export function isolate(image,paired=false){
   while(head<tail)adjacent(queue[head++],w,h,enqueue);
   // Bent sleeves may enclose part of a studio backdrop. Remove large
   // backdrop-coloured pockets beside the body without erasing light cloth.
-  if((paired==='outer'||paired==='top')&&threshold>18){
+  if(['outer','top','bottom'].includes(paired)&&threshold>18){
    for(let start=0;start<n;start++){
     if(mask[start]!==0)continue;
     head=0;tail=0;enqueue(start);
@@ -78,7 +78,10 @@ export function isolate(image,paired=false){
      adjacent(j,w,h,enqueue);
     }
     const lateral=(lo+hi)/2<w*.32||(lo+hi)/2>w*.68;
-    const hole=tail>n*.002&&background>tail*.68&&(lateral||base>h*.72);
+    const center=(lo+hi)/(2*w);
+    const hole=paired==='bottom'
+     ?center>.30&&center<.70&&base>h*.35&&tail>n*.00035&&background>tail*.72
+     :tail>n*.002&&background>tail*.68&&(lateral||base>h*.72);
     if(!hole)for(let k=0;k<tail;k++)mask[queue[k]]=1;
    }
   }
@@ -99,7 +102,7 @@ export function isolate(image,paired=false){
  const first=groups[0];if(!first)return null;
  const keep=groups.filter((g,i)=>{
   if(i===0)return true;
-  if(!paired||paired==='top'||i!==1||g.pixels.length<first.pixels.length*.17)return false;
+  if(!paired||paired==='top'||paired==='bottom'||i!==1||g.pixels.length<first.pixels.length*.17)return false;
   if(paired!=='outer')return true;
   // An unzipped jacket can consist of two separate foreground components.
   const overlap=Math.min(first.bottom,g.bottom)-Math.max(first.top,g.top)+1;

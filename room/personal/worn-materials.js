@@ -1,9 +1,10 @@
 import {cached,loadBitmap,surface} from '../photo-cutout.js';
 import {garmentTexture} from './garment-textures.js';
-import {frontMaterial,closedMaterial,directionalMaterial,shapeFor} from './uploaded-material.js';
+import {frontMaterial,closedMaterial,directionalMaterial,lowerMaterial,shapeFor} from './uploaded-material.js';
 
 const cache=new Map();
 const userMaterials=new WeakMap();
+const collarRepairs={'g02/side':[62,0],'g13/side':[76,0],'g13/back':[187,0]};
 const role={front:'정면',side:'옆면',back:'뒷면'};
 let catalog;
 function materials(){
@@ -27,6 +28,11 @@ async function catalogMaterial(id,angle,cat){
    ctx.globalCompositeOperation='source-over';
   }
   if(repair)ctx.drawImage(repair,...entry.repair);
+  const collar=collarRepairs[id+'/'+angle];
+  if(collar){
+   const patch=await loadBitmap(prefix+'-collar-'+angle+'.webp');
+   ctx.clearRect(...collar,patch.width,patch.height);ctx.drawImage(patch,...collar);
+  }
   return {...entry,image,angle,cat};
  },12);
 }
@@ -42,11 +48,15 @@ export async function wornMaterial(item,angle='front'){
   const original=await catalogMaterial(item.id,angle,item.cat);
   if(original)return original;
  }
- if(!['상의','아우터'].includes(item.cat)||!item.img&&!photos.length)return null;
+ if(!['상의','아우터','하의'].includes(item.cat)||!item.img&&!photos.length)return null;
  const texture=await garmentTexture(item,angle);
  if(!texture.originalProduct)return null;
  if(!userMaterials.has(texture)){
   const job=(async()=>{
+   if(item.cat==='하의'){
+    const templateId=shapeFor(item,texture),reference=await catalogMaterial(templateId,angle,item.cat);
+    return reference&&lowerMaterial(texture.originalProduct,reference,angle,texture.inferred,templateId);
+   }
    const native=angle==='front'?frontMaterial(texture.originalProduct,item,texture):null;
    if(native?.openFront)return native;
    const templateId=shapeFor(item,texture),reference=await catalogMaterial(templateId,angle,item.cat);
@@ -58,4 +68,19 @@ export async function wornMaterial(item,angle='front'){
   userMaterials.set(texture,job);
  }
  return userMaterials.get(texture);
+}
+
+const standingMaterials=new WeakMap();
+export async function studioMaterial(item,angle){
+ const material=await wornMaterial(item,angle);
+ if(!material?.uploaded||material.templateId||angle!=='front')return material;
+ if(!standingMaterials.has(material)){
+  const job=(async()=>{
+   const templateId=shapeFor(item,await garmentTexture(item,angle));
+   const reference=await catalogMaterial(templateId,angle,item.cat);
+   return reference&&closedMaterial(material,reference,templateId);
+  })().catch(error=>{standingMaterials.delete(material);throw error;});
+  standingMaterials.set(material,job);
+ }
+ return standingMaterials.get(material);
 }

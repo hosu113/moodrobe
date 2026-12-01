@@ -30,15 +30,23 @@ function tile(source,rect,flip=false){
  return {image:c,w,h,ankleX:center(.04,.19),toeX:center(.83,.97)};
 }
 const prepared=new Map();
-function uploadedPair(source,angle){
+function uploadedPair(source,angle,paired){
  const w=source.width,h=source.height,alpha=source.getContext('2d').getImageData(0,0,w,h).data;
- if(angle==='side')return [tile(source,[0,0,w,h])];
+ if(angle==='side'&&!paired)return [tile(source,[0,0,w,h])];
  let cut=-1,width=0,start=-1;
+ let saddle=Math.floor(w/2),least=Infinity;
  for(let x=Math.floor(w*.25);x<Math.ceil(w*.75);x++){
   let visible=0;for(let y=0;y<h;y++)if(alpha[(y*w+x)*4+3]>115)visible++;
+  if(paired&&x>w*.39&&x<w*.61){
+   const score=visible+Math.abs(x-w*.5)*.15;
+   if(score<least){least=score;saddle=x;}
+  }
   if(visible<h*.015){if(start<0)start=x;continue;}
   if(start>=0&&x-start>width){cut=Math.floor((start+x)/2);width=x-start;}start=-1;
  }
+ // A photographed pair can touch along the two soles without leaving an
+ // entirely transparent column. Only split a touching pair if labelled.
+ if(cut<0&&paired)cut=saddle;
  if(cut>0){
   const halves=[[0,cut],[cut,w]].map(([begin,end])=>{
    let l=end,r=-1,t=h,b=-1;
@@ -59,7 +67,8 @@ async function footwearPhotos(item,angle){
   }
  }
  const texture=await garmentTexture(item,angle);
- return uploadedPair(texture.image,angle);
+ const frontPair=item.pairedFront&&(angle==='front'||texture.inferred);
+ return uploadedPair(texture.image,angle,frontPair);
 }
 function register(person,pose,side,i,plate,angle,boot){
  const {w,h,length}=pose,A=side.ankle,T=side.toe,H=side.heel,profile=angle==='side';
@@ -153,7 +162,7 @@ function ankle(ctx,f,knit,length,boot){
 export async function dressFeet(ctx,person,pose,item,angle,bareLegs=false){
  const [plates,knit]=await Promise.all([footwearPhotos(item,angle),hosiery()]);
  const boot=/boot|부츠|워커/i.test((item.kind||'')+' '+item.name);
- const left=pose.sides[0].ankle.x<pose.sides[1].ankle.x?0:1;
+ const left=pose.sides.length===1||pose.sides[0].ankle.x<pose.sides[1].ankle.x?0:1;
  const feet=pose.sides.map((s,i)=>register(person,pose,s,i,plates[angle==='side'||i===left?0:1],angle,boot));
  if(bareLegs){
   const lower=ctx.getImageData(0,0,pose.w,pose.h).data;
@@ -169,7 +178,7 @@ export async function dressFeet(ctx,person,pose,item,angle,bareLegs=false){
  }
  ctx.restore();
  const inDepth=[...feet].sort((a,b)=>b.side.ankle.z-a.side.ankle.z);
- const same=angle==='side'&&Math.abs(feet[0].x-feet[1].x)<Math.min(feet[0].width,feet[1].width)*.21
+ const same=angle==='side'&&feet.length===2&&Math.abs(feet[0].x-feet[1].x)<Math.min(feet[0].width,feet[1].width)*.21
   &&Math.abs(feet[0].floor-feet[1].floor)<Math.min(feet[0].height,feet[1].height)*.39;
  const visible=same?[feet.reduce((a,b)=>a.floor>b.floor?a:b)]:inDepth;
  for(const f of visible){
