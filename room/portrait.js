@@ -3,6 +3,7 @@ import {basePhoto,defaultProfile,escapeHTML,hairChoices,looksFor,normalizeSrc} f
 import {cached,isolate,loadBitmap,surface} from './photo-cutout.js';
 import {cardPortrait,clearOldStudio} from './portrait-matte.js';
 import {stylePortrait} from './model-preview.js';
+import {studioBody} from './studio-wardrobe.js';
 
 const W=560,H=1440,folder='/room/portraits/';
 const stockBodies=new Map(),subjects=new Map(),finished=new Map(),thumbnails=new Map(),queued=new Map();
@@ -137,7 +138,10 @@ function snapshot(src,profile,angle,state,ids){
 async function assemble(job,styleBody){
  const {src,p,angle,ref,personal}=job,assets=await index(),sex=p.gender==='여성'?'female':'male';
  const canonical=assets.heads['models__'+sex+'-'+(angle==='front'?'default':'fit-'+angle)];
- const donor=assets.frames[src];
+ const studio=job.studio&&await studioBody(job.studio,angle);
+ const necklineSrc=studio?.look&&'/room/looks/'+studio.look+'/'+angle+'.webp';
+ const neckline=necklineSrc&&assets.frames[necklineSrc];
+ const donor=studio?(neckline||{hairInFront:p.gender==='여성'&&angle==='back'&&p.hair===hairChoices(p.gender)[0]}):assets.frames[src];
  const reference=personal||!donor?{...canonical,top:canonical.box[1],image:await imageFor(canonical)}:null;
  let head;
  if(personal){
@@ -148,7 +152,19 @@ async function assemble(job,styleBody){
   head={...part,image:await imageFor(part),top:part.box[1]};
  }
  let body,cap;
- if(donor)body={box:[0,0,W,H],image:await stockBody(donor,src),anchor:canonical.anchor};
+ if(donor){
+  let photo=studio?studio.canvas:await stockBody(donor,src);
+  if(neckline){
+   // Changing trousers or shoes retains the original photograph through the
+   // collar, including its original hair occlusion and underlay.
+   const original=await stockBody(neckline,necklineSrc),assembled=surface(W,H),layer=assembled.getContext('2d');
+   const chest=385;
+   layer.drawImage(original,0,0,W,chest,0,0,W,chest);
+   layer.drawImage(photo,0,chest,W,H-chest,0,chest,W,H-chest);
+   photo=assembled;
+  }
+  body={box:[0,0,W,H],image:photo,anchor:canonical.anchor};
+ }
  else{
   const saved=registerSavedFace(await subject(src,angle),reference,angle);body=savedBody(saved,angle,p.gender==='여성'?head:null);
   if(!job.hat)cap=savedCap(saved);
@@ -160,14 +176,19 @@ async function assemble(job,styleBody){
   angle!=='front'&&head.file.startsWith('hair-')?canonical.anchor:head.anchor;
  const c=surface(W,H),ctx=c.getContext('2d');ctx.imageSmoothingQuality='high';
  const bodyWidth=!personal&&p.build==='듬직'?1.13:1;
+ function dressedBody(){
+  ctx.save();
+  if(studio&&!neckline){ctx.beginPath();ctx.rect(0,at[1],W,H-at[1]);ctx.clip();}
+  position(ctx,body,at,bodyWidth);ctx.restore();
+ }
  if(!donor)position(ctx,body,at,bodyWidth);
  if(donor?.underlay){
   const backing=donor.underlay;
   position(ctx,{...backing,image:await imageFor(backing),anchor:canonical.anchor},at,bodyWidth);
  }
- if(donor?.hairInFront)position(ctx,body,at,bodyWidth);
+ if(donor?.hairInFront)dressedBody();
  position(ctx,head,at);
- if(donor&&!donor.hairInFront)position(ctx,body,at,bodyWidth);
+ if(donor&&!donor.hairInFront)dressedBody();
  else if(body.collar){
   if(!personal){ctx.save();ctx.globalCompositeOperation='destination-out';position(ctx,body.trim,at,bodyWidth);ctx.restore();}
   position(ctx,body.collar,at,bodyWidth);
@@ -186,13 +207,14 @@ async function assemble(job,styleBody){
  const appearance=styleBody?style:{...defaultProfile,skin:style.skin};
  return stylePortrait(result,appearance,styleBody&&!personal&&p.build==='듬직',src);
 }
-export async function portraitSource(src,profile,angle,state,ids=[],card=false,styleBody=true){
+export async function portraitSource(src,profile,angle,state,ids=[],card=false,styleBody=true,studio=null){
  const job=snapshot(src,profile,angle,state,ids);
+ if(studio){job.studio=studio;job.hat=studio.hat;job.key+='|studio:'+JSON.stringify(studio);}
  const full=()=>cached(finished,job.key+'|'+styleBody,()=>assemble(job,styleBody),8);
  return card?cached(thumbnails,job.key,async()=>cardPortrait(await full()),36):full();
 }
-export function portraitImage(src,profile,angle,state,{ids=[],card=false,alt='',cls=''}={}){
- const id=String(++serial);queued.set(id,{src,profile:{...profile},angle,state,ids,card});
+export function portraitImage(src,profile,angle,state,{ids=[],card=false,alt='',cls='',studio=null}={}){
+ const id=String(++serial);queued.set(id,{src,profile:{...profile},angle,state,ids,card,studio});
  return '<img data-portrait="'+id+'" class="'+escapeHTML(cls)+'" alt="'+escapeHTML(alt)+'" draggable="false">';
 }
 const observers=new WeakMap(),waiting=[];
@@ -201,7 +223,7 @@ function drain(){
  while(active<2&&waiting.length){
   const {img,job}=waiting.shift();if(!img.isConnected)continue;
   active++;
-  portraitSource(job.src,job.profile,job.angle,job.state,job.ids,job.card).then(src=>{
+  portraitSource(job.src,job.profile,job.angle,job.state,job.ids,job.card,true,job.studio).then(src=>{
    if(img.isConnected){img.src=src;img.dataset.portraitStatus='ready';}
   }).catch(error=>{
    if(!img.isConnected)return;

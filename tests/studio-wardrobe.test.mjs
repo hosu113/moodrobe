@@ -1,0 +1,61 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {readFile} from 'node:fs/promises';
+import {studioSelection} from '../room/studio-wardrobe.js';
+
+const room=new URL('../room/',import.meta.url);
+const getJSON=async path=>JSON.parse(await readFile(new URL(path,room),'utf8'));
+const [items,index,portraits]=await Promise.all(['closet/catalog.json','studio-fit/index.json','portraits/index.json'].map(getJSON));
+const catalog=new Map(items.map(item=>[item.id,item]));
+const angles=['front','side','back'];
+const profile={modelId:'sample'};
+
+test('each catalog item can replace its own slot and preserves every other slot',()=>{
+ for(const item of items){
+  const ids=item.gender==='여성'?['f01','f04','f07','f10']:['g06','g09','g16','g24','g26'];
+  const keep=ids.map(id=>catalog.get(id)).filter(original=>original.cat!==item.cat);
+  const selected=studioSelection([...keep,item],profile,catalog);
+  assert.deepEqual(Object.values(selected).filter(Boolean).sort(),[...keep,item].map(piece=>piece.id).sort());
+ }
+});
+
+test('every stock garment has decodable WebP resources for all three directions',async()=>{
+ async function photo(file){
+  const bytes=await readFile(new URL(file,room));
+  assert.equal(bytes.toString('ascii',0,4),'RIFF',file);
+  assert.equal(bytes.toString('ascii',8,12),'WEBP',file);
+  assert.ok(bytes.length>32,file);
+ }
+ for(const item of items){
+  for(const angle of angles){
+   const {id,cat}=item;
+   if(cat==='모자'){
+    assert.ok(portraits.hats['male/'+id+'/'+angle]?.box);
+   }else if(cat==='하의'){
+    assert.equal(index.lower[id][angle].ankles.length,angle==='side'?1:2);
+   }else if(cat==='상의')assert.ok(index.upper[index.tops[id]][angle]);
+   else if(cat==='아우터')assert.ok(index.shell[index.outers[id]][angle]);
+   else assert.ok(index.shoe[id][angle]);
+  }
+ }
+ for(const kind of ['upper','shell','lower','shoe']){
+  for(const [id,views] of Object.entries(index[kind])){
+   for(const angle of angles){
+    const frame=views[angle];
+    assert.ok(frame.box[2]>0&&frame.box[3]>0);
+    await photo('studio-fit/'+kind+'-'+id+'-'+angle+'.webp');
+    if(frame.opening)await photo('studio-fit/opening-'+id+'-'+angle+'.webp');
+   }
+  }
+ }
+ for(const angle of angles)await photo('studio-fit/hood-g12-'+angle+'.webp');
+ assert.ok(index.upper[index.pairs['g06.g10']]);
+ assert.ok(index.upper[index.pairs['g06.g12']]);
+});
+
+test('inner view retains the chosen shirt and private garments use their own fitting path',()=>{
+ const base=['g06','g10','g16','g24','g26'].map(id=>catalog.get(id));
+ assert.deepEqual(studioSelection(base,profile,catalog,true),{outer:'',top:'g10',bottom:'g16',shoe:'g24',hat:'g26'});
+ assert.equal(studioSelection([...base,{id:'mine',cat:'가방'}],profile,catalog),null);
+ assert.equal(studioSelection(base,{modelId:'my-model'},catalog),null);
+});

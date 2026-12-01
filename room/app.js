@@ -12,6 +12,7 @@ import {$,escapeHTML as esc,icon,dayKey,dateAt,weekday,longDate,categories,moods
 import {state,load,persist,getDay,readDay} from './store.js';
 import {describeOutfit,scoreLook,conditions} from './styling.js';
 import {composeLocal,localPlan} from './local-fit.js';
+import {studioSelection} from './studio-wardrobe.js';
 import {classifyGarment,suggestedSlot} from './garment.js';
 import {modelFigure,paintModel,bodyDimensions} from './model-preview.js';
 import {legacyPortrait} from './portrait-matte.js';
@@ -436,6 +437,7 @@ function availableAngles(){
  const existing=views();
  if(day().archiveKey||savedSnapshot?.archiveKey)return orderedViews.filter(a=>existing[a]);
  if(personalModel(usedProfile())||hasUploadedItem(worn()))return orderedViews.filter(a=>existing[a]);
+ if(studioSelection(worn(),usedProfile(),stockItems,innerPreview))return orderedViews;
  return orderedViews.filter(a=>!innerPreview&&existing[a]||previewPlan(a));
 }
 function fittingStatus(busy,error,withReference=false){
@@ -450,12 +452,17 @@ function modelStage(){
  if(!available.includes(angle))angle=available[0]||'front';
  const key=dayItemsKey(),busy=activeFits.has(key),fitError=fitErrors.get(key),custom=hasUploadedItem(list)||personalModel(usedProfile());
  const pictures=views(),img=innerPreview&&!custom?'':pictures[angle];
+ const studio=!img&&!custom&&studioSelection(list,usedProfile(),stockItems,innerPreview);
  const label=list.map(i=>i.name).join(', ')+' 착장 '+viewNames[angle]+'모습';
  let visual='';
- if(img){
+ if(img||studio){
   const profile=viewingProfile(usedProfile()),height=(bodyDimensions(previewProfile(profile)).heightFraction*100).toFixed(2);
-  visual='<div class="fit-figure" style="--figure-height:'+height+'%">'+portraitImage(img,profile,angle,state,{ids:list.map(i=>i.id),alt:label})+'</div>';
-  if(photoOrigin(pictures,angle,savedSnapshot?.photos,state.photos[key])==='legacy'&&!day().archiveKey&&!savedSnapshot?.archiveKey){
+  visual='<div class="fit-figure" style="--figure-height:'+height+'%">'+portraitImage(img||'',profile,angle,state,{ids:list.map(i=>i.id),alt:label,studio})+'</div>';
+  if(studio&&list.some(i=>i.cat==='아우터')){
+   const toggle=innerPreview?'겉옷 입혀 보기':'안쪽 상의 보기';
+   visual+='<div class="studio-layer-toggle">'+mk('layer-view',toggle,toggle,'btn')+'</div>';
+  }
+  if(img&&photoOrigin(pictures,angle,savedSnapshot?.photos,state.photos[key])==='legacy'&&!day().archiveKey&&!savedSnapshot?.archiveKey){
    const status=busy?'기본 포즈로 다시 생성하고 있어요.':fitError||'기존 착장의 포즈를 바꾸면 API 크레딧을 사용해요.';
    visual+='<div class="fit-callout" data-old-pose hidden><p role="status">'+esc(status)+'</p>'+(busy?'':mk('repose','기본 포즈로 다시 생성','기본 포즈로 다시 생성','btn'))+'</div>';
   }
@@ -820,7 +827,6 @@ function wearItem(i,newRegistration=false){
    const reusable=reusableOutfit(state.photos,state.profile,i,items(),day().locks);
    if(reusable)selectOutfit(reusable);
   }
-  innerPreview=!custom&&i.cat==='상의'&&!findPreset(day().ids)&&day().ids.some(id=>itemById(id)?.cat==='아우터');
   go('today');
   if(custom&&views().front)notify('저장된 코디 사진을 불러왔어요.');
   else if(custom&&newRegistration)void runFit(i.id);
