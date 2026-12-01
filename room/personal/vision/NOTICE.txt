@@ -1,0 +1,17 @@
+On-device image processing
+
+MediaPipe Tasks Vision 0.10.21, Copyright Google LLC and the MediaPipe Authors.
+https://github.com/google-ai-edge/mediapipe
+https://www.npmjs.com/package/@mediapipe/tasks-vision/v/0.10.21
+Distributed under the Apache License, Version 2.0. See LICENSE.txt.
+
+Google MediaPipe BlazeFace Short Range detector, float16, version 1.
+https://storage.googleapis.com/mediapipe-models/face_detector/blaze_face_short_range/float16/1/blaze_face_short_range.tflite
+face.bin is the unaltered detector.
+
+Google MediaPipe Selfie Multiclass Image Segmenter, 256x256, float32, version 1.
+https://storage.googleapis.com/mediapipe-models/image_segmenter/selfie_multiclass_256x256/float32/1/selfie_multiclass_256x256.tflite
+https://huggingface.co/litert-community/MediaPipe-ImageSegmenter-Selfie-Multiclass
+head.bin has been modified for this application. Float32 weight tensors are
+quantized to signed eight-bit blocks for transport and reconstructed as
+float32 tensors locally before inference. The graph and labels are retained.

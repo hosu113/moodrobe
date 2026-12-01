@@ -1,9 +1,10 @@
-import {portraitImage} from './portrait.js';
+import {personalStudioSelection} from './studio-wardrobe.js';
+import {personalReference,portraitImage} from './portrait.js';
 import {escapeHTML as esc, hairChoices, normalizeSrc, viewNames} from './common.js';
 import {getViews, photoKey, stockModel, personalModel} from './fitting.js';
 import {completeFit, ensureFit} from './fit-library.js';
 
-export function createCombinationFitting({state, dialog, isOpen, persist}) {
+export function createCombinationFitting({state, catalog, dialog, isOpen, persist}) {
   let session;
   const generating = new Set();
   const angles = Object.keys(viewNames);
@@ -29,9 +30,12 @@ export function createCombinationFitting({state, dialog, isOpen, persist}) {
     }));
   }
 
+  function studio(items,profile,angle){
+    return personalModel(profile)&&personalReference(profile,angle,state)&&personalStudioSelection(items,profile,catalog(),angle);
+  }
   function actionFor(items, gender) {
     const profile = profileFor(gender);
-    if (Object.values(wornPhotos(items, profile)).some(Boolean)) return {label:'착장 사진 보기'};
+    if (Object.values(wornPhotos(items, profile)).some(Boolean)||studio(items,profile,'front')) return {label:'착장 사진 보기'};
     if (generating.has(photoKey(items, profile))) return {label:'생성 중인 착장 보기'};
     return {label:'AI로 모델에 입혀보기 · 크레딧 사용', generate:true};
   }
@@ -40,7 +44,7 @@ export function createCombinationFitting({state, dialog, isOpen, persist}) {
     if (!items?.length) return;
     const profile = profileFor(gender);
     const photos = wornPhotos(items, profile);
-    const angle = angles.find(a => photos[a]);
+    const angle = angles.find(a => photos[a]||studio(items,profile,a));
     session = {items, profile, angle:angle || 'front', key:photoKey(items, profile), error:''};
     if (allowGeneration && !angle && !generating.has(session.key)) return generate();
     draw();
@@ -49,15 +53,15 @@ export function createCombinationFitting({state, dialog, isOpen, persist}) {
   function draw() {
     const {items, profile, key, error} = session;
     const saved = wornPhotos(items, profile);
-    const available = angles.filter(a => saved[a]);
-    const angle = saved[session.angle] ? session.angle : available[0];
+    const available = angles.filter(a => saved[a]||studio(items,profile,a));
+    const angle = available.includes(session.angle) ? session.angle : available[0];
     const names = items.map(i => i.name).join(' · ');
     const busy = generating.has(key);
-    const photo = angle ? '<figure class="combo-fit-stage">'+portraitImage(saved[angle],profile,angle,state,{ids:items.map(i=>i.id),cls:'combo-fit-photo',alt:names+' 착장 '+viewNames[angle]+'모습'})+'<figcaption>'+viewNames[angle]+'모습</figcaption></figure>' : '';
+    const photo = angle ? '<figure class="combo-fit-stage">'+portraitImage(saved[angle]||'',profile,angle,state,{studio:saved[angle]?null:studio(items,profile,angle),ids:items.map(i=>i.id),cls:'combo-fit-photo',alt:names+' 착장 '+viewNames[angle]+'모습'})+'<figcaption>'+viewNames[angle]+'모습</figcaption></figure>' : '';
     const tabs = available.length > 1 ? '<div class="gallery-tabs">'+available.map(a =>
       '<button type="button" class="chip" data-action="combo-fit-angle" data-value="'+a+'" aria-pressed="'+(angle===a)+'">'+viewNames[a]+'</button>').join('')+'</div>' : '';
     const progress = busy ? '<div class="combo-fit-status" role="status"><span class="combo-fit-spinner" aria-hidden="true"></span><strong>모델이 이 조합을 입은 사진을 만들고 있어요.</strong><p>완성된 앞·옆·뒤 사진은 이 브라우저에 저장돼요.</p></div>' : '';
-    const generateButton = !busy && !completeFit(saved) ? '<button type="button" class="btn primary" data-action="combo-fit-ai">'+(error?'다시 생성하기':angle?'다른 방향도 만들기':'AI로 모델에 입혀보기')+' · 크레딧 사용</button>' : '';
+    const generateButton = !busy && available.length<angles.length ? '<button type="button" class="btn primary" data-action="combo-fit-ai">'+(error?'다시 생성하기':angle?'다른 방향도 만들기':'AI로 모델에 입혀보기')+' · 크레딧 사용</button>' : '';
     dialog('combo-fitting', '조합 입어보기', photo+tabs+progress+
       (error?'<p role="alert" class="error">'+esc(error)+'</p>':'')+
       '<p class="combo-fit-names">'+esc(names)+'</p>'+generateButton,
@@ -65,7 +69,7 @@ export function createCombinationFitting({state, dialog, isOpen, persist}) {
   }
 
   function setAngle(angle) {
-    if (!session || !wornPhotos(session.items, session.profile)[angle]) return;
+    if (!session || !wornPhotos(session.items, session.profile)[angle]&&!studio(session.items,session.profile,angle)) return;
     session.angle = angle;
     draw();
   }

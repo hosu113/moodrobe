@@ -5,11 +5,11 @@ import {cardPortrait,clearOldStudio} from './portrait-matte.js';
 import {stylePortrait} from './model-preview.js';
 import {studioBody} from './studio-wardrobe.js';
 import {hatBox,wearHat} from './headwear.js';
+import {fittedPersonalHead,neutralBody,storedHead} from './personal-avatar.js';
 
 const W=560,H=1440,folder='/room/portraits/';
 const stockBodies=new Map(),subjects=new Map(),finished=new Map(),thumbnails=new Map(),queued=new Map();
 let manifest,serial=0;
-const smooth=v=>{const t=Math.max(0,Math.min(1,v));return t*t*(3-2*t);};
 const index=()=>manifest??=fetch(folder+'index.json').then(r=>{
  if(!r.ok)throw Error('모델 사진을 불러오지 못했어요.');return r.json();
 }).catch(e=>{manifest=null;throw e;});
@@ -77,24 +77,6 @@ export function personalReference(p,angle,state){
  own.sort(([a,ra],[b,rb])=>(ra.at||0)-(rb.at||0)||a.localeCompare(b));
  return own[0]?.[1][angle]||'';
 }
-function personalHead(s){
- const c=surface(s.canvas.width,s.canvas.height),ctx=c.getContext('2d');
- ctx.drawImage(s.canvas,0,0);
- const depth=Math.max(2,Math.round(s.height*.018)),start=Math.round(s.jaw+(s.faceScale||s.height)*.018);
- ctx.clearRect(0,start+depth,c.width,c.height);
- const px=ctx.getImageData(0,start,c.width,depth),neck=s.rows[start];
- for(let y=0;y<depth;y++)for(let x=0;x<c.width;x++){
-  const k=(y*c.width+x)*4+3;
-  px.data[k]*=x<neck.l||x>neck.r?0:1-smooth(y/depth);
- }
- ctx.putImageData(px,0,start);
- const headDepth=s.jaw-s.top;
- const temple=s.rows.slice(Math.round(s.top+headDepth*.37),Math.round(s.top+headDepth*.45)+1)
-  .filter(row=>row.width>0).sort((a,b)=>a.width-b.width);
- const row=temple[Math.floor(temple.length/2)]||s.rows[Math.round(s.jaw)];
- const hatMount=[(row.l+row.r)/2,s.top+headDepth*.48,row.width,headDepth];
- return {image:c,box:[0,0,c.width,c.height],anchor:[s.cx,s.jaw,s.bottom],top:s.top,hatMount};
-}
 function stockBody(frame,src){
  return cached(stockBodies,src,async()=>{
   const [photo,collar]=await Promise.all([loadBitmap(frame.photo||src),imageFor(frame)]);
@@ -145,28 +127,44 @@ function snapshot(src,profile,angle,state,ids){
  const p={...profile},personal=p.modelId&&p.modelId!=='sample',ref=personal?personalReference(p,angle,state):'';
  const look=looksFor(p.gender).find(l=>src.includes('/'+l.key+'/'));
  const hat=(ids?.length?ids:look?.ids||[]).find(id=>id==='g25'||id==='g26')||'';
- const key=JSON.stringify([src,angle,p.gender,p.modelId,p.hair,p.height,p.weight,p.build,p.skin,ref,hat]);
- const original=personal?state.models?.find(m=>m.id===p.modelId)?.originalSettings:null;
- return {src,p,angle,personal,ref,hat,key,original};
+ const model=personal?state.models?.find(m=>m.id===p.modelId):null;
+ const key=JSON.stringify([src,angle,p.gender,p.modelId,p.hair,p.height,p.weight,p.build,p.skin,model?.headRevision||ref,hat]);
+ return {src,p,angle,personal,ref,hat,key,model,original:model?.originalSettings};
 }
 async function assemble(job,styleBody){
  const {src,p,angle,ref,personal}=job,assets=await index(),sex=p.gender==='여성'?'female':'male';
  const canonical=assets.heads['models__'+sex+'-'+(angle==='front'?'default':'fit-'+angle)];
- const studio=job.studio&&await studioBody(job.studio,angle);
+ const neutral=personal&&job.studio?.neutral;
+ const studio=job.studio&&!neutral&&await studioBody(job.studio,angle);
  const necklineSrc=studio?.look&&'/room/looks/'+studio.look+'/'+angle+'.webp';
  const neckline=necklineSrc&&assets.frames[necklineSrc];
  const donor=studio?(neckline||{hairInFront:p.gender==='여성'&&angle==='back'&&p.hair===hairChoices(p.gender)[0]}):assets.frames[src];
- const reference=personal||!donor?{...canonical,top:canonical.box[1],image:await imageFor(canonical)}:null;
+ const reference=!neutral&&!donor?{...canonical,top:canonical.box[1],image:await imageFor(canonical)}:null;
  let head;
  if(personal){
   if(!ref)throw Error('이 방향으로 저장된 모델 원본이 없어요.');
-  head=personalHead(registerSavedFace(await subject(ref,angle),reference,angle));
+  // Archived outfits already have a registered, single-person silhouette.
+  // Its nape supplies the rear anchor even for saves without a rear upload.
+  const archived=angle!=='front'&&!job.model?.views?.[angle];
+  const savedBox=archived?async()=>{
+   const original=await loadBitmap(ref),s=await subject(ref,angle);
+   const refHead={...canonical,top:canonical.box[1],image:await imageFor(canonical)};
+   const fit=registerSavedFace(s,refHead,angle),bottom=Math.round(fit.jaw);
+   const rows=s.rows.slice(s.top,bottom).filter(r=>r.width>0);
+   if(!rows.length)throw Error('모델 사진 조정에서 이 방향의 사진을 추가해 주세요.');
+   const left=Math.min(...rows.map(r=>r.l)),right=Math.max(...rows.map(r=>r.r));
+   const sx=original.width/s.canvas.width,sy=original.height/s.canvas.height;
+   return {x:left*sx,y:s.top*sy,width:(right-left+1)*sx,height:(bottom-s.top)*sy};
+  }:undefined;
+  head=await fittedPersonalHead(await storedHead(job.model,angle,ref,savedBox),canonical,p.gender,angle);
  }else{
   const part=assets.heads[headName(p,angle)];
   head={...part,image:await imageFor(part),top:part.box[1]};
  }
  let body,cap;
- if(donor){
+ if(neutral){
+  body={box:[0,0,W,H],image:await neutralBody(head),anchor:canonical.anchor};
+ }else if(donor){
   let photo=studio?studio.canvas:await stockBody(donor,src);
   if(neckline){
    // Changing trousers or shoes retains the original photograph through the
@@ -185,9 +183,7 @@ async function assemble(job,styleBody){
  }
  // One camera and floor for every outfit. The selected model owns every pixel of
  // the face. The body is registered at the jaw and floor with one continuous scale.
- const ratio=personal?(H*.958)/(head.anchor[2]-head.top):1;
- const at=personal?[W/2,H*.020+(head.anchor[1]-head.top)*ratio,H*.978]:
-  angle!=='front'&&head.file.startsWith('hair-')?canonical.anchor:head.anchor;
+ const at=!personal&&angle!=='front'&&head.file.startsWith('hair-')?canonical.anchor:head.anchor;
  const c=surface(W,H),ctx=c.getContext('2d');ctx.imageSmoothingQuality='high';
  const bodyWidth=!personal&&p.build==='듬직'?1.13:1;
  function dressedBody(){
@@ -195,18 +191,20 @@ async function assemble(job,styleBody){
   if(studio&&!neckline){ctx.beginPath();ctx.rect(0,at[1],W,H-at[1]);ctx.clip();}
   position(ctx,body,at,bodyWidth);ctx.restore();
  }
+ if(personal&&!neutral)ctx.drawImage(head.neck,...head.neckBox);
  if(!donor)position(ctx,body,at,bodyWidth);
- if(donor?.underlay){
+ if(!personal&&donor?.underlay){
   const backing=donor.underlay;
   position(ctx,{...backing,image:await imageFor(backing),anchor:canonical.anchor},at,bodyWidth);
  }
  if(donor?.hairInFront)dressedBody();
- position(ctx,head,at);
+ if(!personal)position(ctx,head,at);
  if(donor&&!donor.hairInFront)dressedBody();
  else if(body.collar){
   if(!personal){ctx.save();ctx.globalCompositeOperation='destination-out';position(ctx,body.trim,at,bodyWidth);ctx.restore();}
   position(ctx,body.collar,at,bodyWidth);
  }
+ if(personal)position(ctx,head,at);
  const hatId=job.hat||(cap?'g25':'');
  if(hatId){
   const scale=(at[2]-at[1])/(head.anchor[2]-head.anchor[1]);
@@ -226,6 +224,7 @@ export async function portraitSource(src,profile,angle,state,ids=[],card=false,s
  const full=()=>cached(finished,job.key+'|'+styleBody,()=>assemble(job,styleBody),8);
  return card?cached(thumbnails,job.key,async()=>cardPortrait(await full()),36):full();
 }
+export const personalBasePhoto=(profile,state,angle='front',hat='')=>portraitSource('',profile,angle,state,[],false,false,{neutral:true,hat});
 export function portraitImage(src,profile,angle,state,{ids=[],card=false,alt='',cls='',studio=null}={}){
  const id=String(++serial);queued.set(id,{src,profile:{...profile},angle,state,ids,card,studio});
  return '<img data-portrait="'+id+'" class="'+escapeHTML(cls)+'" alt="'+escapeHTML(alt)+'" draggable="false">';

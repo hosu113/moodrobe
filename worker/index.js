@@ -85,7 +85,14 @@ export default {async fetch(req,env){
  const url=new URL(req.url),path=url.pathname;
  if((req.method==='GET'||req.method==='HEAD')&&Object.hasOwn(roomAssets,path)){
   const asset=roomAssets[path], headers={'Content-Type':asset.type,'Cache-Control':'private, max-age=0, must-revalidate','X-Content-Type-Options':'nosniff'};
-  const bytes=req.method==='HEAD'?null:Uint8Array.from(atob(asset.data),c=>c.charCodeAt(0));
+  let bytes=null;
+  if(req.method!=='HEAD'){
+   if(typeof Uint8Array.fromBase64==='function')bytes=Uint8Array.fromBase64(asset.data);
+   else{
+    const decoded=atob(asset.data);bytes=new Uint8Array(decoded.length);
+    for(let i=0;i<decoded.length;i++)bytes[i]=decoded.charCodeAt(i);
+   }
+  }
   return new Response(bytes,{headers});
  }
  if(req.method==='GET'&&Object.hasOwn(designEditions,path)){
