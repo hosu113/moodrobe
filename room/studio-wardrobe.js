@@ -86,11 +86,22 @@ async function bodyFor(selection,angle){
   const inset=surface(560,1440),layer=inset.getContext('2d'),neck=angle==='front'?240:230;
   // Align the hem inside the jacket while preserving the original neck position.
   const sy=clamp((upper.hip[1]+8-neck)/Math.max(100,inner.hip[1]-neck),.7,1.55);
-  // Some profile openings sit forward of the standalone garment's chest.
-  // Register its fabric under that opening, preserving the jacket and hands.
-  layer.setTransform(1,0,0,sy,upper.innerOffsetX||0,neck*(1-sy));
+  const dy=neck*(1-sy);
+  layer.setTransform(1,0,0,sy,0,dy);
   draw(layer,shirt);
   layer.resetTransform();
+  if(upper.innerOffsetX){
+   // The side opening on the cardigan curves forward below the collar.
+   // Keep the photographed neckline, then shift the chest fabric continuously.
+   const start=330,end=422,offset=upper.innerOffsetX,shear=offset/(end-start);
+   layer.clearRect(0,start,560,1440-start);
+   layer.save();layer.beginPath();layer.rect(0,start,560,end-start);layer.clip();
+   layer.setTransform(1,0,shear*sy,sy,shear*(dy-start),dy);
+   draw(layer,shirt);layer.restore();
+   layer.save();layer.beginPath();layer.rect(0,end,560,1440-end);layer.clip();
+   layer.setTransform(1,0,0,sy,offset,dy);
+   draw(layer,shirt);layer.restore();
+  }
   layer.globalCompositeOperation='destination-in';
   draw(layer,opening);
   ctx.drawImage(inset,0,0);
