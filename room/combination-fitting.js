@@ -1,10 +1,9 @@
-import {personalStudioSelection} from './studio-wardrobe.js';
 import {personalReference,portraitImage} from './portrait.js';
 import {escapeHTML as esc, hairChoices, normalizeSrc, viewNames} from './common.js';
 import {getViews, photoKey, stockModel, personalModel} from './fitting.js';
 import {completeFit, ensureFit} from './fit-library.js';
 
-export function createCombinationFitting({state, catalog, dialog, isOpen, persist}) {
+export function createCombinationFitting({state, dialog, isOpen, persist}) {
   let session;
   const generating = new Set();
   const angles = Object.keys(viewNames);
@@ -19,6 +18,7 @@ export function createCombinationFitting({state, catalog, dialog, isOpen, persis
   }
 
   function wornPhotos(items, profile) {
+    if(personalModel(profile))return {};
     const archive = state.photos[photoKey(items, profile)] || {};
     const views = getViews(items, {...state, profile});
     const defaultHair = hairChoices(profile.gender)[0];
@@ -31,7 +31,7 @@ export function createCombinationFitting({state, catalog, dialog, isOpen, persis
   }
 
   function studio(items,profile,angle){
-    return personalModel(profile)&&personalReference(profile,angle,state)&&personalStudioSelection(items,profile,catalog(),angle);
+    return personalModel(profile)&&personalReference(profile,angle,state)&&{items};
   }
   function actionFor(items, gender) {
     const profile = profileFor(gender);
@@ -61,7 +61,7 @@ export function createCombinationFitting({state, catalog, dialog, isOpen, persis
     const tabs = available.length > 1 ? '<div class="gallery-tabs">'+available.map(a =>
       '<button type="button" class="chip" data-action="combo-fit-angle" data-value="'+a+'" aria-pressed="'+(angle===a)+'">'+viewNames[a]+'</button>').join('')+'</div>' : '';
     const progress = busy ? '<div class="combo-fit-status" role="status"><span class="combo-fit-spinner" aria-hidden="true"></span><strong>모델이 이 조합을 입은 사진을 만들고 있어요.</strong><p>완성된 앞·옆·뒤 사진은 이 브라우저에 저장돼요.</p></div>' : '';
-    const generateButton = !busy && available.length<angles.length ? '<button type="button" class="btn primary" data-action="combo-fit-ai">'+(error?'다시 생성하기':angle?'다른 방향도 만들기':'AI로 모델에 입혀보기')+' · 크레딧 사용</button>' : '';
+    const generateButton = personalModel(profile)&&available.length<angles.length?'<p>다른 방향은 나에서 해당 방향의 전신 사진을 추가해 주세요.</p>':!busy && available.length<angles.length ? '<button type="button" class="btn primary" data-action="combo-fit-ai">'+(error?'다시 생성하기':angle?'다른 방향도 만들기':'AI로 모델에 입혀보기')+' · 크레딧 사용</button>' : '';
     dialog('combo-fitting', '조합 입어보기', photo+tabs+progress+
       (error?'<p role="alert" class="error">'+esc(error)+'</p>':'')+
       '<p class="combo-fit-names">'+esc(names)+'</p>'+generateButton,

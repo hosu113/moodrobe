@@ -307,7 +307,6 @@ img[data-portrait]:not([src]){visibility:hidden}
 .model-upload-preview[hidden]{display:none}
 .profile-stage .fit-figure{position:absolute;inset:1.5% 3% 8%;width:94%;height:90.5%}
 .studio-camera-link{position:absolute;right:1rem;bottom:1rem;z-index:2}
-.model-space .fit-directions{left:auto;right:.65rem}
 .model-picker .btn{white-space:nowrap}
 .model-camera{display:grid;gap:.6rem;margin:.8rem 0}
 .model-camera .model-progress{margin:0}

@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFile} from 'node:fs/promises';
-import {bottomPlacement,personalStudioSelection,studioSelection} from '../room/studio-wardrobe.js';
+import {bottomPlacement,studioSelection} from '../room/studio-wardrobe.js';
 
 const room=new URL('../room/',import.meta.url);
 const getJSON=async path=>JSON.parse(await readFile(new URL(path,room),'utf8'));
@@ -100,17 +100,5 @@ test('inner view retains the chosen shirt and private garments use their own fit
  const base=['g06','g10','g16','g24','g26'].map(id=>catalog.get(id));
  assert.deepEqual(studioSelection(base,profile,catalog,true),{outer:'',top:'g10',bottom:'g16',shoe:'g24',hat:'g26'});
  assert.equal(studioSelection([...base,{id:'mine',cat:'가방'}],profile,catalog),null);
- assert.deepEqual(studioSelection(base,{...profile,modelId:'my-model'},catalog),studioSelection(base,profile,catalog));
-});
-
-test('a personal shirt uses its own directional photograph inside the selected studio jacket',()=>{
- const shirt={id:'mine',cat:'상의',name:'차콜 후드',img:'/room/closet/g12.webp',photos:[]};
- const outfit=[catalog.get('g05'),shirt,catalog.get('g16'),catalog.get('g21')];
- const p={...profile,gender:'남성',modelId:'personal'};
- const front=personalStudioSelection(outfit,p,catalog,'front');
- assert.equal(front.productTop.src,shirt.img);
- assert.equal(front.outer,'g05');
- assert.equal(front.bottom,'g16');
- assert.equal(personalStudioSelection(outfit,p,catalog,'back'),null);
- assert.equal(personalStudioSelection(outfit,p,catalog,'front',true),null);
+ assert.equal(studioSelection(base,{modelId:'my-model'},catalog),null);
 });
