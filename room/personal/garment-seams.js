@@ -64,11 +64,32 @@ export function registerCollar(layer,pose,angle,open){
 
 // Join an open collar, cropped shirt or trouser hem only where the uploaded
 // photograph shows a continuous body between the two fabric edges.
-export function joinGarmentSeams(ctx,person,pose){
+export function joinGarmentSeams(ctx,person,pose,angle='front'){
  const {w,h,length,origin,hips,face,sides,raw}=pose;
  const frame=ctx.getImageData(0,0,w,h),out=frame.data;
  const skin=person.skin.getContext('2d',{willReadFrequently:true}).getImageData(0,0,w,h).data;
  const neckX=(face.x+face.w/2+origin.x)/2;
+ if(angle!=='front'){
+  const radius=Math.max(face.w*.72,Math.abs(sides[0].shoulder.x-sides[1].shoulder.x)*.64);
+  const top=Math.max(0,Math.floor(face.y+face.h*.88)),bottom=Math.min(h-1,Math.ceil(origin.y+length*.18));
+  // Use the garment's first visible fold to continue its surface along the
+  // wearer's sloping shoulders. A square extrusion of the nape leaves thin
+  // vertical strips in this area, especially in a low-cut rear view.
+  for(let x=Math.max(0,Math.floor(neckX-radius));x<Math.min(w,neckX+radius);x++){
+   let next=-1;
+   for(let y=bottom;y>=top;y--){
+    const k=4*(y*w+x);
+    if(out[k+3]>=115){next=y;continue;}
+    if(raw[k+3]<80){next=-1;continue;}
+    if(next<0||next-y>length*.16)continue;
+    const sample=4*(Math.min(bottom,next+Math.floor((next-y)*.40))*w+x);
+    const edge=out[sample+3]>=145?sample:4*(next*w+x);
+    const a=out[k+3]/255;
+    for(let c=0;c<3;c++)out[k+c]=out[k+c]*a+out[edge+c]*(1-a);
+    out[k+3]=Math.max(out[k+3],raw[k+3]);
+   }
+  }
+ }
  const waistWidth=Math.max(length*.22,Math.abs(sides[0].hip.x-sides[1].hip.x)*.74);
  const bands=[
   {x:neckX,r:face.w*.62,top:face.y+face.h*.55,bottom:origin.y+length*.20,limit:length*.28,region:'neck'},

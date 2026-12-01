@@ -521,7 +521,7 @@ export async function dressPerson(person,items=[],angle='front'){
  if(!covered.upper||!covered.lower)
   ctx.drawImage(sourceUnderlay(person,{top:shirt,bottom:pants,outer:jacket},covered),0,0);
  ctx.drawImage(person.skin,0,0);
- neckUnderlay(ctx,person,pose,openShoulder,angle);
+ neckUnderlay(ctx,person,pose,openShoulder||(!jacket&&angle!=='front'&&shirt.sleeve==='short'),angle);
  const hem=(pants.kind||bottom.kind||'')+' '+bottom.name;
  for(const s of [...pose.sides].sort((a,b)=>b.ankle.z-a.ankle.z)){
   if(/쇼츠|반바지|short|치마|스커트|skirt/i.test(hem)&&!pose.exposed(s.knee,s.ankle))
@@ -548,7 +548,7 @@ export async function dressPerson(person,items=[],angle='front'){
  skinDetails(ctx,person,pose,!!cap);
  if(person.head)ctx.drawImage(person.head,0,0);
  if(cap)await headwear(ctx,pose,person,hat,cap,angle);
- joinGarmentSeams(ctx,person,pose);
+ joinGarmentSeams(ctx,person,pose,angle);
  preserveFace(ctx,person,pose,angle,!!cap);
  return canvas;
 }
