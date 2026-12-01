@@ -5,6 +5,7 @@ import {personalReference,portraitSource} from '../room/portrait.js';
 import {bodySource,registeredFigure} from '../room/personal-body.js';
 import {studioSelection} from '../room/studio-wardrobe.js';
 import {joinGarmentSeams} from '../room/personal/garment-seams.js';
+import {isolate} from '../room/photo-cutout.js';
 
 const profile={modelId:'mine',gender:'남성'};
 test('a replacement photograph is used in the editor preview before the draft is saved',()=>{
@@ -36,7 +37,7 @@ test('a saved outfit or head-only record cannot supply a missing personal body v
  assert.equal(studioSelection([{id:'shirt'}],profile,new Map()),null);
 });
 test('an existing prepared body view is reused only with its registered source photograph',async()=>{
- const prepared={revision:2,selection:'',sourceHash:createHash('sha256').update('photo').digest('hex'),headBox:{x:.4,y:.05,width:.18,height:.13}};
+ const prepared={revision:3,selection:'',sourceHash:createHash('sha256').update('photo').digest('hex'),headBox:{x:.4,y:.05,width:.18,height:.13}};
  const m={img:'photo',figures:{front:prepared,back:prepared}};
  assert.equal(await registeredFigure(m,'front'),prepared);
  assert.throws(()=>registeredFigure(m,'back'),/전신 사진/);
@@ -47,4 +48,14 @@ test('an existing prepared body view is reused only with its registered source p
  m.views.front='photo';
  m.subjectBoxes={front:{x:1,y:2,width:30,height:40}};
  await assert.rejects(registeredFigure(m,'front'),/Image|document|사진/);
+});
+test('an unzipped product retains both matching front panels and excludes detached labels',()=>{
+ const width=60,height=70,data=new Uint8ClampedArray(width*height*4);
+ const fill=(x0,x1,y0,y1)=>{for(let y=y0;y<y1;y++)for(let x=x0;x<x1;x++)data[4*(y*width+x)+3]=255;};
+ fill(8,26,6,65);fill(34,52,9,64);fill(1,5,1,6);
+ const result=isolate({width,height,data},'outer');
+ assert.equal(result.mask[width*33+17],1);
+ assert.equal(result.mask[width*33+42],1);
+ assert.equal(result.mask[width*33+30],0);
+ assert.equal(result.mask[width*3+3],0);
 });

@@ -41,7 +41,11 @@ function skeleton(person,angle){
    if(n>=length*.022)rows.push({t,across:x/n,count:n});
   }
   const first=rows[0];
-  if(first&&first.t>1)s.wrist={...s.wrist,...add(add(s.wrist,axis,first.t+length*.016),cross,first.across*.75)};
+  if(first&&first.t>1){
+   const contact=rows.filter(row=>row.t<=first.t+length*.052);
+   const center=contact.reduce((sum,row)=>sum+row.across*row.count,0)/contact.reduce((sum,row)=>sum+row.count,0);
+   s.wrist={...s.wrist,...add(add(s.wrist,axis,first.t+length*.017),cross,center)};
+  }
  }
  const knee=mid(sides[0].knee,sides[1].knee),spine=dir(shoulder,hip),cross=sideOf(spine);
  // The native photograph already contains the wearer's neck. Its lowest
@@ -69,7 +73,7 @@ function skeleton(person,angle){
    }
   }
  }
- return {w,h,flip,sides,shoulder,hip,knee,spine,cross,length,thickness,angle,points,neckDepth};
+ return {w,h,flip,sides,shoulder,hip,knee,spine,cross,length,thickness,angle,points,neckDepth,photo,skin};
 }
 function familiarPose(t,upper){
  const {sides,length,angle}=t;
@@ -113,7 +117,16 @@ function sourceFrame(material,angle){
    for(let a=-4;a<=4;a++)if(opaque(add(sample,n,a*length*.009)))solid++;
    if(solid>=4){end=v;started=true;missing=0}else if(started&&++missing>3)break;
   }
-  if(end!==undefined&&end>-.175*length)S.wrist=add(S.wrist,axis,end);
+  if(end!==undefined&&end>-.175*length){
+   const q=add(S.wrist,axis,end-length*.030),edges=[];
+   for(const sign of [-1,1]){
+    let reach=0;
+    for(let a=0;a<length*.12;a++)if(opaque(add(q,n,sign*a)))reach=a;else if(reach>0)break;
+    edges.push(reach);
+   }
+   const center=clamp((edges[1]-edges[0])*.5,-length*.046,length*.046);
+   S.wrist=add(add(S.wrist,axis,end),n,center);
+  }
   // Some long cargo cuffs finish above the generic studio ankle marker.
   // Use their real photographed hem so the transplanted trouser still meets
   // the wearer's ankle. A short or skirt has no material in this window.
@@ -194,6 +207,16 @@ function mapping(material,t,upper,innerTop){
   if(!side){
    const sourceWidth=len(s.sides[0].shoulder,s.sides[1].shoulder);
    weight*=smooth((Math.abs(x)/Math.max(1,sourceWidth*.5)-.61)/.33);
+   // Below the elbow the sleeve and the body panels can touch in the
+   // catalog shot. Anchor the latter to the wearer's waist, otherwise their
+   // hem follows the lower wrist and splits into two downward wings.
+   const arm=s.sides[choice.i],near=choice.along<1?arm.shoulder:arm.elbow;
+   const far=choice.along<1?arm.elbow:arm.wrist;
+   const u=clamp((q.y-near.y)/(far.y-near.y||1),0,1);
+   const sleeveX=blend(near.x,far.x,u),inward=choice.i?-1:1;
+   const towardCenter=(q.x-sleeveX)*inward/s.length;
+   const inSleeve=smooth((.090-towardCenter)/.047);
+   weight*=blend(1,inSleeve,smooth((v-.44)/.31));
   }
   return mid(body,choice.point,weight);
  };
@@ -277,6 +300,79 @@ function meetNeck(photo,person,t){
  }
  ctx.putImageData(frame,0,0);return photo;
 }
+function registerFrontShoulders(layer,t){
+ if(t.angle!=='front')return layer;
+ const {w,h,photo,skin,length,shoulder}=t;
+ const ctx=layer.getContext('2d',{willReadFrequently:true}),pixels=ctx.getImageData(0,0,w,h).data;
+ const span=Math.abs(t.sides[1].shoulder.x-t.sides[0].shoulder.x)*.5;
+ const ears=Math.abs(t.points[7].x-t.points[8].x),inner=clamp(ears*.54,length*.10,span*.63);
+ const y0=Math.max(1,Math.floor(shoulder.y-length*.33)),y1=Math.min(h-1,Math.ceil(shoulder.y+length*.25));
+ const x0=Math.max(0,Math.floor(shoulder.x-span*1.48)),x1=Math.min(w-1,Math.ceil(shoulder.x+span*1.48));
+ const offsets=new Float32Array(w),top=Math.max(0,Math.floor(shoulder.y-length*.35));
+ const end=Math.min(h,Math.ceil(shoulder.y+length*.46));
+ for(let x=x0;x<=x1;x++){
+  const u=Math.abs(x-shoulder.x);
+  if(u<inner*.90)continue;
+  let source=-1,cloth=-1;
+  for(let y=y0;y<=y1;y++){
+   const k=(y*w+x)*4;
+   if(cloth<0&&pixels[k+3]>132)cloth=y;
+   // Identify the photographed top-of-shoulder contour, excluding face
+   // and neck skin, loose hair and the torso's interior.
+   if(source<0&&photo[k+3]>135&&skin[k+3]<74&&photo[k-4*w+3]<139)source=y;
+   if(source>=0&&cloth>=0)break;
+  }
+  if(source<0||cloth<0)continue;
+  const feather=smooth((u-inner*.80)/(inner*.25))*smooth((span*1.48-u)/(span*.31));
+  offsets[x]=clamp(cloth-source+.5,-length*.035,length*.12)*(end-top)/(end-cloth)*feather;
+ }
+ const out=surface(w,h),dest=out.getContext('2d');
+ dest.drawImage(layer,0,end,w,h-end,0,end,w,h-end);
+ for(let x=0;x<w;x++){
+  let offset=0,weight=0;
+  for(let j=-3;j<=3;j++){const k=4-Math.abs(j);offset+=(offsets[clamp(x+j,0,w-1)]||0)*k;weight+=k;}
+  const lift=offset/weight;
+  dest.drawImage(layer,x,0,1,top,x,0,1,top-lift);
+  dest.drawImage(layer,x,top,1,end-top,x,top-lift,1,end-top+lift);
+ }
+ return out;
+}
+function shadeClothOnPerson(layer,t){
+ const {w,h,length,photo,skin}=t,ctx=layer.getContext('2d',{willReadFrequently:true});
+ const y0=Math.max(0,Math.floor(t.shoulder.y-length*.32));
+ const y1=Math.min(h,Math.ceil(Math.max(t.hip.y+length*1.2,...t.sides.map(s=>s.wrist.y+length*.06))));
+ if(y1<=y0)return layer;
+ const color=ctx.getImageData(0,y0,w,y1-y0),dst=color.data;
+ const stride=w+1,rows=y1-y0+1,sum=new Float64Array(rows*stride),count=new Float32Array(rows*stride);
+ // Only a broad, colourless illumination field is taken from the uploaded
+ // fabric. Its logos, print, trim and skin pixels cannot replace this item.
+ for(let y=y0;y<y1;y++){
+  let s=0,n=0;
+  for(let x=0;x<w;x++){
+   const i=(y*w+x)*4,at=(y-y0+1)*stride+x+1;
+   if(photo[i+3]>190&&skin[i+3]<72){s+=Math.log(16+photo[i]*.26+photo[i+1]*.60+photo[i+2]*.14);n++;}
+   sum[at]=sum[at-stride]+s;count[at]=count[at-stride]+n;
+  }
+ }
+ const value=(table,l,r,a,b)=>table[b*stride+r]-table[b*stride+l]-table[a*stride+r]+table[a*stride+l];
+ const r=Math.max(4,Math.round(length*.071)),across=Math.max(r*3,Math.round(length*.46));
+ for(let y=0;y<y1-y0;y++){
+  const a=Math.max(0,y-r),b=Math.min(rows-1,y+r+1);
+  const spine=mid(t.shoulder,t.hip,clamp((y+y0-t.shoulder.y)/(t.hip.y-t.shoulder.y),0,1));
+  const center=t.flip?w-spine.x:spine.x,l=Math.max(0,Math.floor(center-across)),u=Math.min(w,Math.ceil(center+across));
+  const weight=value(count,l,u,a,b);if(weight<(u-l)*(b-a)*.33)continue;
+  const ambient=value(sum,l,u,a,b)/weight;
+  for(let x=0;x<w;x++){
+   const i=(y*w+x)*4;if(!dst[i+3])continue;
+   const lo=Math.max(0,x-r),hi=Math.min(w,x+r+1),n=value(count,lo,hi,a,b);
+   const coverage=n/((hi-lo)*(b-a));if(coverage<.20)continue;
+   const local=value(sum,lo,hi,a,b)/n;
+   const gain=1+clamp((local-ambient)*.29,-.105,.075)*smooth((coverage-.20)/.56);
+   for(let ch=0;ch<3;ch++)dst[i+ch]*=gain;
+  }
+ }
+ ctx.putImageData(color,0,y0);return layer;
+}
 let studioIndex;
 const extras=new Map();
 async function auxiliary(file,box){
@@ -290,17 +386,34 @@ async function auxiliary(file,box){
 async function insideShell(top,shell,t,jacket,shirt,outerItem,topItem){
  const canvas=surface(t.w,t.h),ctx=canvas.getContext('2d');
  const data=await(studioIndex??=fetch('/room/studio-fit/index.json').then(r=>r.json()).catch(e=>{studioIndex=null;throw e}));
- const name=data.outers[outerItem.id],opening=data.shell[name]?.[t.angle]?.opening;
- if(opening){
+ const name=data.outers[jacket.templateId||outerItem.id],opening=data.shell[name]?.[t.angle]?.opening;
+ if(jacket.openingImage||opening){
   // This is the photographed jacket's exact inner opening, including the
   // curved lapels. Warp the aperture using the same joints as its shell so
   // the shirt cannot peek around the shoulder or form a rectangle at the neck.
-  const aperture=await auxiliary('opening-'+name+'-'+t.angle,opening);
+  const aperture=jacket.openingImage?{image:jacket.openingImage,box:jacket.box}:await auxiliary('opening-'+name+'-'+t.angle,opening);
   const cut=warp(aperture,t,true,false,jacket);
   ctx.drawImage(top,0,0);ctx.globalCompositeOperation='destination-in';ctx.drawImage(cut,0,0);ctx.globalCompositeOperation='source-over';
+  // A lapel throws a narrow contact shadow on the shirt underneath. Follow
+  // the real shell alpha, so both the open placket and a zipped collar use
+  // their pictured shapes without a drawn outline around either garment.
+  const {w,h,length}=t,radius=Math.max(2,Math.ceil(length*.040));
+  const cloth=ctx.getImageData(0,0,w,h),d=cloth.data,s=shell.getContext('2d',{willReadFrequently:true}).getImageData(0,0,w,h).data;
+  for(let y=0;y<h;y++){
+   for(const step of [1,-1]){
+    let gap=radius;
+    for(let x=step===1?0:w-1;x>=0&&x<w;x+=step){
+     const i=(y*w+x)*4;if(s[i+3]>158){gap=0;continue;}
+     if(++gap>=radius||!d[i+3])continue;
+     const shade=1-.16*(1-gap/radius)**1.6;
+     for(let c=0;c<3;c++)d[i+c]*=shade;
+    }
+   }
+  }
+  ctx.putImageData(cloth,0,0);
  }
  ctx.drawImage(shell,0,0);
- if(shirt&&topItem.id==='g12'&&data.hood[t.angle]){
+ if(shirt&&(topItem.id==='g12'||shirt.templateId==='g12')&&data.hood[t.angle]){
   const hood=await auxiliary('hood-g12-'+t.angle,data.hood[t.angle].box);
   const source=surface(hood.image.width,hood.image.height),g=source.getContext('2d');
   // The body-worn hood's own silhouette and skin-free woven surface can sit
@@ -328,13 +441,14 @@ export async function wornGarments(person,items=[],angle='front',{underlay}={}){
  const layer=surface(t.w,t.h),ctx=layer.getContext('2d');if(underlay)ctx.drawImage(underlay,0,0);
  if(hasLower){layer.lower=warp(pants,t,false);ctx.drawImage(layer.lower,0,0)}
  const shell=jacket&&warp(jacket,t,true);
- if(partial)layer.overlayOuter=flatTop=>insideShell(flatTop,shell,t,jacket,null,outer,top);
+ const fittedUpper=upper=>shadeClothOnPerson(registerFrontShoulders(upper,t),t);
+ if(partial)layer.overlayOuter=async flatTop=>fittedUpper(await insideShell(flatTop,shell,t,jacket,null,outer,top));
  if(hasUpper){
   const fitted=warp(shirt,t,true,true);
   // The exposed upper back of a scoop-neck top is wider than the nape.
   // Raising just the central columns here would give it a square tab.
   const shirtLayer=angle==='front'?meetNeck(fitted,person,t):fitted;
-  layer.upper=jacket?await insideShell(shirtLayer,shell,t,jacket,shirt,outer,top):shirtLayer;ctx.drawImage(layer.upper,0,0);
+  layer.upper=fittedUpper(jacket?await insideShell(shirtLayer,shell,t,jacket,shirt,outer,top):shirtLayer);ctx.drawImage(layer.upper,0,0);
  }
  layer.covered={upper:hasUpper,lower:hasLower};
  return layer;

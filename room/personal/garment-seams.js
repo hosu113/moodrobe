@@ -64,7 +64,7 @@ export function registerCollar(layer,pose,angle,open){
 
 // Join an open collar, cropped shirt or trouser hem only where the uploaded
 // photograph shows a continuous body between the two fabric edges.
-export function joinGarmentSeams(ctx,person,pose,angle='front'){
+export function joinGarmentSeams(ctx,person,pose,angle='front',boots=false){
  const {w,h,length,origin,hips,face,sides,raw}=pose;
  const frame=ctx.getImageData(0,0,w,h),out=frame.data;
  const skin=person.skin.getContext('2d',{willReadFrequently:true}).getImageData(0,0,w,h).data;
@@ -90,7 +90,9 @@ export function joinGarmentSeams(ctx,person,pose,angle='front'){
    }
   }
  }
- const waistWidth=Math.max(length*.22,Math.abs(sides[0].hip.x-sides[1].hip.x)*.74);
+ // Follow the pelvis itself. Outside it the space between a cuff and the
+ // trouser leg is open, even if the original photo had wider trousers there.
+ const waistWidth=Math.max(length*(angle==='side'?.17:.15),Math.abs(sides[0].hip.x-sides[1].hip.x)*.58);
  const bands=[
   {x:neckX,r:face.w*.62,top:face.y+face.h*.55,bottom:origin.y+length*.20,limit:length*.28,region:'neck'},
   {x:hips.x,r:waistWidth,top:origin.y+length*.42,bottom:hips.y+length*.29,limit:length*.35,region:'waist'},
@@ -112,7 +114,7 @@ export function joinGarmentSeams(ctx,person,pose,angle='front'){
      if(continuous)for(let q=above+4*w;q<k;q+=4*w){
       // The ankle may show the actual sock. Elsewhere, uncovered skin
       // comes from this photo and concealed areas continue the chosen cloth.
-      const fromPhoto=b.region==='ankle'||skin[q+3]>=135||b.region==='waist';
+      const fromPhoto=b.region==='ankle'?!boots:skin[q+3]>=135;
       const edge=k;
       const opacity=raw[q+3]/255,existing=out[q+3]/255;
       const a=existing+opacity*(1-existing);

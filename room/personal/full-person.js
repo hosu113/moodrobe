@@ -335,6 +335,65 @@ function cleanSkinIslands(mask,w,h,j){
   if(n<(hand?Math.max(2,h*h*.000035):minimum))for(let i=0;i<n;i++)mask[queue[i]]=0;
  }
 }
+function trimHandClothing(skin,body,raw,w,h,j){
+ const initial=skin.slice(),step=Math.max(1,Math.round(h/650));
+ const directions=[[-1,0],[1,0],[0,-1],[0,1],[-.707,-.707],[.707,-.707],[-.707,.707],[.707,.707]];
+ const valid=(x,y)=>x>=0&&x<w&&y>=0&&y<h;
+ for(const [wrist,pinky,index] of [[15,17,19],[16,18,20]]){
+  if(j[wrist].visibility<.28)continue;
+  const points=[wrist,pinky,index].map(k=>({x:j[k].x*w,y:j[k].y*h}));
+  const margin=h*.035;
+  const x0=Math.max(0,Math.floor(Math.min(...points.map(p=>p.x))-margin)),x1=Math.min(w-1,Math.ceil(Math.max(...points.map(p=>p.x))+margin));
+  const y0=Math.max(0,Math.floor(Math.min(...points.map(p=>p.y))-margin)),y1=Math.min(h-1,Math.ceil(Math.max(...points.map(p=>p.y))+margin));
+  for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){
+   const i=y*w+x;
+   if(initial[i]<.02||body[i]<.62)continue;
+   let near=Infinity,keep=1;
+   for(const [dx,dy] of directions){
+    // Only use an observed garment edge next to the hand. A finger crease
+    // inside solid skin or the outer silhouette needs no additional trim.
+    for(let k=step;k<=Math.min(4*step,near+step*.4);k+=step){
+     const xx=Math.round(x+k*dx),yy=Math.round(y+k*dy);
+     if(!valid(xx,yy))break;
+     const o=yy*w+xx;
+     if(body[o]<.70)break;
+     if(initial[o]>.09)continue;
+     const bx=Math.round(x-dx*(k+2*step)),by=Math.round(y-dy*(k+2*step));
+     if(!valid(bx,by)||initial[by*w+bx]<.78)break;
+     const inside=(by*w+bx)*4,out=o*4,p=i*4;
+     const fr=raw[inside]-raw[out],fg=raw[inside+1]-raw[out+1],fb=raw[inside+2]-raw[out+2];
+     const r=raw[p]-raw[out],g=raw[p+1]-raw[out+1],b=raw[p+2]-raw[out+2],d=fr*fr+fg*fg+fb*fb;
+     if(d<3200)break;
+     const a=(r*fr+g*fg+b*fb)/d;
+     const residual=(r-a*fr)**2+(g-a*fg)**2+(b-a*fb)**2;
+     // A hand can cast a narrow contact shadow on adjacent trousers, which
+     // makes the first cloth pixel darker than the unobstructed sample.
+     const min=k<=2*step?-.64:-.14;
+     if(a<min||a>1.10||residual>Math.min(720,d*.075+45))break;
+     if(k<near){near=k;keep=1;}
+     keep=Math.min(keep,unit((a-.43)/.49));
+     break;
+    }
+   }
+   skin[i]*=keep;
+  }
+  // A small fleck can remain outside a newly cleared trouser edge.
+  // Retain every contour joined to the hand and remove only isolated dots.
+  const neighbours=i=>[i-w,i-1,i+1,i+w].filter(k=>skin[k]>.32);
+  const flecks=[];
+  for(let y=y0;y<=y1;y++)for(let x=x0;x<=x1;x++){
+   const i=y*w+x;
+   if(skin[i]<=.32||![i-w,i-1,i+1,i+w].some(k=>initial[k]-skin[k]>.35))continue;
+   const part=new Set([i]),limit=3*step*step;
+   for(const k of part){
+    for(const n of neighbours(k))part.add(n);
+    if(part.size>limit)break;
+   }
+   if(part.size<=limit)flecks.push(...part);
+  }
+  for(const i of flecks)skin[i]=0;
+ }
+}
 function trimNeckline(skin,body,raw,w,h,j,box,angle){
  const hh=box.height*h,hw=box.width*w,cx=(box.x+box.width/2)*w;
  const eyes=(j[2].y+j[5].y)*h/2,mouth=(j[9].y+j[10].y)*h/2;
@@ -585,6 +644,7 @@ export async function extractPerson(image,{headBox,angle='front'}={}){
  const feet=alignFeet(normalized,matte,cw,ch,angle);
  for(let i=0;i<matte.length;i++)skinMatte[i]=matte[i]*sp[i];
  cleanSkinIslands(skinMatte,cw,ch,normalized);
+ trimHandClothing(skinMatte,matte,raw,cw,ch,normalized);
  const normalizedHead={x:(head.headBox.x-crop.x)/crop.width,y:(head.headBox.y-crop.y)/crop.height,width:head.headBox.width/crop.width,height:head.headBox.height/crop.height};
  trimNeckline(skinMatte,matte,raw,cw,ch,normalized,normalizedHead,angle);
  const canvas=pixelAlpha(raw,cw,ch,matte),skin=pixelAlpha(raw,cw,ch,skinMatte),headLayer=surface(cw,ch);

@@ -4,7 +4,7 @@ import {cached,loadBitmap,surface} from './photo-cutout.js';
 // just the three mattes alongside the original, so reloading never needs a
 // second lossy encode of someone's face, hands or shoes.
 const prepared=new WeakMap(),decoded=new WeakMap(),renders=new WeakMap();
-const revision=2;
+const revision=3;
 export const bodySource=(model,angle)=>model?.views?.[angle]||(angle==='front'?model?.img:'');
 
 const selectionKey=box=>box?JSON.stringify([box.x,box.y,box.width,box.height]):'';

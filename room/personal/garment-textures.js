@@ -73,7 +73,7 @@ function garmentBounds(image){
  return count>w*h*.013?[left,top,right-left+1,bottom-top+1]:null;
 }
 async function isolateUploaded(src,cat){
- const isolated=await productCutout(src);
+ const isolated=await productCutout(src,cat==='아우터'?'outer':cat==='상의'?'top':false);
  // A person wearing a photographed product must never become the model
  // texture. Detect human material locally, then retain only clothing pixels.
  const photo=await loadBitmap(src),scale=Math.min(1,480/Math.max(photo.width,photo.height));
@@ -168,7 +168,7 @@ async function prepare(item,a){
  const data=await index(),id=item.id,stockPath=stockRoot+id+'.webp';
  const front=sourceFor(item,'front'),stock=!front||front===stockPath;
  const directed=a==='front'?'':sourceFor(item,a);
- let image,inferred=false,singleLeg=false,source='product';
+ let image,originalProduct,inferred=false,singleLeg=false,source='product';
  const upper=['상의','아우터'].includes(item.cat),hood=/hood|후드|후디/i.test((item.kind||'')+' '+item.name);
  const collar=stock&&data.neckline[id]||uploadCollar(item);
  if(stock&&!directed&&facefreeShoes.has(id)){
@@ -193,6 +193,7 @@ async function prepare(item,a){
   const src=directed||front;
   if(!src)throw Error('피팅에 쓸 상품 사진을 등록해 주세요.');
   image=await isolateUploaded(src,item.cat);
+  if(upper)originalProduct=image;
   if(upper&&!directed){
    image=openCollar(image,collar);
    if(hood)image=fittedHood(image);
@@ -206,7 +207,7 @@ async function prepare(item,a){
  const sleeve=sleeves(item),zones=geometry(item,sleeve);
  const [l,r,dep]=collar;
  const neckline=[(l+r)/2,l,r,hood&&a!=='back'?dep*.48:dep];
- return {image,zones,neckline,sleeve,singleLeg,kind:item.kind||item.cat,
+ return {image,originalProduct,zones,neckline,sleeve,singleLeg,kind:item.kind||item.cat,
   openFront:item.cat==='아우터'&&a==='front',inferred,source};
 }
 export function garmentTexture(item,angle='front'){

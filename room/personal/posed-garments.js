@@ -386,13 +386,15 @@ function footwear(ctx,pose,s,texture,person,original,angle){
  if(bounds.b<=bounds.y||bounds.r<=bounds.x){bounds.x=center.x-size*.53;bounds.r=center.x+size*.53;bounds.y=top;bounds.b=bottom;}
  // Low shoes show part of the wearer's own ankle or sock. Trace it between
  // the photographed shin and instep so a higher trouser hem stays connected.
- const shin=unit(s.ankle,s.knee),across=normal(shin);
- const ankleWidth=pose.breadth(s.ankle,shin,l*.062);
- const shinEnd=offset(s.ankle,shin,l*.13),instep=mid(s.ankle,mid(heel,nose),.47);
- const bridge=[offset(shinEnd,across,-ankleWidth),offset(shinEnd,across,ankleWidth),
-  offset(instep,across,ankleWidth*.78),offset(instep,across,-ankleWidth*.78)];
- ctx.save();ctx.beginPath();bridge.forEach((q,i)=>ctx[i?'lineTo':'moveTo'](q.x,q.y));
- ctx.closePath();ctx.clip();ctx.drawImage(person.canvas,0,0);ctx.restore();
+ if(texture.kind!=='boots'){
+  const shin=unit(s.ankle,s.knee),across=normal(shin);
+  const ankleWidth=pose.breadth(s.ankle,shin,l*.062);
+  const shinEnd=offset(s.ankle,shin,l*.13),instep=mid(s.ankle,mid(heel,nose),.47);
+  const bridge=[offset(shinEnd,across,-ankleWidth),offset(shinEnd,across,ankleWidth),
+   offset(instep,across,ankleWidth*.78),offset(instep,across,-ankleWidth*.78)];
+  ctx.save();ctx.beginPath();bridge.forEach((q,i)=>ctx[i?'lineTo':'moveTo'](q.x,q.y));
+  ctx.closePath();ctx.clip();ctx.drawImage(person.canvas,0,0);ctx.restore();
+ }
  if(angle==='side'){
   const extent=Math.max(bounds.r-bounds.x,distance(s.knee,s.ankle)*.50);
   if(nose.x<heel.x){bounds.r=Math.max(bounds.r,heel.x+l*.035);bounds.x=bounds.r-extent}
@@ -401,6 +403,10 @@ function footwear(ctx,pose,s,texture,person,original,angle){
  }
  const dx=nose.x-heel.x,flip=texture.toeDirection==='right'?dx<0:dx>0;
  ctx.save();ctx.translate(flip?bounds.r:bounds.x,bounds.y);
+ if(angle!=='side'){
+  const h=Math.max(1,bounds.b-bounds.y),turn=clamp(dx/h*.62,-.20,.20);
+  ctx.transform(1,0,turn,1,-h*turn*.46,0);
+ }
  if(flip)ctx.scale(-1,1);
  ctx.drawImage(image,0,0,bounds.r-bounds.x+1,bounds.b-bounds.y+1);ctx.restore();
 }
@@ -449,14 +455,7 @@ async function headwear(ctx,pose,person,item,texture,angle){
  else ctx.drawImage(texture.image,x,y,wide,height);
  ctx.restore();
 }
-function skinDetails(ctx,person,pose,hat){
- // Keep face, hair and hand texture from this camera's photograph. Only
- // the corresponding skin mask can occlude the replacement sleeves.
- const f=pose.face,eye=mid(pose.pts[2],pose.pts[5]);
- ctx.save();ctx.beginPath();
- const top=hat?Math.min(eye.y-.09*f.h,f.y+f.h*.65):Math.max(0,f.y-f.h*.12);
- ctx.rect(f.x-f.w*.14,top,f.w*1.28,f.y+f.h*1.15-top);
- ctx.clip();ctx.drawImage(person.skin,0,0);ctx.restore();
+function hands(ctx,person,pose){
  for(const s of pose.sides){
   const along=unit(s.elbow,s.wrist),across=normal(along),l=pose.length;
   const q=offset(s.wrist,along,-l*.024);
@@ -545,10 +544,10 @@ export async function dressPerson(person,items=[],angle='front'){
  }
  finishMesh(ctx);
  if(bag)bagOnPerson(ctx,pose,bag,accessory,angle);
- skinDetails(ctx,person,pose,!!cap);
+ hands(ctx,person,pose);
  if(person.head)ctx.drawImage(person.head,0,0);
  if(cap)await headwear(ctx,pose,person,hat,cap,angle);
- joinGarmentSeams(ctx,person,pose,angle);
+ joinGarmentSeams(ctx,person,pose,angle,foot.kind==='boots');
  preserveFace(ctx,person,pose,angle,!!cap);
  return canvas;
 }
