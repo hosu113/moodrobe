@@ -1,15 +1,36 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
+import {readFile} from 'node:fs/promises';
 import {personalReference,portraitSource} from '../room/portrait.js';
 import {bodySource,registeredFigure} from '../room/personal-body.js';
 import {studioSelection} from '../room/studio-wardrobe.js';
 import {joinGarmentSeams} from '../room/personal/garment-seams.js';
 import {isolate} from '../room/photo-cutout.js';
+import {generatedView,sameSourcePhoto} from '../room/personal/generated-views.js';
 
 const profile={modelId:'mine',gender:'남성'};
 test('a replacement photograph is used in the editor preview before the draft is saved',()=>{
  assert.equal(bodySource({img:'old',views:{front:'new'}},'front'),'new');
+});
+test('generated views use matched full photos and ship a distinct registered silhouette for each angle',async()=>{
+ const model={img:'unrelated',views:{side:'uploaded-side'}};
+ assert.equal(generatedView(model,'back'),null);
+ assert.equal(bodySource(model,'side'),'uploaded-side');
+ assert.equal(sameSourcePhoto(new Uint8ClampedArray(96*128*4),412,551),false);
+ const root=new URL('../room/personal/views/',import.meta.url);
+ const figures=JSON.parse(await readFile(new URL('figures.json',root),'utf8'));
+ for(const angle of ['side','back']){
+  const figure=figures[angle],src='/room/personal/views/'+angle+'.webp';
+  assert.equal(figure.sourceHash,createHash('sha256').update(src).digest('hex'));
+  assert.equal(figure.landmarks.length,33);
+  assert.equal(figure.mask,'/room/personal/views/'+angle+'-mask.webp');
+  for(const name of [angle+'.webp',angle+'-mask.webp']){
+   const file=await readFile(new URL(name,root));
+   assert.equal(file.toString('ascii',8,12),'WEBP');
+  }
+ }
+ assert.notDeepEqual(figures.side.landmarks,figures.back.landmarks);
 });
 test('a gap at a collar follows the photographed silhouette and preserves the exposed neck',()=>{
  const w=24,h=44,raw=new Uint8ClampedArray(w*h*4),skin=new Uint8ClampedArray(raw.length),out=new Uint8ClampedArray(raw.length);

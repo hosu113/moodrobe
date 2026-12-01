@@ -329,3 +329,4 @@ img[data-portrait]:not([src]){visibility:hidden}
 .saved-fit-note{border-top:1px solid var(--line);margin-top:1rem;padding-top:1rem}
 .saved-fit-note h3{font-size:1rem;margin:0 0 .4rem}
 .saved-fit-note p{margin:.35rem 0;line-height:1.55;word-break:keep-all}
+.generated-angle-note{position:absolute;top:0;left:1rem;font-size:.875rem;color:var(--soft);pointer-events:none}

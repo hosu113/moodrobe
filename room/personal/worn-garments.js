@@ -1,6 +1,7 @@
 import {wornMaterial} from './worn-materials.js';
 import {neutralItems} from './garment-textures.js';
 import {loadBitmap} from '../photo-cutout.js';
+import {trouserFabric,mapTrousers} from './trouser-fit.js';
 
 const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
 const blend=(a,b,t)=>a+(b-a)*t;
@@ -73,7 +74,7 @@ function skeleton(person,angle){
    }
   }
  }
- return {w,h,flip,sides,shoulder,hip,knee,spine,cross,length,thickness,angle,points,neckDepth,photo,skin};
+ return {w,h,flip,sides,shoulder,hip,knee,spine,cross,length,thickness,angle,points,neckDepth,photo,skin,feet:person.feet};
 }
 function familiarPose(t,upper){
  const {sides,length,angle}=t;
@@ -161,6 +162,7 @@ function limb(q,source,target,widthScale){
 }
 function mapping(material,t,upper,innerTop){
  const s=sourceFrame(material,t.angle),ys=t.length/s.length,side=t.angle==='side';
+ if(!upper&&material.trouser)return mapTrousers(material,t,s);
  const width=(S,T)=>clamp(len(T[0],T[1])/Math.max(1,len(S[0],S[1])),ys*.69,ys*1.43);
  const sideScale=ys*clamp(t.thickness/(t.length*.48),.75,1.20);
  const sh=side?sideScale:width(s.sides.map(a=>a.shoulder),t.sides.map(a=>a.shoulder));
@@ -257,6 +259,13 @@ function warp(material,t,upper,innerTop=false,reference=material){
  const cloth=chart(material),{w,h,cols,rows}=cloth,project=mapping(reference,t,upper,innerTop);
  const scale=t.h<580?2:1,canvas=surface(t.w*scale,t.h*scale),ctx=canvas.getContext('2d'),pixels=ctx.createImageData(canvas.width,canvas.height);
  const [left,top,bw,bh]=material.box;
+ const split=project.splitX===undefined?null:(project.splitX-left)/bw*w;
+ function panel(x0,x1,y0,y1,part){
+  const uv=[p(x0,y0),p(x1,y0),p(x1,y1),p(x0,y1)];
+  const d=uv.map(v=>{const q=project(p(left+v.x/w*bw,top+v.y/h*bh),part);return p(q.x*scale,q.y*scale)});
+  paintTri(pixels,cloth,[uv[0],uv[1],uv[2]],[d[0],d[1],d[2]]);
+  paintTri(pixels,cloth,[uv[0],uv[2],uv[3]],[d[0],d[2],d[3]]);
+ }
  let previous;
  for(let row=0;row<=rows;row++){
   const line=[],y=row*h/rows;
@@ -264,6 +273,12 @@ function warp(material,t,upper,innerTop=false,reference=material){
    const x=col*w/cols,to=project(p(left+x/w*bw,top+y/h*bh));
    line.push({uv:p(x,y),d:p((t.flip?t.w-to.x:to.x)*scale,to.y*scale)});
    if(!row||!col||!cloth.occupied[(row-1)*cols+col-1])continue;
+   if(split!==null&&x-w/cols<=split&&split<=x){
+    const lo=(col-1)*w/cols,hi=col*w/cols,y0=(row-1)*h/rows;
+    if(split>lo)panel(lo,split,y0,y,0);
+    if(hi>split)panel(split,hi,y0,y,1);
+    continue;
+   }
    const A=previous[col-1],B=previous[col],C=line[col],D=line[col-1];
    paintTri(pixels,cloth,[A.uv,B.uv,C.uv],[A.d,B.d,C.d]);paintTri(pixels,cloth,[A.uv,C.uv,D.uv],[A.d,C.d,D.d]);
   }
@@ -435,7 +450,7 @@ export async function wornGarments(person,items=[],angle='front',{underlay}={}){
  const item=cat=>items.find(i=>i.cat===cat)||neutralItems.find(i=>i.cat===cat);
  const top=item('상의'),outer=item('아우터'),bottom=item('하의');
  const upperOK=familiarPose(t,true),lowerOK=familiarPose(t,false);
- const [shirt,jacket,pants]=await Promise.all([upperOK&&top&&wornMaterial(top,angle),upperOK&&outer&&wornMaterial(outer,angle),lowerOK&&bottom&&wornMaterial(bottom,angle)]);
+ const [shirt,jacket,pants]=await Promise.all([upperOK&&top&&wornMaterial(top,angle),upperOK&&outer&&wornMaterial(outer,angle),lowerOK&&bottom&&wornMaterial(bottom,angle).then(m=>trouserFabric(bottom,m,angle))]);
  const hasUpper=!!shirt&&(!outer||!!jacket),hasLower=!!pants,partial=!!jacket&&!shirt;
  if(!hasUpper&&!hasLower&&!partial)return null;
  const layer=surface(t.w,t.h),ctx=layer.getContext('2d');if(underlay)ctx.drawImage(underlay,0,0);

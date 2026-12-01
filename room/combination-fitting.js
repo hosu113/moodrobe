@@ -1,4 +1,5 @@
 import {personalReference,portraitImage} from './portrait.js';
+import {generatedView,linkGeneratedViews} from './personal/generated-views.js';
 import {escapeHTML as esc, hairChoices, normalizeSrc, viewNames} from './common.js';
 import {getViews, photoKey, stockModel, personalModel} from './fitting.js';
 import {completeFit, ensureFit} from './fit-library.js';
@@ -46,6 +47,10 @@ export function createCombinationFitting({state, dialog, isOpen, persist}) {
     const photos = wornPhotos(items, profile);
     const angle = angles.find(a => photos[a]||studio(items,profile,a));
     session = {items, profile, angle:angle || 'front', key:photoKey(items, profile), error:''};
+    const opened=session,model=state.models?.find(m=>m.id===profile.modelId);
+    if(model&&!angles.every(a=>studio(items,profile,a)))linkGeneratedViews(model).then(linked=>{
+      if(linked&&session===opened&&isOpen())draw();
+    }).catch(()=>{});
     if (allowGeneration && !angle && !generating.has(session.key)) return generate();
     draw();
   }
@@ -57,7 +62,9 @@ export function createCombinationFitting({state, dialog, isOpen, persist}) {
     const angle = available.includes(session.angle) ? session.angle : available[0];
     const names = items.map(i => i.name).join(' · ');
     const busy = generating.has(key);
-    const photo = angle ? '<figure class="combo-fit-stage">'+portraitImage(saved[angle]||'',profile,angle,state,{studio:saved[angle]?null:studio(items,profile,angle),ids:items.map(i=>i.id),cls:'combo-fit-photo',alt:names+' 착장 '+viewNames[angle]+'모습'})+'<figcaption>'+viewNames[angle]+'모습</figcaption></figure>' : '';
+    const generated = generatedView(state.models?.find(m=>m.id===profile.modelId),angle);
+    const caption = (generated?'AI로 만든 ':'')+viewNames[angle]+'모습';
+    const photo = angle ? '<figure class="combo-fit-stage">'+portraitImage(saved[angle]||'',profile,angle,state,{studio:saved[angle]?null:studio(items,profile,angle),ids:items.map(i=>i.id),cls:'combo-fit-photo',alt:names+' 착장 '+caption})+'<figcaption>'+caption+'</figcaption></figure>' : '';
     const tabs = available.length > 1 ? '<div class="gallery-tabs">'+available.map(a =>
       '<button type="button" class="chip" data-action="combo-fit-angle" data-value="'+a+'" aria-pressed="'+(angle===a)+'">'+viewNames[a]+'</button>').join('')+'</div>' : '';
     const progress = busy ? '<div class="combo-fit-status" role="status"><span class="combo-fit-spinner" aria-hidden="true"></span><strong>모델이 이 조합을 입은 사진을 만들고 있어요.</strong><p>완성된 앞·옆·뒤 사진은 이 브라우저에 저장돼요.</p></div>' : '';

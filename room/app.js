@@ -1,6 +1,7 @@
 import {paintPortraits,portraitImage,portraitSource,personalReference,setPortraitCatalog} from './portrait.js';
 import {modelEditorForm,mountModelEditor} from './model-editor.js';
 import {registeredFigure} from './personal-body.js';
+import {generatedView,linkGeneratedViews} from './personal/generated-views.js';
 import {loadBitmap} from './photo-cutout.js';
 import {rankForDay,corePieces,rotationDays} from './outfit-rotation.js';
 import {createCombinationFitting} from './combination-fitting.js';
@@ -87,11 +88,14 @@ const defaultModel=p=>!personalModel(p);
 const chosenModel=p=>state.models.find(m=>m.id===p.modelId);
 const modelReference=p=>modelPhoto(p,state.models);
 const migrationStarted=new WeakSet();
-function migrateActiveModel(){
+async function migrateActiveModel(){
  const p=viewingProfile(usedProfile()),m=chosenModel(p);
  if(!m||migrationStarted.has(m))return;
  migrationStarted.add(m);
- const available=orderedViews.filter(a=>personalReference(p,a,state));
+ const linked=await linkGeneratedViews(m).catch(()=>false);
+ if(!state.models.includes(m))return;
+ if(linked&&chosenModel(viewingProfile(usedProfile()))===m&&page==='today')render();
+ const available=orderedViews.filter(a=>personalReference(p,a,state)&&!generatedView(m,a));
  const previous=available.map(a=>m.figures?.[a]);
  if(available.length)Promise.allSettled(available.map(a=>registeredFigure(m,a))).then(results=>{
   if(state.models.includes(m)&&results.some((r,i)=>r.status==='fulfilled'&&r.value!==previous[i]))persist();
@@ -477,11 +481,13 @@ function modelStage(){
  const img=(personal||innerPreview&&supported)?'':pictures[angle];
  const studio=!img&&supported;
  const visibleItems=innerPreview?list.filter(i=>i.cat!=='아우터'):list;
- const label=(visibleItems.map(i=>i.name).join(', ')||'기본')+' 착장 '+viewNames[angle]+'모습';
+ const generated=personal&&generatedView(chosenModel(p),angle);
+ const label=(visibleItems.map(i=>i.name).join(', ')||'기본')+' 착장 '+viewNames[angle]+'모습'+(generated?' · AI 생성':'');
  let visual='';
  if(img||studio){
   const profile=viewingProfile(usedProfile()),height=(bodyDimensions(previewProfile(profile)).heightFraction*100).toFixed(2);
   visual='<div class="fit-figure" style="--figure-height:'+height+'%">'+portraitImage(img||'',profile,angle,state,{ids:list.map(i=>i.id),alt:label,studio})+'</div>';
+  if(generated)visual+='<span class="generated-angle-note">AI로 만든 '+viewNames[angle]+'모습</span>';
   if(studio&&list.some(i=>i.cat==='아우터')){
    const toggle=innerPreview?'겉옷 입혀 보기':'안쪽 상의 보기';
    visual+='<div class="studio-layer-toggle">'+mk('layer-view',toggle,toggle,'btn')+'</div>';

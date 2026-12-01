@@ -52,7 +52,7 @@ export async function wornMaterial(item,angle='front'){
    const templateId=shapeFor(item,texture),reference=await catalogMaterial(templateId,angle,item.cat);
    if(!reference)return null;
    if(angle==='front')return native&&closedMaterial(native,reference,templateId);
-   const fitted=directionalMaterial(texture.originalProduct,reference,angle,!texture.inferred);
+   const fitted=directionalMaterial(texture.originalProduct,reference,angle,!texture.inferred,templateId);
    return fitted&&{...fitted,templateId};
   })().catch(e=>{userMaterials.delete(texture);throw e;});
   userMaterials.set(texture,job);

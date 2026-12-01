@@ -174,10 +174,33 @@ export function closedMaterial(native,reference,templateId){
  return {...reference,image:out,templateId,uploaded:true};
 }
 
-export function directionalMaterial(source,reference,angle,provided){
+function fabricTones(pixels){
+ const channels=[[],[],[]],stride=Math.max(1,Math.floor(pixels.length/4/4000));
+ for(let i=0;i<pixels.length;i+=4*stride){
+  if(pixels[i+3]<220)continue;
+  for(let c=0;c<3;c++)channels[c].push(pixels[i+c]);
+ }
+ return channels.map(values=>{
+  if(!values.length)return {base:100,contrast:35};
+  values.sort((a,b)=>a-b);
+  const quantile=p=>values[Math.floor((values.length-1)*p)];
+  return {base:quantile(.54),contrast:Math.max(12,quantile(.85)-quantile(.15))};
+ });
+}
+export function directionalMaterial(source,reference,angle,provided,templateId){
  const rows=contours(source),{w,h,pixels}=rows,base=reference.image;
  const out=surface(base.width,base.height),ctx=out.getContext('2d');
  ctx.drawImage(base,0,0);const frame=ctx.getImageData(0,0,out.width,out.height),data=frame.data;
+ if(!provided&&templateId==='g02'){
+  // The zipper and chest logo are front-only details. Use the reverse
+  // quilting on the worn puffer, keeping the uploaded shell's fabric colour.
+  const fabric=fabricTones(pixels),original=fabricTones(data);
+  for(let i=0;i<data.length;i+=4)if(data[i+3]){
+   for(let c=0;c<3;c++)data[i+c]=fabric[c].base+
+    (data[i+c]-original[c].base)*clamp(fabric[c].contrast/original[c].contrast,.55,2.4);
+  }
+  ctx.putImageData(frame,0,0);return {...reference,image:out,angle,uploaded:true};
+ }
  for(let y=0;y<out.height;y++){
   const t=(y+.5)/out.height;
   // A missing reverse photo can supply the fabric, not an unseen logo or
