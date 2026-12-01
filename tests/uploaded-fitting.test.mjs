@@ -34,6 +34,22 @@ test('a model reference permits generation and an archived outfit reopens all th
  assert.equal(fitting.actionFor([{...shirt,revision:'edited'},trousers],profile.gender).generate,true);
 });
 
+test('three model reference photos do not display an ungenerated outfit in the fitting dialog',()=>{
+ const session=state();
+ session.models=[{...model,views:{front:model.img,side:model.img,back:model.img}}];
+ let body;
+ const fitting=createCombinationFitting({state:session,dialog:(_id,_title,content)=>{body=content;}});
+ const items=[shirt,trousers];
+ fitting.open(items,profile.gender,false);
+ assert.match(body,/data-action="combo-fit-ai"/);
+ assert.doesNotMatch(body,/combo-fit-photo|data-action="combo-fit-angle"/);
+ session.photos[photoKey(items,profile)]={side:'data:image/webp;base64,c2lkZQ==',aiFit:true};
+ fitting.open(items,profile.gender,false);
+ assert.match(body,/combo-fit-photo/);
+ assert.doesNotMatch(body,/data-action="combo-fit-angle"/);
+ assert.match(body,/data-action="combo-fit-ai"/);
+});
+
 test('the authenticated fitting route forwards the model, pose and garment bytes in order',async t=>{
  const pieces=['model','pose','denim'];
  const form=new FormData();

@@ -130,8 +130,13 @@ function worn(){
 const hasUploadedItem=list=>list.some(i=>!stockItems.has(i.id));
 function views(){
  const record=savedSnapshot?.photos||(!savedSnapshot&&state.photos[day().archiveKey]);
+ const pieces=worn();
+ if(hasUploadedItem(pieces)){
+  const saved=state.photos[photoKey(pieces,usedProfile())];
+  return Object.fromEntries(orderedViews.map(a=>[a,normalizeSrc(record?.[a])||normalizeSrc(saved?.[a])]));
+ }
  if(completeFit(record))return Object.fromEntries(orderedViews.map(a=>[a,record[a]]));
- return {...getViews(worn(),photoState()),...Object.fromEntries(Object.entries(record||{}).filter(([,src])=>normalizeSrc(src)))};
+ return {...getViews(pieces,photoState()),...Object.fromEntries(Object.entries(record||{}).filter(([,src])=>normalizeSrc(src)))};
 }
 function photoOrigin(photos,angle,...records){
  const src=photos[angle];
@@ -146,7 +151,7 @@ function viewingProfile(original){
 }
 function albumProfile(key){return viewingProfile(fitProfile(key));}
 function albumFit(key){
- return photoKey([],albumProfile(key))===photoKey([],fitProfile(key))?{fittedView:true}:null;
+ return hasUploadedItem(fitPieces(key))||photoKey([],albumProfile(key))===photoKey([],fitProfile(key))?{fittedView:true}:null;
 }
 const weatherNow=()=>savedSnapshot?.weather||day().manualWeather||weather.days[selectedDay]||{};
 const brief=()=>savedSnapshot?.comment??day().comment;
@@ -483,32 +488,37 @@ function previewPlan(a){
  return localPlan(worn(),profile,a,stockItems,innerPreview);
 }
 function availableAngles(){
+ if(hasUploadedItem(worn())){
+  const photos=views();
+  return orderedViews.filter(a=>photos[a]);
+ }
  if(personalModel(viewingProfile(usedProfile()))){
   const p=viewingProfile(usedProfile()),exact=state.photos[photoKey(worn(),p)];
   return orderedViews.filter(a=>personalReference(p,a,state)||!innerPreview&&exact?.[a]&&['pose','upload'].includes(exact.origins?.[a]));
  }
  const existing=views();
  if(day().archiveKey||savedSnapshot?.archiveKey)return orderedViews.filter(a=>existing[a]);
- if(hasUploadedItem(worn()))return orderedViews.filter(a=>existing[a]);
  if(studioSelection(worn(),usedProfile(),stockItems,innerPreview))return orderedViews;
  return orderedViews.filter(a=>!innerPreview&&existing[a]||previewPlan(a));
 }
 function fittingStatus(busy,error,withReference=false){
  const title=busy?'AI가 착장 사진을 만들고 있어요':error?'착장 사진을 만들지 못했어요':'이 옷으로 AI 피팅';
  const note=busy?'선택한 옷을 입은 모델의 앞·옆·뒤 모습을 준비하고 있어요.':error||'처음 만드는 조합은 API 크레딧을 사용해요. 완성된 앞·옆·뒤 사진은 이 브라우저에 자동 저장돼요.';
- const button=busy?'':mk('generate',error?'AI 피팅 다시 시도':'AI로 입어보기',error?'다시 시도':'AI로 입어보기','btn primary');
+ const action=error?'AI 피팅 다시 시도':'AI 피팅 만들기';
+ const button=busy?'':mk('generate',action,action,'btn primary');
  const registration=busy?'':mk('photo-dialog','전신 착장 사진 등록','사진 등록','btn');
  return '<div class="'+(withReference?'fit-callout':'stage-empty fit-status')+'"><div role="status">'+(busy?'<span class="fit-spinner" aria-hidden="true"></span>':'')+'<h2>'+esc(title)+'</h2><p>'+esc(note)+'</p></div><div class="actions">'+button+registration+'</div></div>';
 }
 function modelStage(){
  const list=worn(),available=availableAngles();
  if(!available.includes(angle))angle=available[0]||'front';
- const key=dayItemsKey(),busy=activeFits.has(key),fitError=fitErrors.get(key),custom=hasUploadedItem(list)||personalModel(usedProfile());
+ const uploaded=hasUploadedItem(list);
+ const key=dayItemsKey(),busy=activeFits.has(key),fitError=fitErrors.get(key),custom=uploaded||personalModel(usedProfile());
  const p=viewingProfile(usedProfile()),personal=personalModel(p);
- const pictures=views(),supported=personal?{items:innerPreview?list.filter(i=>i.cat!=='아우터'):list}:studioSelection(list,p,stockItems,innerPreview);
+ const pictures=views(),supported=uploaded?null:personal?{items:innerPreview?list.filter(i=>i.cat!=='아우터'):list}:studioSelection(list,p,stockItems,innerPreview);
  const exact=!innerPreview&&state.photos[photoKey(list,p)];
- const fittedView=exact?.[angle]&&['pose','upload'].includes(exact.origins?.[angle]);
- const img=fittedView?exact[angle]:(personal||innerPreview&&supported)?'':pictures[angle];
+ const fittedView=uploaded?pictures[angle]:exact?.[angle]&&['pose','upload'].includes(exact.origins?.[angle])&&exact[angle];
+ const img=fittedView||((personal||innerPreview&&supported)?'':pictures[angle]);
  const studio=!img&&supported;
  const visibleItems=innerPreview?list.filter(i=>i.cat!=='아우터'):list;
  const generated=personal&&!fittedView&&generatedView(chosenModel(p),angle);
@@ -527,7 +537,7 @@ function modelStage(){
    const status=busy?'기본 포즈로 다시 생성하고 있어요.':fitError||'기존 착장의 포즈를 바꾸면 API 크레딧을 사용해요.';
    visual+='<div class="fit-callout" data-old-pose hidden><p role="status">'+esc(status)+'</p>'+(busy?'':mk('repose','기본 포즈로 다시 생성','기본 포즈로 다시 생성','btn'))+'</div>';
   }
-  if(personal&&list.length&&!savedSnapshot&&!day().archiveKey&&!completeFit(exact)){
+  if(!uploaded&&personal&&list.length&&!savedSnapshot&&!day().archiveKey&&!completeFit(exact)){
    visual+=fittingStatus(busy,fitError,true);
   }else if(personal&&supported&&orderedViews.some(a=>!available.includes(a)&&!personalReference(p,a,state))){
    visual+='<div class="studio-camera-link">'+mk('model-directions','모델 방향 사진 추가','옆·뒤 사진 추가','btn')+'</div>';
@@ -613,7 +623,7 @@ function showFitPhoto(key,side='front'){
  const action=canApply?mk('apply-album',label,label,'btn primary','data-value="'+esc(key)+'"'):'';
  const note=outfitStyleNote(look,stylingContext());
  const detail=otherGender?look.gender+' 옷장의 날씨·일정 추천에 사용해요.':
-  !look.exactModel?'현재 모델로 입어본 저장 코디예요.':'';
+  !look.exactModel?(hasUploadedItem(look.parts)?'사진은 저장 당시 모델의 착장이에요.':'현재 모델로 입어본 저장 코디예요.'):'';
  const dayNote='<section class="saved-fit-note"><h3>'+esc(longDate(selectedDay)+(brief()?' · '+brief():''))+'</h3><p>'+esc(note)+'</p>'+
   (detail?'<p>'+esc(detail)+'</p>':'')+(!canApply?'<p>고정한 옷을 풀면 이 코디를 적용할 수 있어요.</p>':'')+'</section>';
  dialog('fit-photo','AI 코디 사진','<p>'+esc(fitTitle(key,record))+'</p><div class="fit-album-photo">'+portraitImage(record[side],albumProfile(key),side,state,{ids:look.ids,studio:albumFit(key),alt:viewNames[side]+'모습'})+'</div><div class="gallery-tabs">'+buttons+'</div>'+dayNote,mk('ask-delete-fits','코디 사진 삭제',icon('trash',16)+'삭제','btn','data-id="'+esc(key)+'" data-value="'+esc(side)+'"')+action);
@@ -657,8 +667,9 @@ function records(records,type){
  if(!records.length)return '<p class="muted">아직 기록이 없어요.</p>';
  return records.map(rec=>{
   const src=normalizeSrc(rec.photos?.front),fallback=normalizeSrc(rec.items?.[0]?.img);
-  const profile=viewingProfile(rec.profile),personal=personalModel(profile)&&rec.items?.length;
-  const savedFit=src&&['pose','upload'].includes(rec.photos?.origins?.front)&&photoKey([],profile)===photoKey([],rec.profile||profile);
+  const uploaded=hasUploadedItem(rec.items||[]);
+  const profile=viewingProfile(rec.profile),personal=!uploaded&&personalModel(profile)&&rec.items?.length;
+  const savedFit=src&&(uploaded||(['pose','upload'].includes(rec.photos?.origins?.front)&&photoKey([],profile)===photoKey([],rec.profile||profile)));
   const thumb=src||personal?portraitImage(src||'',profile,'front',state,{ids:(rec.items||[]).map(i=>i.id),studio:savedFit?{fittedView:true}:personal?{items:rec.items}:null,card:true,cls:'mini-preview',alt:rec.title}):
    fallback?'<img class="mini-preview" src="'+esc(fallback)+'" alt="">':'';
   return '<div class="history-row">'+thumb+mk('open-record',rec.title,esc(rec.title)+'<small>'+esc(rec.date)+' · '+esc(rec.mood)+'</small>','row-name','data-type="'+type+'" data-id="'+esc(rec.id)+'"')+mk('remove-record','기록 삭제',icon('trash'),'icon-button','data-type="'+type+'" data-id="'+esc(rec.id)+'"')+'</div>';
@@ -803,7 +814,7 @@ function saveRecord(wear){
  persist();render();
 }
 async function runFit(focusId,replaceOldPose=false){
- const key=dayItemsKey(),list=worn(),existing=personalModel(usedProfile())?(state.photos[key]||{}):views();
+ const key=dayItemsKey(),list=worn(),existing=personalModel(usedProfile())&&!hasUploadedItem(list)?(state.photos[key]||{}):views();
  const originalOrigins=Object.fromEntries(orderedViews.map(a=>[a,photoOrigin(existing,a,savedSnapshot?.photos,state.photos[key])]));
  if(!list.length||activeFits.has(key)||orderedViews.every(a=>existing[a]&&(!replaceOldPose||originalOrigins[a]!=='legacy')))return;
  const snapshot={...photoState(),profile:{...usedProfile()}},controller=new AbortController();

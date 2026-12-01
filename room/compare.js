@@ -57,7 +57,11 @@ export function createComparison({state,items,candidateById,stockItems,worn,dial
   const [left,right]=existing(p);
   const pairReady=complete(left)&&complete(right),showModels=pairReady&&s.mode==='model';
   if(pairReady)body+='<div class="compare-angles compare-modes">'+[['product','상품 사진'],['model','모델 착장']].map(([v,label])=>'<button data-action="compare-mode" data-value="'+v+'" aria-pressed="'+(s.mode===v)+'">'+label+'</button>').join('')+'</div>';
-  const preview=(label,garment,views,parts)=>'<figure><figcaption><span>'+label+'</span><strong>'+esc(garment.name)+'</strong></figcaption><div class="compare-image '+(views[s.angle]?'dressed':'flat')+'">'+(views[s.angle]?portraitImage(views[s.angle],p.profile,s.angle,state,{ids:parts.map(i=>i.id),alt:garment.name+' '+viewNames[s.angle]+' 착장'}):'<img src="'+esc(garment.img)+'" alt="'+esc(garment.name+' 상품 사진')+'">')+'</div><small>'+(views[s.angle]?viewNames[s.angle]+' 착장':'상품 사진')+'</small></figure>';
+  const preview=(label,garment,views,parts)=>{
+   const src=views[s.angle],record=state.photos[photoKey(parts,p.profile)];
+   const image=src?portraitImage(src,p.profile,s.angle,state,{ids:parts.map(i=>i.id),studio:record?.[s.angle]===src?{fittedView:true}:null,alt:garment.name+' '+viewNames[s.angle]+' 착장'}):'<img src="'+esc(garment.img)+'" alt="'+esc(garment.name+' 상품 사진')+'">';
+   return '<figure><figcaption><span>'+label+'</span><strong>'+esc(garment.name)+'</strong></figcaption><div class="compare-image '+(src?'dressed':'flat')+'">'+image+'</div><small>'+(src?viewNames[s.angle]+' 착장':'상품 사진')+'</small></figure>';
+  };
   const base=all.find(i=>i.id===s.base);
   const fixed=p.left.filter(i=>i.cat!==c.cat);
   body+='<div class="compare-pair">'+preview(stockItems().has(base.id)?'옷장 샘플':'내 옷',base,showModels?left:{},p.left)+preview('구매 후보',c,showModels?right:{},p.right)+'</div>';
