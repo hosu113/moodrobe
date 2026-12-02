@@ -22,7 +22,7 @@ test('an upload uses the registered model photo and prioritizes the selected gar
 
 test('a model reference permits generation and an archived outfit reopens all three photos',async()=>{
  const session=state(),items=[shirt,trousers],key=photoKey(items,profile);
- const fitting=createCombinationFitting({state:session});
+ const fitting=createCombinationFitting({state:session,addedGarment:i=>i.id===shirt.id});
  assert.equal(fitting.actionFor(items,profile.gender).generate,true);
  const photos={};
  for(const angle of ['front','side','back']){
@@ -41,7 +41,7 @@ test('three model reference photos do not display an ungenerated outfit in the f
  const session=state();
  session.models=[{...model,views:{front:model.img,side:model.img,back:model.img}}];
  let body;
- const fitting=createCombinationFitting({state:session,dialog:(_id,_title,content)=>{body=content;}});
+ const fitting=createCombinationFitting({state:session,addedGarment:i=>i.id===shirt.id,dialog:(_id,_title,content)=>{body=content;}});
  const items=[shirt,trousers];
  fitting.open(items,profile.gender,false);
  assert.match(body,/data-action="combo-fit-ai"/);
@@ -51,6 +51,23 @@ test('three model reference photos do not display an ungenerated outfit in the f
  assert.match(body,/combo-fit-photo/);
  assert.doesNotMatch(body,/data-action="combo-fit-angle"/);
  assert.match(body,/data-action="combo-fit-ai"/);
+});
+
+test('only a registered garment with missing outfit photos offers paid generation',()=>{
+ const session=state(),pieces=[shirt,trousers],key=photoKey(pieces,profile);
+ let html;
+ const dialog=(_id,_title,body)=>{html=body;};
+ const stock=createCombinationFitting({state:session,addedGarment:()=>false,dialog});
+ stock.open(pieces,profile.gender,true);
+ assert.doesNotMatch(html,/combo-fit-ai|크레딧 사용/);
+ const uploaded=createCombinationFitting({state:session,addedGarment:i=>i.id===shirt.id,dialog});
+ const photo='/room/models/male-default.webp';
+ session.photos[key]={front:photo,back:photo};
+ uploaded.open(pieces,profile.gender,false);
+ assert.match(html,/combo-fit-ai/);
+ session.photos[key].side=photo;
+ uploaded.open(pieces,profile.gender,true);
+ assert.doesNotMatch(html,/combo-fit-ai|크레딧 사용/);
 });
 
 test('the authenticated fitting route forwards the model, pose and garment bytes in order',async t=>{

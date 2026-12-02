@@ -5,7 +5,7 @@ import {generatedView,linkGeneratedViews} from './personal/generated-views.js';
 import {loadBitmap} from './photo-cutout.js';
 import {rankForDay,corePieces,rotationDays} from './outfit-rotation.js';
 import {createCombinationFitting} from './combination-fitting.js';
-import {savedLooks,outfitStyleNote,resolveSavedLook,restorePiece,garmentSwatch,coverPhoto} from './saved-styling.js';
+import {savedLooks,outfitStyleNote,resolveSavedLook,restorePiece,garmentSwatch,coverPhoto,availableSavedLook} from './saved-styling.js';
 import {styleExamples,exampleItems,exampleById} from './style-examples.js';
 import {wardrobeCombos} from './wardrobe-planner.js';
 import {createComparison} from './compare.js';
@@ -18,11 +18,11 @@ import {composeLocal,localPlan} from './local-fit.js';
 import {studioSelection} from './studio-wardrobe.js';
 import {classifyGarment,suggestedSlot} from './garment.js';
 import {modelFigure,paintModel,bodyDimensions} from './model-preview.js';
-import {legacyPortrait,paintGarmentDetails} from './portrait-matte.js';
+import {paintGarmentDetails} from './portrait-matte.js';
 import {weather,regions,briefWeather,season,startWeather,refreshWeather} from './weather.js';
 import {getViews,selectedFitViews,stockModel,photoKey,imageUpload,referenceSheet,personalModel,modelPhoto,appearanceOf} from './fitting.js';
 
-import {completeFit,deleteFits,forgetFits,ensureFit,fitPieces,fitProfile,loadFitLibrary,reusableOutfit,savedFits} from './fit-library.js';
+import {completeFit,deleteFits,forgetFits,ensureFit,fitPieces,fitProfile,loadFitLibrary,needsGarmentFit,reusableOutfit,savedFits} from './fit-library.js';
 
 const today=dayKey(new Date()), orderedViews=Object.keys(viewNames);
 const pageFromHash=()=>({'#closet':'closet','#candidates':'candidates','#me':'me','#updates':'updates'}[location.hash]||'today');
@@ -41,7 +41,7 @@ const shelfItems=()=>page==='candidates'?state.candidates:items();
 const itemById=id=>allItems().find(i=>i.id===id)||candidateById(id)||exampleById(id);
 const fittingItems=()=>[...allItems(),...state.candidates,...exampleItems];
 const fitEvidence=()=>[...state.saved,...Object.values(state.history),...Object.values(state.photos)].flatMap(record=>record?.items||[]);
-const dayItem=(id,d)=>d.retainedParts?.find(item=>item.id===id)||itemById(id);
+const dayItem=(id,d)=>{const live=itemById(id);return live&&(d.retainedParts?.find(item=>item.id===id)||live);};
 const albumLooks=()=>savedLooks(state.photos,usedProfile(),fittingItems(),fitEvidence());
 function archiveLook(key){
  const record=state.photos[key];
@@ -59,8 +59,8 @@ function archiveCaption(look){
 }
 const stylingContext=()=>({date:selectedDay,weather:weatherNow(),thermal:usedProfile().thermal,comment:brief(),mood:mood(),plan:day().plan});
 function outfitOptions(){
- const unique=new Map();
- for(const look of albumLooks().filter(p=>p.rankable)){
+ const unique=new Map(),owned=new Set(allItems().map(i=>i.id));
+ for(const look of albumLooks().filter(p=>p.rankable&&availableSavedLook(p,owned))){
   const id=JSON.stringify(fitPieces(look.key)),previous=unique.get(id);
   if(!previous||(!previous.exactModel&&look.exactModel)||(previous.exactModel===look.exactModel&&!previous.exactItems&&look.exactItems))unique.set(id,look);
  }
@@ -82,6 +82,7 @@ function respectsLocks(look,locks,byId){
 const matchesLocks=look=>respectsLocks(look,day().locks);
 function applyAlbumLook(key){
  const look=archiveLook(key);if(!look)return;
+ if(!availableSavedLook(look,new Set(fittingItems().map(i=>i.id))))return notify('옷장에 없는 옷이 포함된 코디예요.');
  if(look.gender!==state.profile.gender&&['남성','여성'].includes(look.gender))setProfile('gender',look.gender);
  if(!matchesLocks(look))return notify('고정한 옷을 풀면 이 코디를 선택할 수 있어요.');
  prepareChange();day().automatic=false;selectOutfit(look.ids,look);go('today');
@@ -132,6 +133,7 @@ function worn(){
  return parts;
 }
 const hasUploadedItem=list=>list.some(i=>!stockItems.has(i.id));
+const addedGarment=i=>!stockItems.has(i.id)&&(state.userItems.some(row=>row.id===i.id)||Boolean(candidateById(i.id)));
 // A saved outfit supplies garment choices across models. Its image belongs to
 // the profile that produced it, including when an old diary entry is reopened.
 function views(){
@@ -177,8 +179,9 @@ function retainMissing(d,parts){
 function prepareChange(){
  innerPreview=false;
  if(savedSnapshot){
-  const d=day(),parts=worn();
-  d.archiveKey=savedSnapshot.archiveKey;d.ids=parts.map(i=>i.id);
+  const d=day(),parts=worn().filter(i=>itemById(i.id));
+  const look=archiveLook(savedSnapshot.archiveKey);
+  d.archiveKey=availableSavedLook(look,new Set(fittingItems().map(i=>i.id)))?look.key:undefined;d.ids=parts.map(i=>i.id);
   retainMissing(d,parts);savedSnapshot=null;
  }
  sequence++;briefBusy=false;
@@ -186,13 +189,18 @@ function prepareChange(){
 function repairIds(){
  const byId=new Map(fittingItems().map(i=>[i.id,i]));
  for(const d of Object.values(state.days)){
-  if(completeFit(state.photos[d.archiveKey])){
-   const look=archiveLook(d.archiveKey);
+  const look=archiveLook(d.archiveKey);
+  if(availableSavedLook(look,byId)){
    d.ids=look.ids;
    retainMissing(d,look.parts);
   }else{
    delete d.archiveKey;
-   d.ids=onePerSlot((d.ids||[]).map(id=>d.retainedParts?.find(i=>i.id===id)||byId.get(id)).filter(Boolean),d.locks||[]).map(i=>i.id);
+   const prior=look?.parts||d.retainedParts||[];
+   const ids=look?.ids||d.ids||[];
+   const parts=onePerSlot(ids.filter(id=>byId.has(id)).map(id=>prior.find(i=>i.id===id)||byId.get(id)),d.locks||[]);
+   if(look||parts.length<ids.length){d.automatic=true;d.reason='';}
+   d.ids=parts.map(i=>i.id);
+   retainMissing(d,parts);
   }
   d.locks=(d.locks||[]).filter(id=>d.ids.includes(id));
  }
@@ -415,7 +423,8 @@ const pickedExamples=new Map();
 const exampleLimits=new Map();
 let manualSelection=null;
 let offeredExamples=[], fittingLooks=[];
-const comboFitting=createCombinationFitting({state,dialog,isOpen:()=>modal==='combo-fitting',persist});
+const comboFitting=createCombinationFitting({state,dialog,isOpen:()=>modal==='combo-fitting',persist,addedGarment,
+ localStudio:(list,p)=>list.every(i=>stockItems.has(i.id))&&(personalModel(p)?{items:list}:studioSelection(list,p,stockItems))});
 function combosDialog(selected='',resume=false){
  comboBasis=selected;
  if(!resume){exampleCategory='';pickedExamples.clear();exampleLimits.clear();manualSelection=null;}
@@ -561,9 +570,10 @@ function modelStage(){
  const list=worn(),available=availableAngles();
  if(!available.includes(angle))angle=available[0]||'front';
  const uploaded=hasUploadedItem(list);
- const key=dayItemsKey(),busy=activeFits.has(key),fitError=fitErrors.get(key),custom=uploaded||personalModel(usedProfile());
+ const key=dayItemsKey(),busy=activeFits.has(key),fitError=fitErrors.get(key);
  const p=viewingProfile(usedProfile()),personal=personalModel(p);
  const pictures=views(),supported=uploaded?null:personal?{items:innerPreview?list.filter(i=>i.cat!=='아우터'):list}:studioSelection(list,p,stockItems,innerPreview);
+ const needsFit=needsGarmentFit(list,pictures,addedGarment);
  const exact=!innerPreview&&state.photos[photoKey(list,p)];
  const fittedView=uploaded?pictures[angle]:exact?.[angle]&&['pose','upload'].includes(exact.origins?.[angle])&&exact[angle];
  const img=fittedView||((personal||innerPreview&&supported)?'':pictures[angle]);
@@ -575,8 +585,8 @@ function modelStage(){
  if(uploaded&&personal&&!img&&personalReference(p,angle,state)){
   const name=chosenModel(p)?.name||'내 모델';
   visual='<div class="fit-figure" style="--figure-height:'+(bodyDimensions(previewProfile(p)).heightFraction*100).toFixed(2)+'%">'+portraitImage('',p,angle,state,{studio:{items:[]},alt:name+' · 기본 착장'})+'</div>'+
-   '<span class="generated-angle-note">'+esc(name)+' · 기본 착장</span>'+fittingStatus(busy,fitError,true);
- }else if((busy||fitError)&&personal&&!img)visual=fittingStatus(busy,fitError);
+   '<span class="generated-angle-note">'+esc(name)+' · 기본 착장</span>'+(needsFit?fittingStatus(busy,fitError,true):'');
+ }else if(needsFit&&(busy||fitError)&&personal&&!img)visual=fittingStatus(busy,fitError);
  else if(img||studio){
   const profile=viewingProfile(usedProfile()),height=(bodyDimensions(previewProfile(profile)).heightFraction*100).toFixed(2);
   visual='<div class="fit-figure" style="--figure-height:'+height+'%">'+portraitImage(img||'',profile,angle,state,{ids:list.map(i=>i.id),alt:label,studio:fittedView?{fittedView:true,items:list}:studio})+'</div>';
@@ -585,19 +595,13 @@ function modelStage(){
    const toggle=innerPreview?'겉옷 입혀 보기':'안쪽 상의 보기';
    visual+='<div class="studio-layer-toggle">'+mk('layer-view',toggle,toggle,'btn')+'</div>';
   }
-  if(img&&photoOrigin(pictures,angle,savedSnapshot?.photos,state.photos[key])==='legacy'&&!day().archiveKey&&!savedSnapshot?.archiveKey){
-   const status=busy?'기본 포즈로 다시 생성하고 있어요.':fitError||'기존 착장의 포즈를 바꾸면 API 크레딧을 사용해요.';
-   visual+='<div class="fit-callout" data-old-pose hidden><p role="status">'+esc(status)+'</p>'+(busy?'':mk('repose','기본 포즈로 다시 생성','기본 포즈로 다시 생성','btn'))+'</div>';
-  }
-  if(!uploaded&&personal&&list.length&&!savedSnapshot&&!day().archiveKey&&!completeFit(exact)){
-   visual+=fittingStatus(busy,fitError,true);
-  }else if(personal&&orderedViews.some(a=>!available.includes(a)&&!personalReference(p,a,state))){
-   visual+='<div class="studio-camera-link">'+mk('model-directions','모델 방향 사진 추가','옆·뒤 사진 추가','btn')+'</div>';
-  }else if(custom&&available.length<orderedViews.length){
+  if(needsFit){
    const status=busy?'나머지 방향의 착장 사진을 만들고 있어요.':fitError||'없는 방향은 AI 피팅으로 채울 수 있어요. API 크레딧을 사용합니다.';
    visual+='<div class="fit-callout"><p role="status">'+esc(status)+'</p>'+(busy?'':mk('generate','나머지 방향 생성','나머지 방향 생성','btn'))+'</div>';
+  }else if(personal&&orderedViews.some(a=>!available.includes(a)&&!personalReference(p,a,state))){
+   visual+='<div class="studio-camera-link">'+mk('model-directions','모델 방향 사진 추가','옆·뒤 사진 추가','btn')+'</div>';
   }
- }else if(list.length&&(custom||busy||fitError)){
+ }else if(needsFit){
   visual+=fittingStatus(busy,fitError,false);
  }else if(list.length){
   const plan=previewPlan(angle);
@@ -606,7 +610,7 @@ function modelStage(){
   const missing=orderedViews.filter(a=>!available.includes(a)).map(a=>viewNames[a]).join('·');
   const info=missing?missing+'모습은 해당 방향의 상품 사진이나 전신 착장 사진이 필요해요.':'';
   const controls=(canOpen?mk('layer-view',innerPreview?'겉옷 입혀 보기':'안쪽 상의 보기',innerPreview?'겉옷 입혀 보기':'안쪽 상의 보기','btn'):'')+
-   mk('generate','AI 착장 사진 만들기','AI 착장 사진','btn')+mk('photo-dialog','전신 착장 사진 등록','사진 등록','btn');
+   mk('photo-dialog','전신 착장 사진 등록','사진 등록','btn');
   visual+='<div class="fit-callout"><h2>'+(innerPreview?'안쪽 상의 미리보기':'상품 사진 미리보기')+'</h2><p data-preview-message role="status">'+esc(info)+'</p><div class="actions">'+controls+'</div></div>';
  }else visual='<div class="stage-empty"><h2>옷장에서 입어볼 옷을 선택하세요.</h2></div>';
  return '<section class="stage" aria-label="착장 사진"><div class="model-space">'+visual+'</div><div class="view-switch" role="group" aria-label="착장 사진 방향">'+mk('turn','이전 방향',icon('undo'),'turn','data-value="-1" '+(available.length<2?'disabled':''))+orderedViews.map(a=>mk('angle',viewNames[a]+'모습',viewNames[a],a===angle?'selected':'','data-value="'+a+'" aria-pressed="'+(a===angle)+'" '+(!available.includes(a)?'disabled':''))).join('')+mk('turn','다음 방향',icon('redo'),'turn','data-value="1" '+(available.length<2?'disabled':''))+'</div></section>';
@@ -661,7 +665,8 @@ let albumSelection=null;
 const albumUpdates=typeof BroadcastChannel==='function'?new BroadcastChannel('moodrobe-album-updates'):null;
 function fitAlbum(){
  const photos=savedFits(state.photos);
- const ranked=rankLooks(albumLooks().filter(p=>p.rankable&&matchesLocks(p)),brief(),[],outfitOptions());
+ const owned=new Set(allItems().map(i=>i.id));
+ const ranked=rankLooks(albumLooks().filter(p=>p.rankable&&availableSavedLook(p,owned)&&matchesLocks(p)),brief(),[],outfitOptions());
  const order=new Map(ranked.map((look,n)=>[look.key,n]));
  photos.sort(([a],[b])=>(order.get(a)??Infinity)-(order.get(b)??Infinity));
  const controls=photos.length?(albumSelection?
@@ -682,14 +687,15 @@ function showFitPhoto(key,side='front'){
  const buttons=orderedViews.map(v=>mk('view-fit',viewNames[v]+'모습',viewNames[v],'chip '+(v===side?'on':''),'data-id="'+esc(key)+'" data-value="'+v+'" aria-pressed="'+(side===v)+'"')).join('');
  const look=archiveLook(key),otherGender=['남성','여성'].includes(look.gender)&&look.gender!==state.profile.gender;
  const target=otherGender?getDay(selectedDay,look.gender):day();
- const canApply=respectsLocks(look,target.locks);
+ const present=availableSavedLook(look,new Set(fittingItems().map(i=>i.id)));
+ const canApply=present&&respectsLocks(look,target.locks);
  const label=otherGender?look.gender+' 옷장으로 전환해 입기':'선택한 날에 입기';
  const action=canApply?mk('apply-album',label,label,'btn primary','data-value="'+esc(key)+'"'):'';
  const note=outfitStyleNote(look,stylingContext());
  const detail=otherGender?look.gender+' 옷장의 날씨·일정 추천에 사용해요.':
   !look.exactModel?'현재 모델로 입어본 저장 코디예요.':'';
  const dayNote='<section class="saved-fit-note"><h3>'+esc(longDate(selectedDay)+(brief()?' · '+brief():''))+'</h3><p>'+esc(note)+'</p>'+
-  (detail?'<p>'+esc(detail)+'</p>':'')+(!canApply?'<p>고정한 옷을 풀면 이 코디를 적용할 수 있어요.</p>':'')+'</section>';
+  (present&&detail?'<p>'+esc(detail)+'</p>':'')+(!present?'<p>옷장에 없는 옷이 포함된 저장 사진이에요.</p>':!canApply?'<p>고정한 옷을 풀면 이 코디를 적용할 수 있어요.</p>':'')+'</section>';
  dialog('fit-photo','AI 코디 사진','<p>'+esc(fitTitle(key,record))+'</p><div class="fit-album-photo">'+portraitImage(record[side],albumProfile(key),side,state,{ids:look.ids,studio:albumFit(key),alt:viewNames[side]+'모습'})+'</div><div class="gallery-tabs">'+buttons+'</div>'+dayNote,mk('ask-delete-fits','코디 사진 삭제',icon('trash',16)+'삭제','btn','data-id="'+esc(key)+'" data-value="'+esc(side)+'"')+action);
 }
 let fitsToDelete=[],deletingFits=false;
@@ -741,7 +747,9 @@ function records(records,type){
 }
 function modelPicker(p){
  const choice='<label for="model-select">피팅 모델</label><div class="planner-select"><select id="model-select"><option value="sample">기본 모델</option>'+state.models.map(m=>'<option value="'+esc(m.id)+'" '+(m.id===p.modelId?'selected':'')+'>'+esc(m.name)+'</option>').join('')+'</select></div>';
- return '<div class="model-picker"><div>'+choice+'</div>'+mk('model-photo','모델 추가',icon('plus',18)+'모델 추가','btn primary')+(defaultModel(p)?'':mk('edit-model','모델 사진 조정','사진 조정','btn'))+'</div>';
+ const model=chosenModel(p);
+ const controls=model?mk('edit-model','모델 사진 조정','사진 조정','btn')+mk('ask-remove-model','선택한 모델 삭제',icon('trash',16)+'모델 삭제','btn','data-id="'+esc(model.id)+'"'):'';
+ return '<div class="model-picker"><div>'+choice+'</div>'+mk('model-photo','모델 추가',icon('plus',18)+'모델 추가','btn primary')+controls+'</div>';
 }
 function thermalChoices(current){
  const options=[[-thermalOffset,'추위 많이 탐'],[thermalOffset,'더위 많이 탐']];
@@ -768,8 +776,6 @@ function render(){
  const focusedEvent=focused?.dataset.action==='event'?focused.dataset.value:null;
  $('#main').innerHTML=page==='today'?todayView():['closet','candidates'].includes(page)?closetView():page==='updates'?updatesView():profileView();
  migrateActiveModel();paintPortraits($('#main'));paintGarmentDetails($('#main'));
- const old=$('#main [data-old-pose]');
- if(old){const source=views()[angle];legacyPortrait(source).then(value=>{if(old.isConnected&&value!==source)old.hidden=false;}).catch(()=>{});}
  let figure=$('#main .body-display');
  if(prior&&figure&&prior.dataset.source===figure.dataset.source&&prior.dataset.previewKey===figure.dataset.previewKey){
   prior.setAttribute('aria-label',figure.getAttribute('aria-label'));figure.replaceWith(prior);figure=prior;
@@ -826,8 +832,7 @@ function detail(id,index=0){
  }
  dialog('detail',i.name,gallery+photoLinks+(i.credit?'<p class="credit">'+esc(i.credit)+'</p>':'')+meta+link+slider('보온','warmth',i.warmth||2,1,5,'','item')+slider('격식','formality',i.formality||2,1,5,'','item')+(state.userItems.some(x=>x.id===id)?mk('edit','아이템 수정','아이템 수정','btn'):''),
   mk('ask-remove','옷 삭제',icon('trash')+'삭제','btn')+
-  mk('wear-item','이 옷으로 코디',icon('lock')+'이 옷으로 코디',stockItems.has(i.id)?'btn primary':'btn')+
-  (stockItems.has(i.id)?'':mk('fit-item','이 옷으로 AI 피팅','이 옷으로 AI 피팅','btn primary','title="저장된 착장이 있으면 불러오고, 처음 만드는 착장은 API 크레딧을 사용해요."')));
+  mk('wear-item','이 옷으로 코디',icon('lock')+'이 옷으로 코디','btn primary'));
 }
 function addForm(id){
  const candidate=page==='candidates';
@@ -879,24 +884,17 @@ function saveRecord(wear){
  else{const n=state.saved.findIndex(r=>r.key===rec.key);if(n>=0){state.saved.splice(n,1);notify('룩 저장을 해제했어요.');}else{state.saved.unshift(rec);notify('나의 저장한 룩에 추가했어요.');}}
  persist();render();
 }
-async function runFit(focusId,replaceOldPose=false){
- const key=dayItemsKey(),list=worn(),existing=personalModel(usedProfile())&&!hasUploadedItem(list)?(state.photos[key]||{}):views();
+async function runFit(focusId){
+ const key=dayItemsKey(),list=worn(),existing=views();
  const originalOrigins=Object.fromEntries(orderedViews.map(a=>[a,photoOrigin(existing,a,savedSnapshot?.photos,state.photos[key])]));
- if(!list.length||activeFits.has(key)||orderedViews.every(a=>existing[a]&&(!replaceOldPose||originalOrigins[a]!=='legacy')))return;
+ if(!needsGarmentFit(list,existing,addedGarment)||activeFits.has(key))return;
  const snapshot={...photoState(),profile:{...usedProfile()}},controller=new AbortController();
  const focus=list.find(i=>i.id===focusId)||list.find(i=>!stockItems.has(i.id));
  innerPreview=false;activeFits.add(key);fitErrors.delete(key);render();
  const timer=setTimeout(()=>controller.abort(),240000);
  try{
-  const replaceable=new Set();
-  if(replaceOldPose){
-   await Promise.all(orderedViews.map(async a=>{
-    if(originalOrigins[a]==='legacy'&&existing[a]&&await legacyPortrait(existing[a])!==existing[a])replaceable.add(a);
-   }));
-   if(!replaceable.size&&orderedViews.every(a=>existing[a]))return;
-  }
   const data=await ensureFit({items:list,state:snapshot,focusId:focus?.id,signal:controller.signal,
-   existing:{...existing,origins:originalOrigins},replace:Object.fromEntries([...replaceable].map(a=>[a,existing[a]]))});
+   existing:{...existing,origins:originalOrigins}});
   for(const rec of [...state.saved,...Object.values(state.history)])if(photoKey(rec.items,rec.profile)===key)rec.photos={...data};
   if(savedSnapshot&&dayItemsKey()===key)savedSnapshot.photos={...data};
   persist();if(page==='today'&&dayItemsKey()===key)notify('코디 사진을 저장했어요. 나 → AI 코디 사진에서 다시 볼 수 있어요.');
@@ -907,6 +905,25 @@ function openRecord(source,id){
  const rec=(source==='saved'?state.saved:Object.values(state.history)).find(r=>r.id===id);if(!rec)return;prepareChange();selectedDay=rec.date;angle='front';savedSnapshot=rec;go('today');
 }
 function showError(message){const p=$('#form-error');if(p)p.textContent=message;else notify(message);}
+function selectModel(next){
+ const p=state.profile,previous=chosenModel(p);
+ prepareChange();
+ if(previous)previous.settings=appearanceOf(p);
+ else state.sampleSettings=appearanceOf(p);
+ const settings=next?(next.settings||next.originalSettings):(state.sampleSettings||{...defaultProfile,hair:hairChoices(p.gender)[0]});
+ if(settings)Object.assign(p,appearanceOf(settings));
+ if(!next&&!hairChoices(p.gender).includes(p.hair))p.hair=hairChoices(p.gender)[0];
+ p.modelId=next?.id||'sample';angle='front';
+}
+function removeModel(id){
+ const model=state.models.find(m=>m.id===id);
+ if(!model||model.id==='sample')return;
+ const active=state.profile.modelId===id;
+ if(active)selectModel(null);
+ state.models=state.models.filter(m=>m.id!==id);
+ if(active&&day().automatic)suggest();
+ persist();closeDialog();render();notify(model.name+' 모델을 삭제했어요.');
+}
 function setProfile(field,value){
  const p=state.profile;
  if(field==='gender'&&p.gender!==value){
@@ -916,14 +933,7 @@ function setProfile(field,value){
  }else if(field==='modelId'){
   const next=state.models.find(m=>m.id===value);
   if(value!=='sample'&&!next)return;
-  prepareChange();
-  const previous=chosenModel(p);
-  if(previous)previous.settings=appearanceOf(p);
-  else state.sampleSettings=appearanceOf(p);
-  const settings=next?(next.settings||next.originalSettings):(state.sampleSettings||{...defaultProfile,hair:hairChoices(p.gender)[0]});
-  if(settings)Object.assign(p,appearanceOf(settings));
-  if(!next&&!hairChoices(p.gender).includes(p.hair))p.hair=hairChoices(p.gender)[0];
-  p.modelId=value;angle='front';if(day().automatic)suggest();
+  selectModel(next);if(day().automatic)suggest();
  }else if(field==='thermal'){
   const offset=Number(value);
   if(Math.abs(offset)!==thermalOffset||offset===p.thermal)return;
@@ -941,7 +951,7 @@ function purchaseCandidate(id){
  persist();go('closet');notify('내 옷장으로 옮겼어요.');
 }
 function removeItem(){
- const id=detailId;state.hidden=[...new Set([...state.hidden,id])];state.userItems=state.userItems.filter(i=>i.id!==id);delete state.edits[id];prepareChange();repairIds();
+ const id=detailId;prepareChange();state.hidden=[...new Set([...state.hidden,id])];state.userItems=state.userItems.filter(i=>i.id!==id);delete state.edits[id];repairIds();
  for(const [key,d] of Object.entries(state.days)){
   if(d.archiveKey)continue;
   const gender=key.startsWith('여성/')?'여성':'남성';
@@ -951,6 +961,7 @@ function removeItem(){
    const replacement=pool.find(i=>i.cat===cat);if(replacement)d.ids.push(replacement.id);
   }
  }
+ if(day().automatic)suggest();
  persist();closeDialog();render();notify('옷장에서 삭제했어요.');
 }
 function wearItem(i,generate=false){
@@ -1048,7 +1059,6 @@ async function act(b){
  case 'remove-candidate':state.candidates=state.candidates.filter(i=>i.id!==detailId);repairIds();if(day().automatic)suggest();persist();closeDialog();render();return;
  case 'remove-item':return removeItem();
  case 'wear-item':{const i=itemById(detailId);if(!i)return;return wearItem(i);}
- case 'fit-item':{const i=itemById(detailId);if(i)return wearItem(i,true);return;}
  case 'profile-set':return setProfile(field,value);
  case 'restore-model':{
   prepareChange();
@@ -1056,6 +1066,12 @@ async function act(b){
   persist();render();return notify('기본 모델로 돌아왔어요.');
  }
  case 'model-photo':return modelDialog();
+ case 'ask-remove-model':{
+  const model=state.models.find(m=>m.id===id);
+  if(!model||id==='sample')return;
+  return dialog('remove-model','모델 삭제','<p><strong>'+esc(model.name)+'</strong> 모델과 등록한 전신 사진을 삭제할까요?</p><p>삭제하면 기본 모델로 전환해요. 저장한 코디 사진과 착용 기록은 보관해요.</p>',footerClose()+mk('remove-model','모델 삭제 확인','삭제','btn primary','data-id="'+esc(id)+'"'));
+ }
+ case 'remove-model':if(modal==='remove-model')return removeModel(id);return;
  case 'edit-model':return modelDialog(chosenModel(viewingProfile(usedProfile())));
  case 'model-directions':return modelDialog(chosenModel(viewingProfile(usedProfile())),true);
  case 'photo-dialog':return photoDialog();
@@ -1070,7 +1086,6 @@ async function act(b){
  case 'delete-fits':return removeSelectedFits(b);
  case 'view-fit':return showFitPhoto(id,value);
  case 'generate':return runFit();
- case 'repose':return runFit(undefined,true);
  case 'drop-photo':draftPics=draftPics.filter(i=>i.id!==id);if(draftCover===id)draftCover=draftPics[0]?.id||'';return renderDraft();
  case 'cover-photo':draftCover=id;return renderDraft();
  case 'open-record':return openRecord(type,id);

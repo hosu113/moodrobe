@@ -3,7 +3,7 @@ import test from 'node:test';
 import {defaultProfile} from '../room/common.js';
 import {photoKey,selectedFitViews} from '../room/fitting.js';
 import {fitItemInfo} from '../room/fit-library.js';
-import {resolveSavedLook,garmentSwatch} from '../room/saved-styling.js';
+import {resolveSavedLook,garmentSwatch,availableSavedLook} from '../room/saved-styling.js';
 
 const person={...defaultProfile,modelId:'personal'};
 const shirt={id:'old-hood',cat:'상의',name:'워크샵 디비전 피그먼트 후드티 블랙 차콜',revision:0};
@@ -30,4 +30,16 @@ test('old names-only outfits recover the real cover and metadata from other reco
  assert.equal(fitItemInfo(old).img,img);assert.notEqual(garmentSwatch(recovered),garmentSwatch(denim));
  const unavailable=resolveSavedLook(sampleKey,archived,person,[denim]).parts.find(item=>item.cat==='상의');
  assert.equal(unavailable.img,'');assert.equal(unavailable.id,shirt.id);
+});
+
+test('old photos remain readable while deleted or unresolved pieces cannot re-enter a day',()=>{
+ for(const record of [{items:outfit},{names:outfit.map(i=>i.name)}]){
+  const saved=resolveSavedLook(sampleKey,record,person,[denim],undefined,[shirt]);
+  assert.equal(availableSavedLook(saved,new Set([denim.id])),false);
+  assert.equal(availableSavedLook(saved,new Set(outfit.map(i=>i.id))),true);
+  const replacements=outfit.map(i=>({...i,id:'new-'+i.id}));
+  const legacy=resolveSavedLook(sampleKey,record,person,replacements);
+  assert.equal(availableSavedLook(legacy,new Set(replacements.map(i=>i.id))),false);
+ }
+ assert.equal(availableSavedLook(null,new Set()),false);
 });

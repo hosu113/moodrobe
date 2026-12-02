@@ -84,6 +84,13 @@ export function savedLooks(photos,profile,available,evidence=[]){
   .map(([key,record])=>resolveSavedLook(key,record,profile,available,byId,evidence));
 }
 
+// Old photos can reconstruct a missing garment by name. Only a live item
+// with the original ID may be brought back into the current wardrobe.
+export function availableSavedLook(look,byId){
+ return Boolean(look?.parts.length)&&look.parts.every(p=>byId.has(p.id))&&
+  fitPieces(look.key).every(p=>byId.has(p.id));
+}
+
 // Render older photos and diary entries from their garments instead of replaying
 // a paragraph that may contain the forecast from the day the image was made.
 export function outfitStyleNote(look,{comment='',plan}={}){

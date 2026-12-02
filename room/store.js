@@ -43,7 +43,16 @@ export function persist(){
  const snapshot={...state,photos:Object.fromEntries(Object.entries(state.photos).filter(([,r])=>!isArchived(r)))};
  const fallback=()=>{try{localStorage.setItem(fallbackKey,JSON.stringify(snapshot));}catch{notify('기기 저장 공간이 부족해요. 이번 변경은 이 창에서만 유지됩니다.');}};
  if(!db){fallback();return;}
- try{const tx=db.transaction('state','readwrite');tx.objectStore('state').put(snapshot,key);tx.onabort=fallback;}catch{fallback();}
+ try{
+  const tx=db.transaction('state','readwrite');
+  tx.objectStore('state').put(snapshot,key);
+  tx.onabort=fallback;
+  tx.oncomplete=()=>{
+   // A previous fallback snapshot may still contain a deleted model or garment.
+   const old=readLocal(fallbackKey);
+   if(old&&(old.updated||0)<=snapshot.updated){try{localStorage.removeItem(fallbackKey);}catch{}}
+  };
+ }catch{fallback();}
 }
 export function readDay(key,gender){
  const storageKey=gender==='여성'?'여성/'+key:key;

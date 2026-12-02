@@ -7,6 +7,7 @@ const pending=new Map(), unsavedSheets=new Map(), archived=new WeakSet();
 let database;
 export const isArchived=record=>archived.has(record);
 export const completeFit=record=>angles.every(a=>normalizeSrc(record?.[a]));
+export const needsGarmentFit=(items,views,isAdded)=>items.some(isAdded)&&!completeFit(views);
 const storageError='이 브라우저에 코디 사진을 저장할 공간을 확보한 뒤 다시 시도해 주세요.';
 
 function openArchive(){
