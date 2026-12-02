@@ -25,14 +25,17 @@ test('cap and beanie fit the measured temples in each camera view',async()=>{
  }
 });
 
-test('the sloping sides of a cap clear both brows without distorting its crown',()=>{
+test('a curved brim clears each eye independently and can sit lower at the temples',()=>{
  const original=[40,10,68,43],eyes=[{x:60,y:52},{x:84,y:51}],depth=65;
  for(const part of Object.values(index.headwear)){
   const {hem}=part.front,[x,y,w,h]=clearBrows(original,hem,eyes,depth);
   assert.deepEqual([x,w,h],[original[0],original[2],original[3]]);
   for(const [i,t] of hem.entries()){
    const position=x+w*i/(hem.length-1);
-   if(position>=eyes[0].x-depth*.18&&position<=eyes[1].x+depth*.18)assert.ok(y+h*t<=51-depth*.13+1e-6);
+   for(const eye of eyes)if(Math.abs(position-eye.x)<=depth*.065)assert.ok(y+h*t<=eye.y-depth*.075+1e-6);
   }
+  assert.ok(y+h*Math.max(...hem)>eyes[1].y-depth*.075);
  }
+ const lowTemple=[1,.55,.5,.55,1],seated=[0,20,100,45];
+ assert.deepEqual(clearBrows(seated,lowTemple,[{x:42,y:53},{x:58,y:53}],65),seated);
 });

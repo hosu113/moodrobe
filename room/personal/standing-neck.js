@@ -21,6 +21,25 @@ export function neckBase(person,pose,angle){
  const canvas=surface(width,height+extra);
  const ctx=canvas.getContext('2d');ctx.imageSmoothingQuality='high';
  const frame=ctx.createImageData(width,canvas.height),tones=[];
+ // Measure the sides of the throat just below the jaw, before the old
+ // shirt starts. A raised hood can sit well outside those boundaries.
+ const rows=[];
+ for(let y=Math.max(0,Math.round(face.y+face.h*.93)-top);y<Math.min(height,face.y+face.h*1.05-top);y++){
+  let l=width,r=-1;
+  for(let x=0;x<width;x++)if(skin.data[4*(y*width+x)+3]>160){l=Math.min(l,x);r=Math.max(r,x);}
+  if(r-l>face.w*.2)rows.push([left+l,left+r]);
+ }
+ const median=values=>values.sort((a,b)=>a-b)[Math.floor(values.length/2)];
+ const throat=rows.length?[0,1].map(i=>median(rows.map(row=>row[i]))):null;
+ function coverage(px,py){
+  if(!throat||py<face.y+face.h*.93)return 1;
+  const below=Math.max(0,(py-face.y)/face.h-.99);
+  // The neck runs almost straight below the ear and gradually fans out
+  // toward the clavicle. Retain fractional coverage at its silhouette.
+  const flare=face.w*Math.min(.64,below*below*1.8);
+  const relax=Math.max(0,1-(py-face.y-face.h*.93)/(face.h*.08))*face.w*.12;
+  return Math.max(0,Math.min(1,px-throat[0]+flare+relax+.8,throat[1]-px+flare+relax+.8));
+ }
  for(let x=0;x<width;x++){
   let last=height-1;
   const alpha=y=>skin.data[4*(y*width+x)+3];
@@ -41,16 +60,21 @@ export function neckBase(person,pose,angle){
     const native=4*((top+y)*w+left+x);
     for(let c=0;c<4;c++)frame.data[k+c]=raw[native+c];
    }else{
-    const sample=4*((top+lastSkin)*w+left+x);
+    // Reflect a short section of real skin into the opening so folds and
+    // illumination continue across the original T-shirt line.
+    const band=Math.max(1,Math.min(lastSkin-first,Math.round(face.h*.13)));
+    const travel=(y-lastSkin)%(2*band),offset=Math.min(travel,2*band-travel);
+    const sample=4*((top+Math.max(first,lastSkin-offset))*w+left+x);
     for(let c=0;c<3;c++)frame.data[k+c]=raw[sample+c];
     frame.data[k+3]=Math.min(raw[sample+3],alpha(lastSkin));
    }
+   frame.data[k+3]*=coverage(left+x,top+y);
   }
  }
  ctx.putImageData(frame,0,0);
  ctx.globalCompositeOperation='destination-in';
  ctx.drawImage(person.canvas,-left,-top);
- const result={canvas,x:left,y:top,tones};bases.set(person,result);return result;
+ const result={canvas,x:left,y:top,tones,coverage};bases.set(person,result);return result;
 }
 
 // A low neckline can expose a section below the T-shirt in the source
@@ -69,13 +93,6 @@ export function joinNeck(ctx,pad,pose,neck){
   let l=width,r=-1;
   for(let x=0;x<width;x++)if(d[4*(y*width+x)+3]>130){l=Math.min(l,x);r=x;}
   bounds.push(r>=l?[l,r]:null);
- }
- // Shoulder contours continue out from the nape. A source garment cropped
- // around longer hair can otherwise jump horizontally in a single row.
- for(let y=height-2;y>=0;y--){
-  if(!bounds[y]||!bounds[y+1]||y+y0<face.y+face.h*.90||y+y0>origin.y)continue;
-  bounds[y][0]=Math.min(bounds[y][0],bounds[y+1][0]+2.8);
-  bounds[y][1]=Math.max(bounds[y][1],bounds[y+1][1]-2.8);
  }
  const median=[0,1,2].map(c=>{
   const channel=neck.tones.map(t=>t.rgb[c]).sort((a,b)=>a-b);
@@ -109,7 +126,7 @@ export function joinNeck(ctx,pad,pose,neck){
      previousSkin[x]={y,rgb:[d[i],d[i+1],d[i+2]]};
     continue;
    }
-   const source=raw[4*((y0+y)*w+x0+x)+3]/255;
+   const source=raw[4*((y0+y)*w+x0+x)+3]/255*(neck.coverage?.(x0+x,y0+y)??1);
    if(source<.05)continue;
    const fill=source*(1-existing),total=existing+fill;
    const prior=previousSkin[x],blend=prior?Math.max(0,1-(y-prior.y)/(face.h*.27)):0;

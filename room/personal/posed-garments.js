@@ -5,7 +5,7 @@ import {wornGarments} from './worn-garments.js';
 import {standingPose,photographedOutfit,registerOutfit} from './standing-outfit.js';
 import {neckBase,joinNeck} from './standing-neck.js';
 import {joinGarmentSeams,neckUnderlay,registerCollar} from './garment-seams.js';
-import {wearHat,clearBrows} from '../headwear.js';
+import {wearHat,clearBrows,photographedHatPart,seatedCap} from '../headwear.js';
 import {loadBitmap} from '../photo-cutout.js';
 import {drawGeneratedLimb} from './generated-views.js';
 
@@ -394,19 +394,33 @@ async function headwear(ctx,pose,person,item,texture,angle){
  if(left>=right||top>=bottom){left=f.x;right=f.x+f.w;top=f.y;bottom=f.y+f.h;}
  const depth=bottom-top,width=right-left,center=(left+right)/2,mirror=angle==='side'&&person.facing==='right';
  const assets=await(hatDetails??=fetch('/room/portraits/index.json').then(r=>r.json()).catch(e=>{hatDetails=null;throw e}));
- const part=assets.headwear?.[item.id]?.[angle];
- let height=depth*.50,wide=width*1.03;
- if(part){wide=width*part.placement[1];height=depth*part.placement[3];}
- const y=top-depth*.026;
- // The crown is registered to the photo's real temples, with its centre
- // brim just above the eyes even if the original photograph includes a cap.
- if(angle==='front')height=clamp((eye.y-depth*.165-y)/(part?.hem?.[Math.floor(part.hem.length/2)]||.72),depth*.34,depth*.68);
- const x=angle==='side'&&part?center+part.placement[0]*width:center-wide/2;
+ const {photo,part}=seatedCap(texture.image,assets.headwear?.[item.id]?.[angle]||photographedHatPart(texture.image));
+ const front=angle==='front';
+ const wide=width*(front?Math.max(1.045,part?.placement[1]||1):part?.placement[1]||1.03);
+ const y=front?top+depth*.012:top-depth*.026;
+ let height=depth*(part?.placement[3]||.50);
+ if(front){
+  const rim=part?.hem[Math.floor(part.hem.length/2)]||.72;
+  const photoHeight=wide*texture.image.height/texture.image.width;
+  height=clamp((eye.y-depth*.070-y)/rim,Math.min(photoHeight*.86,depth*.44),Math.min(photoHeight*1.10,depth*.67));
+ }
+ const x=angle==='side'&&part?center+part.placement[0]*width:
+  center-wide/2+(front?clamp(eye.x-center,-width*.07,width*.07)*.4:0);
  ctx.save();
  if(mirror){ctx.translate(center*2,0);ctx.scale(-1,1);}
  if(part){
   const box=[x,y,wide,height];
-  wearHat(ctx,texture.image,part,angle==='front'?clearBrows(box,part.hem,[pose.pts[2],pose.pts[5]],depth):box,angle);
+  let placement=box;
+  if(front){
+   const eyes=[pose.pts[2],pose.pts[5]].sort((a,b)=>a.x-b.x);
+   const dx=eyes[1].x-eyes[0].x,dy=eyes[1].y-eyes[0].y;
+   const roll=dx>width*.18?clamp(Math.atan2(dy,dx),-.32,.32):0;
+   ctx.translate(eye.x,eye.y);ctx.rotate(roll);ctx.translate(-eye.x,-eye.y);
+   const cos=Math.cos(roll),sin=Math.sin(roll);
+   const localEyes=eyes.map(p=>({x:eye.x+cos*(p.x-eye.x)+sin*(p.y-eye.y),y:eye.y-sin*(p.x-eye.x)+cos*(p.y-eye.y)}));
+   placement=clearBrows(box,part.hem,localEyes,depth);
+  }
+  wearHat(ctx,photo,part,placement,angle);
  }
  else ctx.drawImage(texture.image,x,y,wide,height);
  ctx.restore();
@@ -511,7 +525,7 @@ export async function dressPerson(person,items=[],angle='front',limbSource=''){
   const body=await photographedOutfit([top,bottom,shoes,outer].filter(Boolean),angle);
   if(body){
    const head=await photographedHead(person,pose,angle,hat);
-   const dressed=registerOutfit(person,pose,angle,body,head);
+   const dressed=registerOutfit(person,pose,angle,body,head,outer||top);
    if(accessory)bagOnPerson(dressed.ctx,pose,await garmentTexture(accessory,angle),accessory,angle);
    preserveFace(dressed.ctx,person,pose,angle,!!hat,(dressed.canvas.width-pose.w)/2);
    return dressed.canvas;
