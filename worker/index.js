@@ -36,7 +36,11 @@ async function tryOn(req,env){
   if(typeof file==='string'||!imageTypes.has(file.type)||file.size===0||file.size>3*1024*1024)return error('사진 크기나 형식을 확인해 주세요.',400);
   body.append('image[]',file,`ref-${i}.${file.type.split('/')[1]}`);
  }
- const faceReference='Keep the eyes, eyelids, eyebrows and hairline from image 1. Preserve any face mask or glasses exactly as worn, including their outline and coverage. Leave covered facial features covered.';
+ const faceReference=[
+  'Keep the eyes, eyelids, eyebrows and hairline from image 1. Preserve any face mask or glasses exactly as worn, including their outline and coverage. Leave covered facial features covered.',
+  'Match the visible neck length and width to image 1. Carry its skin tone and lighting from the jaw to the collar. Let the front fold of a collar or lowered hood overlap the base of the neck and the rear fold pass behind it.',
+  garments.some(item=>item.cat==='모자')?'Seat the supplied hat around the skull. Hair compresses under the band and emerges below it. Match the brim or knitted edge to the tilt of the head, with a subtle contact shadow across the hair or forehead and the eyes visible.':''
+ ].filter(Boolean).join(' ');
  const references=JSON.stringify(garments.map((r,i)=>({image:i+firstGarment+1,slot:r.cat,garment:r.name,view:r.role,focus:r.focus===true})));
  if(triptych){
   let profile={};try{profile=JSON.parse(String(form.get('profile')||'{}'))||{};}catch{return error('모델 설정을 읽을 수 없어요.',400);}

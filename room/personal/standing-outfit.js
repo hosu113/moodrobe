@@ -60,7 +60,51 @@ export async function photographedOutfit(items,angle){
   return null;
  }
 }
-export function registerOutfit(person,pose,angle,body,head){
+// The studio cutout contains the two front folds of a lowered hood. Its
+// rear fold used to disappear with the donor neck, leaving two openings
+// where a narrower neck met those folds. Sample the hood itself for the lining.
+const hoods=new WeakMap();
+function hoodOpening(body,cx,jaw){
+ if(hoods.has(body))return hoods.get(body);
+ const x0=cx-100,y0=jaw-30,w=200,h=145;
+ const {data}=body.getContext('2d').getImageData(x0,y0,w,h);
+ function lip(side){
+  for(let y=0;y<h-5;y++)for(let step=25;step<90;step++){
+   const x=100+side*step,k=4*(y*w+x);
+   if(data[k+3]<170||data[k+4*w+3]<200||data[k+12*w+3]<200)continue;
+   const pixel=k+12*w;
+   return {x:x+x0,y:y+y0,rgb:Array.from(data.slice(pixel,pixel+3))};
+  }
+ }
+ const left=lip(-1),right=lip(1);
+ let hood=null;
+ if(left&&right){
+  const mid=Math.ceil((left.y+right.y)/2-y0)+4;
+  if(mid<h&&data[4*(mid*w+100)+3]<100){
+   const lining=surface(w,h),ctx=lining.getContext('2d');
+   const color=(rgb,light)=>'rgb('+rgb.map(n=>Math.round(n*light)).join(',')+')';
+   const shade=ctx.createLinearGradient(0,0,w,0);
+   shade.addColorStop(0,color(left.rgb,.72));
+   shade.addColorStop(.5,color(left.rgb.map((n,i)=>(n+right.rgb[i])/2),.50));
+   shade.addColorStop(1,color(right.rgb,.72));ctx.fillStyle=shade;
+   ctx.translate(-x0,-y0);ctx.beginPath();ctx.moveTo(left.x,left.y+2);
+   ctx.quadraticCurveTo(cx,Math.max(left.y,right.y)+12,right.x,right.y+2);
+   ctx.lineTo(right.x,y0+h);ctx.lineTo(left.x,y0+h);ctx.closePath();ctx.fill();
+   const lift=clamp(Math.min(left.y,right.y)-jaw-10,0,18),chest=435;
+   let dressed=body;
+   if(lift){
+    // Join at an integer source row before the whole figure is scaled.
+    dressed=surface(body.width,body.height);const dc=dressed.getContext('2d');
+    dc.drawImage(body,0,0,body.width,chest,0,-lift,body.width,chest+lift);
+    dc.drawImage(body,0,chest,body.width,body.height-chest,0,chest,body.width,body.height-chest);
+   }
+   const scale=1+lift/chest;
+   hood={dressed,lining,x:x0,y:y0*scale-lift,height:h*scale};
+  }
+ }
+ hoods.set(body,hood);return hood;
+}
+export function registerOutfit(person,pose,angle,body,head,garment){
  const {w,h,face,pts,length:l}=pose;
  const rear=angle==='back',side=angle==='side',flipped=side&&person.facing==='right';
  const brow=(pts[2].y+pts[5].y)/2;
@@ -84,7 +128,15 @@ export function registerOutfit(person,pose,angle,body,head){
  const neck=neckBase(person,pose,angle);
  if(neck)ctx.drawImage(neck.canvas,neck.x,neck.y);
  ctx.drawImage(head,0,0);
- ctx.save();ctx.translate(cx,jaw);ctx.scale(flipped?-xScale:xScale,yScale);ctx.drawImage(body,-sourceX,-211);ctx.restore();
+ const hood=angle==='front'&&/hood|후드|후디/i.test((garment?.kind||'')+' '+(garment?.name||''))&&hoodOpening(body,sourceX,211);
+ function placeBody(){
+  ctx.translate(cx,jaw);ctx.scale(flipped?-xScale:xScale,yScale);
+ }
+ ctx.save();placeBody();ctx.drawImage(hood?.dressed||body,-sourceX,-211);ctx.restore();
  joinNeck(ctx,pad,pose,neck);
+ if(hood){
+  ctx.save();placeBody();ctx.globalCompositeOperation='destination-over';
+  ctx.drawImage(hood.lining,hood.x-sourceX,hood.y-211,hood.lining.width,hood.height);ctx.restore();
+ }
  return {canvas,ctx};
 }

@@ -71,11 +71,11 @@ test('only a registered garment with missing outfit photos offers paid generatio
 });
 
 test('the authenticated fitting route forwards the model, pose and garment bytes in order',async t=>{
- const pieces=['model','pose','denim'];
+ const pieces=['model','pose','denim','cap'];
  const form=new FormData();
  form.set('views','triptych');
  form.set('identity','personal');
- form.set('references',JSON.stringify([{kind:'model'},{kind:'pose'},{kind:'item',cat:shirt.cat,name:shirt.name,role:'정면',focus:true}]));
+ form.set('references',JSON.stringify([{kind:'model'},{kind:'pose'},{kind:'item',cat:shirt.cat,name:shirt.name,role:'정면',focus:true},{kind:'item',cat:'모자',name:'흰 볼캡',role:'정면'}]));
  for(const data of pieces)form.append('photo',new Blob([data],{type:'image/jpeg'}),'ref.jpg');
  const upstream=t.mock.method(globalThis,'fetch',async(url,options)=>{
   assert.equal(url,'https://api.openai.com/v1/images/edits');
@@ -84,6 +84,8 @@ test('the authenticated fitting route forwards the model, pose and garment bytes
   assert.equal(options.body.get('n'),'1');
   assert.ok(options.body.get('prompt').includes(shirt.name));
   assert.match(options.body.get('prompt'),/Preserve any face mask or glasses/);
+  assert.match(options.body.get('prompt'),/visible neck length and width/);
+  assert.match(options.body.get('prompt'),/Seat the supplied hat/);
   return Response.json({data:[{b64_json:'dGVzdA=='}]});
  });
  const req=new Request('https://studio.test/api/try-on',{method:'POST',headers:{origin:'https://studio.test','oai-authenticated-user-id':'test-user'},body:form});

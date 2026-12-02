@@ -5,37 +5,86 @@ export function hatBox(part,[cx,brow,width,depth]){
  return [cx+left*width,brow+top*depth,w*width,h*depth];
 }
 
-// Keep the lowest part of a curved brim above both brows, including its
-// descending edges next to the temples. Coordinates are in the upload's pixels.
-export function clearBrows(box,hem,eyes,depth){
- const [x,y,w,h]=box,margin=depth*.18;
- const first=Math.max(0,Math.floor((Math.min(...eyes.map(p=>p.x))-margin-x)/w*(hem.length-1)));
- const last=Math.min(hem.length-1,Math.ceil((Math.max(...eyes.map(p=>p.x))+margin-x)/w*(hem.length-1)));
- if(last<first)return box;
- const rim=Math.max(...hem.slice(first,last+1)),brow=Math.min(...eyes.map(p=>p.y))-depth*.13;
- return [x,Math.min(y,brow-h*rim),w,h];
+const clamp=(v,lo,hi)=>Math.max(lo,Math.min(hi,v));
+function hemAt(hem,u){
+ const pos=clamp(u,0,1)*(hem.length-1),i=Math.min(hem.length-2,Math.floor(pos));
+ return hem[i]+(hem[i+1]-hem[i])*(pos-i);
 }
+// The frontal cap was photographed with the visor tipped up. Project its
+// front edge down toward the brow, keeping the button, crown and both
+// attachment points on the temples in place.
+const fittedCaps=new WeakMap();
+export function seatedCap(photo,part){
+ if(part?.file!=='fitted-hat-g25-front')return {photo,part};
+ if(fittedCaps.has(photo))return fittedCaps.get(photo);
+ const canvas=document.createElement('canvas'),w=canvas.width=photo.width,h=canvas.height=photo.height;
+ const ctx=canvas.getContext('2d');
+ const hem=part.hem.map(v=>v+Math.max(0,.965-v)*.53);
+ for(let x=0;x<w;x++){
+  const u=(x+.5)/w,edge=h*hemAt(part.hem,u),drop=h*hemAt(hem,u)-edge;
+  const pivot=Math.round(h*.32),bottom=Math.min(h,Math.ceil(edge)+2);
+  ctx.drawImage(photo,x,0,1,pivot,x,0,1,pivot);
+  ctx.drawImage(photo,x,pivot,1,bottom-pivot,x,pivot,1,bottom-pivot+drop);
+  if(bottom<h)ctx.drawImage(photo,x,bottom,1,h-bottom,x,bottom+drop,1,h-bottom);
+ }
+ const result={photo:canvas,part:{...part,hem}};fittedCaps.set(photo,result);return result;
+}
+
+// Only the span above each eye constrains the brim. The band beside the
+// temples can sit lower, as it does when the head is inside a real cap.
+export function clearBrows(box,hem,eyes,depth){
+ const [x,y,w,h]=box,margin=depth*.065;
+ let top=y;
+ for(const eye of eyes){
+  if(eye.x+margin<x||eye.x-margin>x+w)continue;
+  const lo=clamp((eye.x-margin-x)/w,0,1),hi=clamp((eye.x+margin-x)/w,0,1);
+  let rim=Math.max(hemAt(hem,lo),hemAt(hem,hi));
+  for(let i=Math.ceil(lo*(hem.length-1));i<=hi*(hem.length-1);i++)rim=Math.max(rim,hem[i]);
+  top=Math.min(top,eye.y-depth*.075-h*rim);
+ }
+ return [x,top,w,h];
+}
+const silhouettes=new WeakMap();
+export function photographedHatPart(image){
+ if(silhouettes.has(image))return silhouettes.get(image);
+ const {width:w,height:h}=image;
+ const px=image.getContext('2d').getImageData(0,0,w,h).data,crown=[],hem=[];
+ for(let i=0;i<=64;i++){
+  const u=i/64,x=Math.round(u*(w-1));
+  let top=0,bottom=h-1;
+  while(top<h&&px[(top*w+x)*4+3]<100)top++;
+  while(bottom>=top&&px[(bottom*w+x)*4+3]<100)bottom--;
+  if(bottom<top)continue;
+  crown.push([u,top/h]);hem.push([u,(bottom+1)/h]);
+ }
+ if(hem.length<2)return null;
+ let j=0;
+ const edge=Array.from({length:65},(_,i)=>{
+  const u=i/64;
+  while(j<hem.length-2&&hem[j+1][0]<u)j++;
+  const [a,b]=hem.slice(j,j+2);
+  return a[1]+(b[1]-a[1])*clamp((u-a[0])/(b[0]-a[0]),0,1);
+ });
+ const part={crown,hem:edge,placement:[-.53,1.06,-.53,.55]};
+ silhouettes.set(image,part);return part;
+}
+
 function shadeHair(ctx,part,[x,y,w,h],angle){
- const left=Math.max(0,Math.floor(x)),top=Math.max(0,Math.floor(y+h*.42));
- const right=Math.min(ctx.canvas.width,Math.ceil(x+w)),bottom=Math.min(ctx.canvas.height,Math.ceil(y+h*1.08));
- if(right<=left||bottom<=top)return;
- const px=ctx.getImageData(left,top,right-left,bottom-top),p=px.data;
- const reach=h*.065,hem=part.hem;
+ const reach=h*(angle==='back'?.055:.13),hem=part.hem;
  ctx.save();
  ctx.globalCompositeOperation='source-atop';
- ctx.fillStyle='#000';
- for(let col=0;col<px.width;col++){
-  const u=Math.max(0,Math.min(1,(left+col+.5-x)/w));
-  // Keep the eyes, brows and central face in their original lighting.
-  if(angle==='front'&&u>.22&&u<.78||angle==='side'&&u<.46)continue;
-  const t=u*(hem.length-1),i=Math.min(hem.length-2,Math.floor(t));
-  const rim=y+h*(hem[i]+(hem[i+1]-hem[i])*(t-i))-top;
-  for(let row=Math.max(0,Math.ceil(rim));row<Math.min(px.height,rim+reach);row++){
-   const k=(row*px.width+col)*4;
-   if(p[k+3]<80||p[k]>76||p[k]-p[k+2]>16||p[k]-p[k+1]>10)continue;
-   ctx.globalAlpha=.18*(1-(row-rim)/reach);
-   ctx.fillRect(left+col,top+row,1,1);
+ ctx.fillStyle='rgba(24,18,17,.075)';
+ for(let layer=1;layer<=6;layer++){
+  ctx.beginPath();
+  for(let i=0;i<hem.length;i++){
+   const u=i/(hem.length-1);
+   ctx[i?'lineTo':'moveTo'](x+u*w,y+hem[i]*h-1);
   }
+  for(let i=hem.length-1;i>=0;i--){
+   const u=i/(hem.length-1),taper=Math.min(1,u*8,(1-u)*8);
+   ctx.lineTo(x+u*w,y+hem[i]*h+reach*layer/6*taper);
+  }
+  ctx.closePath();ctx.fill();
  }
  ctx.restore();
 }
