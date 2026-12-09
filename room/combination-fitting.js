@@ -5,11 +5,12 @@ import {generationTimeout,generationCost,personalStudio} from './generation.js';
 import {personalReference,portraitImage} from './portrait.js';
 import {escapeHTML as esc, hairChoices, normalizeSrc, viewNames} from './common.js';
 import {getViews, photoKey, stockModel, personalModel, fittedStudio} from './fitting.js';
-import {completeFit,ensureFit,needsGarmentFit,pendingReview} from './fit-library.js';
+import {completeFit,ensureFit,needsGarmentFit,pendingReview,previewFit} from './fit-library.js';
 
 export function createCombinationFitting({state, dialog, showResult, showPreview, refreshPreview, finishPreview, isOpen, persist, addedGarment, localStudio=()=>null, directionInfo=()=>({})}) {
   let session;
   const generating = new Map();
+  const pendingPreviews = new Map();
   const angles = Object.keys(viewNames);
 
   function profileFor(gender) {
@@ -34,8 +35,13 @@ export function createCombinationFitting({state, dialog, showResult, showPreview
     }));
   }
 
-  function actionFor(items, gender) {
+  function actionFor(items, gender, previewOnly=false) {
     const profile = profileFor(gender);
+    if(previewOnly){
+      const key=photoKey(items,profile);
+      const requiresCredits=!personalStudio&&!pendingPreviews.has(key)&&!pendingReview(key)&&!completeFit(state.photos[key])&&items.some(addedGarment);
+      return {label:requiresCredits?'AI 피팅 미리보기 · '+generationCost:'AI 피팅 미리보기'};
+    }
     if (generating.has(photoKey(items, profile))) return {label:'생성 중인 착장 보기'};
     if(pendingReview(photoKey(items,profile)))return {label:'피팅 사진 확인'};
     const photos=wornPhotos(items, profile);
@@ -57,6 +63,66 @@ export function createCombinationFitting({state, dialog, showResult, showPreview
     if (allowGeneration && needsGarmentFit(items,photos,addedGarment) && !generating.has(session.key)) return generate();
     draw();
   }
+  async function withProductPhotos(items,picked,readPhoto=loadProductPhoto){
+    return Promise.all(items.map(async item=>{
+      const product=picked.get(item.id);
+      if(!product||normalizeSrc(item.img))return item;
+      const img=await readPhoto(product);
+      return {...item,img,photos:[{role:'정면',src:img}]};
+    }));
+  }
+
+  function drawPlannerPreview(){
+    const {views,items,profile,progress,error,issues,angle}=session;
+    const names=items.map(item=>item.name).join(' · ');
+    const available=angles.filter(a=>views[a]);
+    const note=issues.find(issue=>!issue.angle||issue.angle===angle)?.message;
+    const image=views[angle]?'<figure class="combo-fit-stage"><img class="combo-fit-photo" src="'+esc(views[angle])+'" alt="'+esc(names+' '+viewNames[angle]+'모습')+'"><figcaption>'+esc(directionInfo(profile,angle,{originalPhoto:true}).note||viewNames[angle]+'모습')+'</figcaption></figure>':'';
+    const tabs=available.length>1?'<div class="gallery-tabs">'+available.map(a=>'<button type="button" class="chip" data-action="combo-fit-angle" data-value="'+a+'" aria-pressed="'+(angle===a)+'">'+viewNames[a]+'</button>').join('')+'</div>':'';
+    const retry=error&&items.some(addedGarment)?'<button type="button" class="btn" data-action="combo-fit-ai">다시 시도</button>':'';
+    const errorText=error?'<p role="alert" class="error">'+esc(error)+'</p>':'';
+    dialog('combo-fitting','추천 상품 피팅 미리보기',image+tabs+(progress?.markup||'')+errorText+retry+
+      (note?'<p class="muted">'+esc(note)+'</p>':'')+'<p class="combo-fit-names">'+esc(names)+'</p><p class="muted">미리보기는 옷장과 오늘의 착장에 저장되지 않아요.</p>',
+      '<button type="button" class="btn" data-action="combo-edit">조합으로 돌아가기</button><button type="button" class="btn primary" data-action="close">닫기</button>');
+  }
+
+  async function openPlannerPreview(items,gender,picks){
+    if(!items?.length||!picks.length)return;
+    const profile=profileFor(gender),key=photoKey(items,profile);
+    const running=pendingPreviews.get(key);
+    if(running){session=running;drawPlannerPreview();return;}
+    const draft=pendingReview(key),previous=draft?.record||state.photos[key];
+    const opened={previewOnly:true,items,profile,angle:'front',key,picks,views:{},issues:[]};
+    session=opened;
+    if(completeFit(previous)){
+      for(const a of angles)opened.views[a]=normalizeSrc(previous[a]);
+      opened.issues=draft?.issues||[];
+      drawPlannerPreview();return;
+    }
+    if(!items.some(addedGarment)){
+      opened.error='이 계정에서는 AI 피팅을 생성할 수 없어요.';
+      drawPlannerPreview();return;
+    }
+    const progress=createImageProgress();
+    opened.progress=progress;pendingPreviews.set(key,opened);
+    const refresh=()=>{if(session===opened&&isOpen())drawPlannerPreview();};
+    drawPlannerPreview();
+    try{
+      const wearer={...state,profile,models:[...(state.models||[])]};
+      const products=new Map(picks.map(pick=>[pick.item.id,pick.product]));
+      const garments=await withProductPhotos(items,products);
+      const result=await progress.run(()=>previewFit({items:garments,state:wearer,focusIds:[...products.keys()],
+        signal:AbortSignal.timeout(generationTimeout),onPhase:progress.report,
+        onView(angle,src){opened.views[angle]=src;refresh();}}));
+      opened.issues=result.issues;
+      for(const a of angles)opened.views[a]=result.record[a];
+    }catch(error){
+      opened.error=error.name==='TimeoutError'?'생성 시간이 초과됐어요. 다시 시도해 주세요.':error.message;
+    }finally{
+      progress.dispose();opened.progress=null;pendingPreviews.delete(key);refresh();
+    }
+  }
+  function leavePreview(){if(session?.previewOnly)session=null;}
   function recommendedOutfit(items,profile,choice) {
     const picked=new Map(choice.picks.map(p=>[p.item.id,p.product]));
     const model=state.models?.find(m=>m.id===profile.modelId)?.name||'기본 모델';
@@ -99,10 +165,12 @@ export function createCombinationFitting({state, dialog, showResult, showPreview
   function setAngle(angle) {
     if (!session || !angles.includes(angle)) return;
     session.angle = angle;
+    if(session.previewOnly)return drawPlannerPreview();
     draw();
   }
 
   async function generate() {
+    if(session?.previewOnly)return openPlannerPreview(session.items,session.profile.gender,session.picks);
     if (!session || generating.has(session.key)) return;
     const opened=session;
     const {items, profile, key, recommendation} = opened;
@@ -123,14 +191,7 @@ export function createCombinationFitting({state, dialog, showResult, showPreview
       const wearer={...state,profile,models:[...(state.models||[])]};
       const picked=new Map(items.filter(isPlannerProduct).map(i=>[i.id,i.plannerProduct]));
       for(const pick of recommendation?.picks||[])picked.set(pick.item.id,pick.product);
-      if(picked.size){
-        opened.items=await Promise.all(items.map(async item=>{
-          const product=picked.get(item.id);
-          if(!product||normalizeSrc(item.img))return item;
-          const img=await (recommendation?.readPhoto||loadProductPhoto)(product);
-          return {...item,img,photos:[{role:'정면',src:img}]};
-        }));
-      }
+      if(picked.size)opened.items=await withProductPhotos(items,picked,recommendation?.readPhoto);
       await progress.run(()=>ensureFit({items:opened.items,onPhase:progress.report,onView:showReadyView,state:wearer,focusIds:picked.size?[...picked.keys()]:undefined,existing,signal:AbortSignal.timeout(generationTimeout)}));
       persist();
     } catch (error) {
@@ -144,5 +205,5 @@ export function createCombinationFitting({state, dialog, showResult, showPreview
     if(!opened.error&&(!recommendation||recommendation.isCurrent()))return showResult(key,recommendation);
     draw();
   }
-  return {actionFor, open, setAngle, generate};
+  return {actionFor, open, openPlannerPreview, leavePreview, setAngle, generate};
 }

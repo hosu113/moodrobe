@@ -272,6 +272,47 @@ export function uploadedFit(items,profile,state,archiveKey,snapshot){
  const [source,record]=match;
  return {key:source,views:Object.fromEntries(angles.map(a=>[a,normalizeSrc(record[a])]))};
 }
+async function renderFitViews(sheet,items,state,signal,publishView,checkPrint){
+  const limits={issues:[],onView:publishView};
+  let check,printChecked=false;
+  if(checkPrint){
+   // Start the single print check as soon as the protected front is ready.
+   // Keep errors local so side and rear processing can always finish.
+   limits.onFront=front=>{
+    if(localStudio||limits.skipPrint){limits.issues.push({angle:'front',message:'상품의 로고와 무늬도 확인해 주세요.'});return;}
+    check=verifyGarmentPrint(items,state,front,signal,limits.printTop).then(photo=>{
+     printChecked=true;return photo;
+    },err=>{
+     limits.issues.push({angle:'front',message:err.code==='INVALID_FIT_OUTPUT'?'상품 사진과 로고나 무늬가 다른지 확인해 주세요.':'상품 무늬 검사를 마치지 못했어요. 로고와 무늬를 확인해 주세요.'});
+     return front;
+    });
+   };
+  }
+  const result=await splitFitSheet(sheet,state,items,limits);
+  if(check){result.front=await check;publishView?.('front',result.front);}
+  return {result,issues:limits.issues,printChecked};
+}
+async function checkFitOutfit(items,record,issues,signal,revision){
+  if(hostedStudio){
+   try{
+    const mismatches=await verifyOutfit(items,record,signal);
+    for(const angle of mismatches)issues.push({angle,code:'outfit',message:'선택 목록과 다른 옷이 보일 수 있어요.'});
+    if(!mismatches.length)record.outfitRevision=outfitRevision;
+   }catch{
+    issues.push({angle:null,code:'outfit',message:'선택한 옷과 사진을 대조하지 못했어요.'});
+   }
+  }else record.outfitRevision=revision;
+}
+
+// The planner owns these views only while its preview is open. This path does
+// not open the fitting archive, create a review draft or notify wardrobe sync.
+export async function previewFit({items,state,signal,onPhase,onView,focusIds}){
+ const sheet=await requestFitSheet(items,state,signal,focusIds,onPhase);
+ onPhase?.('processing');
+ const {result,issues}=await renderFitViews(sheet,items,state,signal,onView,printReferences(items,state).length>0);
+ await checkFitOutfit(items,result,issues,signal,outfitRevision);
+ return {record:result,issues};
+}
 // The promise covers both entry points in a tab. The Web Lock covers other tabs
 // and is held until the archive transaction commits.
 export function ensureFit({items,state,focusId,focusIds,existing={},replace={},upgrade=false,signal,onPhase,onView}){
@@ -324,23 +365,10 @@ export function ensureFit({items,state,focusId,focusIds,existing={},replace={},u
    job.views[angle]=source;
    for(const listener of [...job.viewListeners])listener(angle);
   };
-  const limits={issues:[],onView:publishView};
-  let check,printChecked=false;
-  if(hasPrintReference&&(!current.front||needsReplace('front',current))){
-   // Start the single print check as soon as the protected front is ready.
-   // Keep errors local so side and rear processing can always finish.
-   limits.onFront=front=>{
-    if(localStudio||limits.skipPrint){limits.issues.push({angle:'front',message:'상품의 로고와 무늬도 확인해 주세요.'});return;}
-    check=verifyGarmentPrint(items,state,front,signal,limits.printTop).then(photo=>{
-     printChecked=true;return photo;
-    },err=>{
-     limits.issues.push({angle:'front',message:err.code==='INVALID_FIT_OUTPUT'?'상품 사진과 로고나 무늬가 다른지 확인해 주세요.':'상품 무늬 검사를 마치지 못했어요. 로고와 무늬를 확인해 주세요.'});
-     return front;
-    });
-   };
-  }
-  const [result,archivedItems]=await Promise.all([splitFitSheet(sheet,state,items,limits),Promise.all(items.map(archiveItem))]);
-  if(check){result.front=await check;publishView('front',result.front);}
+  const [{result,issues,printChecked},archivedItems]=await Promise.all([
+   renderFitViews(sheet,items,state,signal,publishView,hasPrintReference&&(!current.front||needsReplace('front',current))),
+   Promise.all(items.map(archiveItem))
+  ]);
   const record={...result,origins:{},capFit:{},printChecked,aiFit:true,at:Date.now(),names:items.map(i=>i.name),items:archivedItems};
  const fittedCap=sheet.origin==='wearer-edit'&&items.some(isBallCap);
  const studioHat=sheet.origin==='wearer-edit'&&!personalModel(state.profile)&&items.find(isStudioHat);
@@ -361,18 +389,10 @@ export function ensureFit({items,state,focusId,focusIds,existing={},replace={},u
     if(a==='side'&&sheet.origin==='wearer-edit'&&state.models.some(m=>m.id===state.profile.modelId&&m.views?.side))record.registeredSideFit=registeredSideRevision;
    }
   }
-  if(hostedStudio){
-   try{
-    const mismatches=await verifyOutfit(items,record,signal);
-    for(const angle of mismatches)limits.issues.push({angle,code:'outfit',message:'선택 목록과 다른 옷이 보일 수 있어요.'});
-    if(!mismatches.length)record.outfitRevision=outfitRevision;
-   }catch{
-    limits.issues.push({angle:null,code:'outfit',message:'선택한 옷과 사진을 대조하지 못했어요.'});
-   }
-  }else record.outfitRevision=sheet.outfitRevision;
+  await checkFitOutfit(items,record,issues,signal,sheet.outfitRevision);
   report('saving');
-  if(limits.issues.length){
-   const draft={id:crypto.randomUUID(),requestId:sheet.requestId,record,issues:limits.issues,
+  if(issues.length){
+   const draft={id:crypto.randomUUID(),requestId:sheet.requestId,record,issues,
     model:state.models?.find(m=>m.id===state.profile.modelId)?.name||'기본 모델'};
    // Keep the original sheet as well as the protected preview until a decision.
    try{

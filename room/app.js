@@ -73,11 +73,11 @@ const items=()=>allItems().filter(i=>(i.gender||'남성')===state.profile.gender
 const candidateById=id=>state.candidates.find(item=>item.id===id);
 const shelfItems=()=>page==='candidates'?state.candidates:items();
 const itemById=id=>allItems().find(i=>i.id===id)||candidateById(id)||exampleById(id);
-const fittingItems=()=>[...allItems(),...state.candidates,...exampleItems];
+const registeredItems=()=>[...allItems(),...state.candidates];
+const fittingItems=()=>[...registeredItems(),...exampleItems];
 const fitEvidence=()=>[...state.saved,...Object.values(state.history),...Object.values(state.photos)].flatMap(record=>record?.items||[]);
 // Shopping-only pieces belong to the day where the wearer applied the fitting.
-const appliedShopItems=d=>[...shoppingPicks({picks:d.schedule?.appliedProducts},[]).map(p=>p.item),
- ...(d.retainedParts||[]).filter(isPlannerProduct)];
+const appliedShopItems=d=>shoppingPicks({picks:d.schedule?.appliedProducts},[]).map(p=>p.item);
 const dayItem=(id,d)=>{
  const live=itemById(id)||appliedShopItems(d).find(item=>item.id===id);
  return live&&(d.retainedParts?.find(item=>item.id===id)||live);
@@ -247,7 +247,7 @@ function prepareChange(){
  sequence++;briefBusy=false;
 }
 function repairIds(){
- const wardrobe=fittingItems();
+ const wardrobe=registeredItems();
  for(const d of Object.values(state.days)){
   const byId=new Map([...appliedShopItems(d),...wardrobe].map(i=>[i.id,i]));
   const look=archiveLook(d.archiveKey);
@@ -354,6 +354,8 @@ function selectOutfit(proposed,look,reason=''){
  d.ids=result.map(item=>item.id);d.reason=reason;angle='front';persist();
 }
 function suggest(cycle=false){
+ const registered=new Set(registeredItems().map(item=>item.id));
+ day().locks=day().locks.filter(id=>registered.has(id));
  const current=outfitOptions();
  const byId=new Map(fittingItems().map(i=>[i.id,i]));
  const eligible=candidatesFor(current,day().locks,byId);
@@ -398,7 +400,9 @@ async function submitBrief(comment){
  }
  const token=sequence,pool=items(),useLocal=useLocalWeather(next,history,events);
  const local=localReading(),comfort=conditions(local,selectedDay,state.profile.thermal);
- const payload={mode:'chat',comment:next,history,gender,useLocal,locked:d.locks,
+ const poolIds=new Set(pool.map(item=>item.id));
+ const locked=d.locks.filter(id=>poolIds.has(id)||candidateById(id));
+ const payload={mode:'chat',comment:next,history,gender,useLocal,locked,
   closet:pool.map(i=>({id:i.id,name:i.name,cat:i.cat,color:i.color,warm:i.warmth,formal:i.formality,style:i.style}))};
  if(useLocal&&!local.example)payload.weather={temp:local.feel,outfitTemp:comfort.feel,weather:local.label,season:season(selectedDay)};
  const controller=new AbortController();pendingBrief={key,message:next,controller};
@@ -411,7 +415,7 @@ async function submitBrief(comment){
   d.automatic=false;d.comment=next;
   const schedule={context:out.context,useLocal,reason:out.reason,tip:out.tip,turns:[...history,{user:next,reply:out.reason+' '+out.tip,ids:out.ids}].slice(-6),
    needs:out.needs.map(n=>({...n,status:'idle',products:[]})),signature:signature(out.ids)};
-  d.schedule=schedule;selectOutfit(out.ids,null,out.reason);
+  d.locks=locked;d.schedule=schedule;selectOutfit(out.ids,null,out.reason);
   briefBusy=false;schedulePrompt.finish(key,'코디를 준비했어요','done');
   persist();render();void Promise.all(schedule.needs.map(n=>resolveShopping(schedule,n,gender)));
  }catch{
@@ -693,7 +697,7 @@ function updateCombos(){
    return '<div class="combo-picked-row">'+plannerPiece(i,tag)+
     (picked?mk('unpick-example',i.name+' 선택 해제',icon('close',16),'icon-button','data-cat="'+esc(i.cat)+'"'):'')+'</div>';
   }).join('');
-  const fitting=comboFitting.actionFor(look,gender);
+  const fitting=comboFitting.actionFor(look,gender,pickedExamples.size>0);
   const actions=mk('try-combo','조합 '+(n+1)+' '+fitting.label,esc(fitting.label),'btn primary','data-value="'+n+'" data-generate="'+!!fitting.generate+'"')+
    (comboResults.length?mk('apply-combo','조합 '+(n+1)+' 적용','오늘 착장에 적용','btn','data-value="'+n+'"'):'');
   return '<article class="combo-look"><h3>'+(manualSelection||missing.length?'피팅할 조합':'조합 '+(n+1))+'</h3>'+pieces+'<div class="combo-look-actions">'+actions+'</div></article>';
@@ -909,7 +913,7 @@ function showGeneratedFit(key,recommendation){
 function applyGeneratedCombination(key){
  const look=archiveLook(key);
  if(!look)return;
- const available=new Set([...fittingItems(),...look.parts.filter(isPlannerProduct)].map(i=>i.id));
+ const available=new Set(registeredItems().map(i=>i.id));
  if(!look.exactModel&&defaultModel(usedProfile())&&look.gender!==usedProfile().gender)setProfile('gender',look.gender);
  if(!key.startsWith(photoKey([],usedProfile())+'|')||!availableSavedLook(look,available))return notify('나 → AI 코디 사진에 저장했어요.');
  prepareChange();
@@ -1239,6 +1243,7 @@ function render(){
  else if(focused?.closest('#brief-form')&&$('#brief-form button'))$('#brief-form button').focus({preventScroll:true});
 }
 function dialog(name,title,html,footer=''){
+ if(modal==='combo-fitting'&&name!==modal)comboFitting.leavePreview();
  if(modal==='model'){finishModel?.dispose?.();finishModel=null;}
  const d=$('#drawer');if(!d.open)focusReturn=document.activeElement;
  modal=name;d.dataset.panel=name;$('#dialog-title').textContent=title;
@@ -1581,7 +1586,11 @@ async function act(b){
   return updateCombos();
  }
  case 'unpick-example':pickedExamples.delete(cat);return updateCombos();
- case 'try-combo':return comboFitting.open(fittingLooks[Number(value)],comboGender,b.dataset.generate==='true');
+ case 'try-combo':{
+  const look=fittingLooks[Number(value)];
+  if(pickedExamples.size)return comboFitting.openPlannerPreview(look,comboGender,[...pickedExamples.values()]);
+  return comboFitting.open(look,comboGender,b.dataset.generate==='true');
+ }
  case 'combo-edit':return combosDialog(comboBasis,true);
  case 'combo-fit-angle':return comboFitting.setAngle(value);
  case 'combo-fit-ai':return comboFitting.generate();
@@ -1712,7 +1721,7 @@ document.addEventListener('click',e=>{
  if(btn.dataset.nav){savedSnapshot=null;return go(btn.dataset.nav);}
  if(btn.dataset.action)Promise.resolve(act(btn)).catch(e=>showError(e.message));
 });
-$('#drawer').addEventListener('close',()=>{if(drawer.open)return;if(modal==='model'){finishModel?.dispose?.();finishModel=null;}modal=null;fileBusy=false;if(focusReturn?.isConnected)focusReturn.focus({preventScroll:true});else document.querySelector('nav [aria-current=page]')?.focus({preventScroll:true});});
+$('#drawer').addEventListener('close',()=>{if(drawer.open)return;if(modal==='combo-fitting')comboFitting.leavePreview();if(modal==='model'){finishModel?.dispose?.();finishModel=null;}modal=null;fileBusy=false;if(focusReturn?.isConnected)focusReturn.focus({preventScroll:true});else document.querySelector('nav [aria-current=page]')?.focus({preventScroll:true});});
 $('#drawer').addEventListener('click',e=>{if(e.target!==$('#drawer'))return;const box=e.target.getBoundingClientRect();if(e.clientX<box.left||e.clientX>box.right||e.clientY<box.top||e.clientY>box.bottom)closeDialog();});
 document.addEventListener('keydown',e=>{if(modal==='detail'&&['ArrowLeft','ArrowRight'].includes(e.key)&&e.target.type!=='range'){e.preventDefault();detail(detailId,albumIndex+(e.key==='ArrowLeft'?-1:1));}});
 document.addEventListener('input',e=>{const el=e.target;if(el.id==='brief')briefDrafts.set(draftKey(),el.value);if(el.form?.id==='item-form'&&el.name==='name'&&!detailId&&!el.form.dataset.categoryChosen&&!draftAnalysis.get(el.form)?.traits){

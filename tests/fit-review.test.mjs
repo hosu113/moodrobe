@@ -117,3 +117,34 @@ test('discard asks for confirmation and leaves an earlier saved outfit intact',a
  assert.equal(stores.sheets.has(key),false);
  assert.equal(stores.views.get(key),original);
 });
+
+
+test('a shortage preview reuses a saved photo or pending review without applying or saving it',async()=>{
+ const state=wardrobe(),part={id:'musinsa-100',cat:'상의',name:'추천 후드'},outfit=[part],picks=[{item:part}];
+ const previewKey=photoKey(outfit,state.profile);
+ const record={front:photo,side:photo,back:photo,items:outfit,aiFit:true};
+ let body,footer;
+ const fail=()=>assert.fail('a planner preview entered the permanent fitting flow');
+ const ui=createCombinationFitting({state,addedGarment:()=>true,persist:fail,showResult:fail,showPreview:fail,
+  dialog:(_panel,title,html,controls)=>{assert.equal(title,'추천 상품 피팅 미리보기');body=html;footer=controls;}});
+ state.photos[previewKey]=record;
+ for(const review of [false,true]){
+  if(review){
+   delete state.photos[previewKey];
+   stores.sheets.set(previewKey,{review:{id:'existing-review',record,issues:[{angle:'back',message:'뒷면 확인'}]}});
+   await loadFitLibrary(state);
+  }
+  const before=structuredClone(state);
+  assert.equal(ui.actionFor(outfit,state.profile.gender,true).label,'AI 피팅 미리보기');
+  await ui.openPlannerPreview(outfit,state.profile.gender,picks);
+  for(const angle of ['front','side','back']){
+   ui.setAngle(angle);
+   assert.ok(body.includes('data-value="'+angle+'" aria-pressed="true"'));
+  }
+  if(review){assert.ok(body.includes('뒷면 확인'));assert.equal(pendingReview(previewKey).id,'existing-review');}
+  assert.doesNotMatch(footer,/저장|적용/);
+  assert.deepEqual(state,before);
+  ui.leavePreview();
+  ui.setAngle('front');
+ }
+});
