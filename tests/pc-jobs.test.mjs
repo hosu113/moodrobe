@@ -3,7 +3,11 @@ import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import worker from '../worker/index.js';
 import {memoryBucket} from './project-photo-bucket.mjs';
-import {runOne} from '../desktop/pc-worker.mjs';
+import {relayOnce,expireJobs} from '../desktop/pc-worker.mjs';
+import {mkdtemp,readFile,writeFile,rm,access} from 'node:fs/promises';
+import {join} from 'node:path';
+import {tmpdir} from 'node:os';
+const testProject=async t=>{const root=await mkdtemp(join(tmpdir(),'moodrobe-work-test-'));t.after(()=>rm(root,{recursive:true,force:true}));return root;};
 
 const site='https://moodrobe.test';
 const owner={'oai-authenticated-user-id':'test-owner','oai-authenticated-user-email':'owner@example.test'};
@@ -19,7 +23,7 @@ const jpg='data:image/jpeg;base64,YWJj';
 const advice={comment:'출근',closet:[{id:'a',name:'셔츠',cat:'상의'},{id:'b',name:'바지',cat:'하의'},{id:'c',name:'스니커즈',cat:'신발'}]};
 test('all owner analysis actions use the same queue and return validated output without outbound calls',async t=>{
  const network=t.mock.method(globalThis,'fetch',()=>{throw Error('External API call');});
- const {visit,call}=setup();
+ const {visit,call}=setup(),root=await testProject(t);
  for(const [kind,input,result,imageCount] of [
   ['garment',{name:'패딩',cat:'아우터',photo:jpg},{style:'미니멀',warmth:5,formality:2},1],
   ['advice',advice,{ids:['a','b','c'],title:'출근 코디',reason:'니트를 겹쳐 입어요.'},0],
@@ -30,11 +34,14 @@ test('all owner analysis actions use the same queue and return validated output 
   const {id}=await res.json(),path='/api/pc-jobs/'+id+'/result';
   assert.equal((await visit(path)).status,404);
   assert.equal((await visit(path,{headers:owner})).status,202);
-  await runOne(call,'test',async(form,task)=>{
-   assert.equal(task,kind);assert.equal(form.getAll('image[]').length,imageCount);assert.ok(form.get('schema'));
-   assert.equal((await call('next',{method:'POST'})).status,204);
-   return {type:'application/json',body:JSON.stringify(result)};
-  });
+  assert.equal(await relayOnce(call,root,'image'),false);
+  assert.equal(await relayOnce(call,root,'analysis'),true);
+  const dir=join(root,'analysis',id),request=JSON.parse(await readFile(join(dir,'request.json'),'utf8'));
+  assert.equal(request.kind,kind);assert.equal(request.references.length,imageCount);assert.ok(request.schema);
+  assert.equal(request.model,'gpt-6.2-astra');assert.equal(request.reasoning,'xhigh');
+  assert.equal((await call('next',{method:'POST'})).status,204);
+  await writeFile(join(dir,'result.json'),JSON.stringify(result));
+  await relayOnce(call,root,'analysis');await assert.rejects(access(dir));
   assert.deepEqual(await (await visit(path,{headers:owner})).json(),result);
   assert.equal((await visit(path,{method:'DELETE',headers:flags})).status,204);
  }
@@ -45,10 +52,10 @@ test('a completed outfit is checked against product photos in all three angles',
  const send=items=>visit('/api/fit-outfit',{method:'POST',headers:{...flags,'Content-Type':'application/json'},body:JSON.stringify({garments:items,views})});
  assert.equal((await send([...garments,garments[0]])).status,400);
  const queued=await send(garments);assert.equal(queued.status,201);
- const {id}=await queued.json();await call('next',{method:'POST'});
- const input=await call(id+'/input',{});assert.equal(input.headers.get('X-Moodrobe-Kind'),'fit-print');
+ const {id}=await queued.json();const lane={'X-Moodrobe-Work-Queue':'analysis'};await call('next',{method:'POST',headers:lane});
+ const input=await call(id+'/input',{headers:lane});assert.equal(input.headers.get('X-Moodrobe-Kind'),'fit-print');
  const form=await input.formData();assert.equal(form.getAll('image[]').length,5);assert.match(form.get('prompt'),/크루넥 니트/);
- const put=value=>call(id+'/result',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(value)});
+ const put=value=>call(id+'/result',{method:'PUT',headers:{...lane,'Content-Type':'application/json'},body:JSON.stringify(value)});
  assert.equal((await put({matches:true,front:true,side:false,back:true})).status,422);
  assert.equal((await put({matches:true,repair:null})).status,422);
  const flagged={matches:false,front:true,side:false,back:true};
@@ -56,21 +63,53 @@ test('a completed outfit is checked against product photos in all three angles',
  assert.deepEqual(await (await visit('/api/pc-jobs/'+id+'/result',{headers:owner})).json(),flagged);
 });
 
-test('only the paired device claims jobs; errors reach the owner and a second poll cannot claim the job again',async()=>{
+test('Work image tasks resume after a relay restart and reject the old Codex runner',async t=>{
+ const root=await testProject(t);
  const {visit,call}=setup();const form=new FormData();form.append('front',new Blob(['photo'],{type:'image/png'}),'front.png');
  const res=await visit('/api/model-portrait',{method:'POST',headers:flags,body:form});
  const {id}=await res.json(), path='/api/pc-jobs/'+id+'/result';
  assert.equal((await visit('/api/pc-device/next',{method:'POST',headers:owner})).status,404);
  assert.equal((await visit('/api/pc-device/next',{method:'POST',headers:{origin:'https://other.test','X-Moodrobe-Device':device}})).status,404);
- await runOne(call,'test',async(form,kind)=>{assert.equal(kind,'model-portrait');assert.equal(form.getAll('image[]').length,1);throw Error('limit');});
- const failed=await visit(path,{headers:owner});assert.equal(failed.status,422);assert.match((await failed.json()).error,/한도/);
+ assert.equal((await call('next',{method:'POST'})).status,204);
+ assert.equal(await relayOnce(call,root,'analysis'),false);
+ const legacy=await visit('/api/model-portrait',{method:'POST',headers:{...flags,'X-Moodrobe-Workspace':'project'},body:form});
+ assert.equal(legacy.status,409);
+ assert.equal(await relayOnce(call,root,'image'),true);
+ const dir=join(root,'image',id),request=JSON.parse(await readFile(join(dir,'request.json'),'utf8'));
+ assert.equal(request.kind,'model-portrait');assert.equal(request.model,'gpt-6.2-astra');assert.equal(request.reasoning,'high');
+ assert.equal(await readFile(join(dir,request.references[0]),'utf8'),'photo');
+ assert.equal((await call(id+'/input',{})).status,404);
+ await writeFile(join(dir,'working'),'1');await relayOnce(call,root,'image');
+ assert.equal((await (await visit(path,{headers:owner})).json()).status,'working');
+ await writeFile(join(dir,'error.txt'),'Image unavailable');await relayOnce(call,root,'image');
+ const failed=await visit(path,{headers:owner});assert.equal(failed.status,422);
+ await assert.rejects(access(dir));await expireJobs(root);
  assert.equal((await call('next',{method:'POST'})).status,204);
  assert.equal((await (await call('status',{})).json()).online,true);
 });
+test('a complete Work PNG is delivered to the owner and removed from the PC after receipt',async t=>{
+ const {visit,call}=setup(),root=await testProject(t),form=new FormData();
+ const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+iWQAAAABJRU5ErkJggg==','base64');
+ form.append('front',new Blob([png],{type:'image/png'}),'front.png');
+ const res=await visit('/api/model-portrait',{method:'POST',headers:flags,body:form}),{id}=await res.json();
+ const path='/api/pc-jobs/'+id+'/result',dir=join(root,'image',id);
+ await relayOnce(call,root,'image');
+ assert.equal((await (await visit(path,{headers:owner})).json()).status,'work-setup');
+ await writeFile(join(root,'image','ready.txt'),'gpt-6.2-astra/high');
+ await relayOnce(call,root,'image');
+ assert.equal((await (await visit(path,{headers:owner})).json()).status,'queued');
+ await writeFile(join(dir,'result.png'),Buffer.from('incomplete'));await relayOnce(call,root,'image');
+ await access(join(dir,'retry.txt'));
+ await writeFile(join(dir,'result.png'),png);await relayOnce(call,root,'image');
+ const ready=await visit(path,{headers:owner});assert.equal(ready.status,200);
+ assert.deepEqual(Buffer.from(await ready.arrayBuffer()),png);
+ await assert.rejects(access(dir));assert.equal((await visit(path)).status,404);
+});
+
 test('invalid suggested IDs cannot be returned by an analysis job',async()=>{
  const {visit,call}=setup();
  const res=await visit('/api/advice',{method:'POST',headers:{...flags,'Content-Type':'application/json'},body:JSON.stringify(advice)});
- const {id}=await res.json();await call('next',{method:'POST'});
- const wrong=await call(id+'/result',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify({ids:['a','b','other'],title:'x',reason:'y'})});
+ const {id}=await res.json(),lane={'X-Moodrobe-Work-Queue':'analysis'};await call('next',{method:'POST',headers:lane});
+ const wrong=await call(id+'/result',{method:'PUT',headers:{...lane,'Content-Type':'application/json'},body:JSON.stringify({ids:['a','b','other'],title:'x',reason:'y'})});
  assert.equal(wrong.status,422);
 });

@@ -1,6 +1,6 @@
 # 운영 사이트의 개인 GPT 연결
 
-운영 사이트에서 요청한 모델 사진, 피팅 사진, 옷 분류, 코디 추천, 무늬 검사는 연결된 Windows PC가 처리합니다. 공식 Codex CLI에 개인 ChatGPT 계정으로 로그인해야 합니다. PC는 HTTPS로 무드로브에 접속해 소유자의 요청만 가져옵니다.
+운영 사이트의 소유자 요청은 연결한 PC의 `%LOCALAPPDATA%\Moodrobe\Work` 폴더를 통해 ChatGPT Work에 전달합니다. 이미지 생성에는 GPT-6.2 Astra High, 코디 추천·옷 분석·피팅 검사에는 GPT-6.2 Astra Extra High 예약 작업을 사용합니다. 설치 후 [Work 설정](WORK.md)에 따라 데스크톱 Work의 로컬 작업 두 개를 등록하세요. PC 연결 프로그램은 사진과 결과를 전달합니다.
 
 처음 연결할 때 `connect-pc.ps1 -Mode Prepare`로 발급한 검증용 해시를 Sites의 `MOODROBE_DEVICE_SHA256`에 등록하고 배포합니다. 같은 Windows 사용자로 `connect-pc.ps1 -Mode Install`을 실행하면 연결 프로그램이 시작됩니다. 연결 상태는 `connect-pc.ps1 -Mode Status`로 확인할 수 있습니다.
 

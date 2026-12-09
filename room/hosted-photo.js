@@ -50,7 +50,7 @@ export async function hostedPhoto(url,body,upstream,onPhase){
     failures=0;
     if(res.status===202){
       const {status}=await res.json();
-      onPhase?.(status==='offline'?'offline':status==='working'?'working':'queued');
+      onPhase?.(['offline','work-setup','working'].includes(status)?status:'queued');
       await pause(signal); continue;
     }
     if(!res.ok){if(res.status===404||res.status===422)clear();return res;}

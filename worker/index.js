@@ -260,7 +260,7 @@ export default {async fetch(req,env,ctx){
   }
   const ownerPage=page.replace('<html lang="ko"','<html data-personal-studio="hosted" lang="ko"')
    .replace('</head>','<link rel="stylesheet" href="/room/personal-studio.css"></head>')
-   .replace('<div class="nav-tools">','<div class="nav-tools"><span class="subtle">내 ChatGPT · v140</span>');
+   .replace('<div class="nav-tools">','<div class="nav-tools"><span class="subtle">ChatGPT Work · v141</span>');
   const response=html(ownerPage,req.method);
   if(user.provider==='sites' && req.headers.get('cookie')?.includes('__Host-moodrobe-naver='))
    response.headers.append('Set-Cookie','__Host-moodrobe-naver=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0');
@@ -288,7 +288,7 @@ export default {async fetch(req,env,ctx){
   return html(designTemplate.replace('__EDITION__',edition).replace('__TITLE__',title),req.method);
  }
  if(req.method==='GET'&&Object.hasOwn(designPages,path))return html(designPages[path],req.method);
- if(path==='/api/status'&&req.method==='GET')return json({configured:Boolean(user.owner&&env.MOODROBE_DEVICE_SHA256),imageProvider:user.owner?'chatgpt-pc':null,role:user.owner?'owner':'member'});
+ if(path==='/api/status'&&req.method==='GET')return json({configured:Boolean(user.owner&&env.MOODROBE_DEVICE_SHA256),imageProvider:user.owner?'chatgpt-work':null,role:user.owner?'owner':'member'});
  if(path==='/api/session'&&req.method==='GET'){
   if(user.owner && env.WARDROBE && ctx)ctx.waitUntil(projectPhotos.removeExpired(env.WARDROBE));
   if(user.owner && env.WARDROBE && ctx)ctx.waitUntil(pcJobs.cleanup(env.WARDROBE));
@@ -313,6 +313,7 @@ export default {async fetch(req,env,ctx){
    return await task(req,env,enqueue);
   }catch(e){return error(e.message==='size'?'첨부 용량을 줄여 주세요.':'작업을 준비할 수 없어요.',e.message==='size'?413:400);}
  }
+ if(env.MOODROBE_DEVICE_SHA256)return error('새로고침한 뒤 ChatGPT Work에 요청해 주세요.',409);
  if(!prepare)return error('이 버전은 상품과 일정에 기본 추천 규칙을 사용해요.',409);
  if(req.headers.get('X-Moodrobe-Workspace')==='project'){
   try{

@@ -1,7 +1,8 @@
 // The device credential belongs only to Moodrobe. ChatGPT sign-in stays on the owner's PC.
 import {validPhoto,validSchedule} from './stylist.js';
 const prefix='personal-pc/v1/';
-const ttl=2*60*60*1000, leaseTime=18*60*1000;
+const ttl=2*60*60*1000;
+const queueFor=kind=>['try-on','model-portrait'].includes(kind)?'image':'analysis';
 const validId=/^\d{13}-[0-9a-f-]{36}$/;
 const fresh=id=>validId.test(id)&&Date.now()<Number(id.slice(0,13))+ttl;
 const privateHeaders={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'};
@@ -42,25 +43,32 @@ async function authenticated(req,digest) {
  return Array.from(new Uint8Array(proof),n=>n.toString(16).padStart(2,'0')).join('')===digest;
 }
 const purge=(bucket,id)=>bucket.delete(['pending','result','rules','lease'].map(p=>key(p,id)));
-async function next(bucket) {
- const beat=await bucket.head(prefix+'device-online');
- if(!beat||Date.now()-Number(beat.customMetadata.at)>60000)await bucket.put(prefix+'device-online','',{customMetadata:{at:String(Date.now())}});
- const list=await bucket.list({prefix:key('pending',''),limit:64});
- for(const obj of list.objects){
-  const id=obj.key.split('/').pop();
-  if(!fresh(id)){await purge(bucket,id);continue;}
-  if(await bucket.head(key('result',id))){await bucket.delete(obj.key);continue;}
-  const lease=await bucket.head(key('lease',id));
-  if(lease){
-   if(Date.now()-Number(lease.customMetadata.at)>leaseTime){
-    const job=await bucket.head(obj.key);
-    if(job) await finish(bucket,id,job,'failed',JSON.stringify({error:'연결한 PC에서 작업이 중단됐어요. 다시 시도해 주세요.'}),'application/json');
+async function next(bucket,lane,ready) {
+ // An older paired PC must never claim new jobs with its Codex runner.
+ if(!['image','analysis'].includes(lane))return new Response(null,{status:204,headers:privateHeaders});
+ const health=prefix+'device-online/'+lane,beat=await bucket.head(health);
+ if(!beat||beat.customMetadata.ready!==ready||Date.now()-Number(beat.customMetadata.at)>60000)await bucket.put(health,'',{customMetadata:{at:String(Date.now()),ready}});
+ let cursor;
+ do{
+  const list=await bucket.list({prefix:key('pending',''),limit:64,include:['customMetadata'],cursor});
+  for(const obj of list.objects){
+   const id=obj.key.split('/').pop();
+   if(!fresh(id)){await purge(bucket,id);continue;}
+   if(await bucket.head(key('result',id))){await bucket.delete(obj.key);continue;}
+   const meta=obj.customMetadata||(await bucket.head(obj.key))?.customMetadata;
+   if(!meta||queueFor(meta.kind)!==lane)continue;
+   const lease=await bucket.head(key('lease',id));
+   if(lease?.customMetadata?.lane===lane)return json({id});
+   if(lease){
+    // Drain requests that were leased just before the runner migration.
+    if(Date.now()-Number(lease.customMetadata?.at||0)<18*60*1000)continue;
+    await bucket.delete(key('lease',id));
    }
-   continue;
+   const lock=await bucket.put(key('lease',id),'',{onlyIf:once(),customMetadata:{lane}});
+   if(lock)return json({id});
   }
-  const lock=await bucket.put(key('lease',id),'',{onlyIf:once(),customMetadata:{at:String(Date.now())}});
-  if(lock)return json({id});
- }
+  cursor=list.truncated?list.cursor:null;
+ }while(cursor);
  return new Response(null,{status:204,headers:privateHeaders});
 }
 export async function cleanup(bucket) {
@@ -99,11 +107,12 @@ export async function handle(req,env,owner,bounded,completeImage){
  const device=path.startsWith('/api/pc-device/');
  if(device&&!await authenticated(req,env.MOODROBE_DEVICE_SHA256))return missing();
  if(path==='/api/pc-device/status'&&req.method==='GET'){
-  const lastSeen=Number((await bucket.head(prefix+'device-online'))?.customMetadata.at)||0;
-  return json({online:lastSeen>Date.now()-150000,lastSeen});
+  const [image,analysis]=await Promise.all(['image','analysis'].map(lane=>bucket.head(prefix+'device-online/'+lane)));
+  const lastSeen=Math.max(Number(image?.customMetadata.at)||0,Number(analysis?.customMetadata.at)||0);
+  return json({online:lastSeen>Date.now()-150000,lastSeen,imageReady:image?.customMetadata.ready==='yes',analysisReady:analysis?.customMetadata.ready==='yes'});
  }
- if(path==='/api/pc-device/next'&&req.method==='POST')return next(bucket);
- const match=/^\/api\/(?:pc-device|pc-jobs)\/([^/]+)\/(input|result|failure)$/.exec(path);
+ if(path==='/api/pc-device/next'&&req.method==='POST')return next(bucket,req.headers.get('X-Moodrobe-Work-Queue'),req.headers.get('X-Moodrobe-Work-Ready')==='yes'?'yes':'no');
+ const match=/^\/api\/(?:pc-device|pc-jobs)\/([^/]+)\/(input|result|failure|started)$/.exec(path);
  if(!match||!fresh(match[1]))return missing();
  const [,id,part]=match;
  if(!device){
@@ -112,9 +121,9 @@ export async function handle(req,env,owner,bounded,completeImage){
   const job=await bucket.head(key('pending',id)),result=await bucket.get(key('result',id));
   if((result||job)?.customMetadata.owner!==owner)return missing();
   if(!result){
-   const [lease,beat]=await Promise.all([bucket.head(key('lease',id)),bucket.head(prefix+'device-online')]);
+   const [lease,beat]=await Promise.all([bucket.head(key('lease',id)),bucket.head(prefix+'device-online/'+queueFor(job.customMetadata.kind))]);
    const online=Number(beat?.customMetadata.at)>Date.now()-150000;
-   return json({status:lease?'working':online?'queued':'offline'},202);
+   return json({status:lease?.customMetadata?.started==='true'?'working':!online?'offline':beat.customMetadata.ready==='yes'?'queued':'work-setup'},202);
   }
   if(req.method==='DELETE'){await purge(bucket,id);return new Response(null,{status:204,headers:privateHeaders});}
   return new Response(result.body,{status:result.customMetadata.status==='failed'?422:200,headers:{...privateHeaders,'Content-Type':result.httpMetadata.contentType}});
@@ -124,7 +133,12 @@ export async function handle(req,env,owner,bounded,completeImage){
   if(req.method==='PUT'&&part!=='input'&&await bucket.head(key('result',id)))return new Response(null,{status:204});
   return missing();
  }
- if(!await bucket.head(key('lease',id)))return missing();
+ const lease=await bucket.head(key('lease',id));
+ if(!lease||lease.customMetadata?.lane!==req.headers.get('X-Moodrobe-Work-Queue'))return missing();
+ if(part==='started'&&req.method==='PUT'){
+  if(lease.customMetadata.started!=='true')await bucket.put(key('lease',id),'',{customMetadata:{...lease.customMetadata,started:'true'}});
+  return new Response(null,{status:204});
+ }
  if(part==='input'&&req.method==='GET')return new Response(job.body,{headers:{...privateHeaders,'Content-Type':job.httpMetadata.contentType,'X-Moodrobe-Kind':job.customMetadata.kind}});
  if(req.method!=='PUT')return missing();
  if(part==='failure'){
