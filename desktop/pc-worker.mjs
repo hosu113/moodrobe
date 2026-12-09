@@ -10,6 +10,7 @@ const imageKinds=new Set(['try-on','model-portrait']);
 const kinds=new Set([...imageKinds,'advice','garment','fit-print']);
 const mime={'image/jpeg':'jpg','image/webp':'webp','image/png':'png'};
 const sleep=ms=>new Promise(ok=>setTimeout(ok,ms));
+export const idlePollMs=2000;
 
 export async function generate(form,kind,executable) {
  if(!kinds.has(kind))throw Error('Invalid job');
@@ -109,7 +110,7 @@ if(process.argv[1]&&import.meta.url===pathToFileURL(resolve(process.argv[1])).hr
  const call=(path,options)=>fetch(site+'/api/pc-device/'+path,{...options,redirect:'error',
   headers:{...options.headers,'X-Moodrobe-Device':token},signal:AbortSignal.timeout(60000)});
  for(;;){
-  try{if(!await runOne(call,executable))await sleep(12000);}
+  try{if(!await runOne(call,executable))await sleep(idlePollMs);}
   catch{await sleep(15000);}
  }
 }
