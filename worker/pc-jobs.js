@@ -85,6 +85,10 @@ function validText(kind,data,rules) {
    typeof data.title==='string'&&data.title.length>0&&data.title.length<=100&&typeof data.reason==='string'&&data.reason.length>0&&data.reason.length<=560;
  }
  if(kind!=='fit-print'||typeof data.matches!=='boolean')return false;
+ if(rules?.outfit){
+  const angles=['front','side','back'];
+  return angles.every(a=>typeof data[a]==='boolean')&&data.matches===angles.every(a=>data[a])&&Object.keys(data).length===4;
+ }
  if(data.repair==null)return true;
  const r=data.repair, coords=(a,n)=>Array.isArray(a)&&a.length===n&&a.every(x=>Number.isFinite(x)&&x>=0&&x<=1);
  return Number.isInteger(r.index)&&r.index>=0&&r.index<=1&&coords(r.source,4)&&coords(r.target,4)&&Array.isArray(r.visible)&&r.visible.length===4&&r.visible.every(p=>coords(p,2))&&['light','dark'].includes(r.ink);
@@ -137,7 +141,7 @@ export async function handle(req,env,owner,bounded,completeImage){
   }else{
    if(type!=='application/json')return error('분석 형식을 확인해 주세요.',415);
    const data=await(await bounded(req,32768)).json();
-   const rules=kind==='advice'||kind==='garment'?await bucket.get(key('rules',id)):null;
+   const rules=await bucket.get(key('rules',id));
    if(!validText(kind,data,rules?await new Response(rules.body).json():null))return error('분석값을 확인해 주세요.',422);
    await finish(bucket,id,job,'ready',JSON.stringify(data),type);
   }

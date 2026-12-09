@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import {defaultProfile} from '../room/common.js';
 import {photoKey,selectedFitViews,fittedStudio} from '../room/fitting.js';
-import {uploadedFit,needsGarmentFit,fitItemInfo} from '../room/fit-library.js';
+import {uploadedFit,needsGarmentFit,fitItemInfo,needsOutfitRefresh} from '../room/fit-library.js';
 import {resolveSavedLook,garmentSwatch,availableSavedLook} from '../room/saved-styling.js';
 
 const person={...defaultProfile,modelId:'personal'};
@@ -18,6 +18,22 @@ test('selecting a personal model isolates library and diary images in every dire
  const personalDiary={profile:person,archiveKey:personalKey,photos:{side}};
  assert.deepEqual(selectedFitViews(outfit,person,library,personalKey,personalDiary),{front,side,back:''});
  assert.equal(selectedFitViews(outfit,defaultProfile,library,personalKey,personalDiary).front,other);
+});
+
+test('a stale diary cannot mix hoodie photos into another top, even for the same wearer',()=>{
+ const knit={...shirt,id:'crewneck'},selection=[knit,denim],key=photoKey(selection,person);
+ const library={[key]:{front},[personalKey]:{side:other}};
+ for(const diary of [
+  {profile:person,items:outfit,photos:{side:other}},
+  {profile:person,archiveKey:personalKey,photos:{side:other}},
+  {profile:person,archiveKey:key,items:[{...knit,revision:2},denim],photos:{side:other}},
+  {profile:person,photos:{side:other}}
+ ])assert.deepEqual(selectedFitViews(selection,person,library,personalKey,diary),{front,side:'',back:''});
+ assert.equal(selectedFitViews(selection,person,library,undefined,{profile:person,items:selection,photos:{side}}).side,side);
+ const old={front,side,aiFit:true,origins:{front:'registered-photo',side:'upload'}};
+ assert.equal(needsOutfitRefresh(old,'front'),true);
+ assert.equal(needsOutfitRefresh(old,'side'),false);
+ assert.equal(needsOutfitRefresh({...old,outfitRevision:1},'front'),false);
 });
 
 test('old names-only outfits recover the real cover and metadata from other records',()=>{

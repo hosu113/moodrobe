@@ -17,20 +17,21 @@ export function photoKey(items,profile){
  const keyValue=k=>k==='skin'&&profile.skin==='#5a3d2b'?'#d9d5cc':profile[k];
  return [wearer,...sizes.map(keyValue),...items.map(i=>i.id+'@'+(i.revision||0)).sort()].join('|');
 }
-// A garment selection can be shared between profiles, but a fitted photo cannot.
+// A diary can supply missing angles only when both the wearer and the pieces match.
+function matchesSnapshot(snapshot,profile,key){
+ if(!snapshot?.profile||photoKey([],snapshot.profile)!==photoKey([],profile))return false;
+ if(snapshot.archiveKey&&snapshot.archiveKey!==key)return false;
+ if(Array.isArray(snapshot.items))return photoKey(snapshot.items,profile)===key;
+ return snapshot.archiveKey===key;
+}
 export function selectedFitViews(items,profile,photos,archiveKey,snapshot){
- const key=photoKey(items,profile),prefix=photoKey([],profile)+'|';
- const current=photos[key],archived=archiveKey?.startsWith(prefix)?photos[archiveKey]:null;
- const matchingSnapshot=snapshot?.profile&&photoKey([],snapshot.profile)+'|'===prefix&&
-  (!snapshot.archiveKey||snapshot.archiveKey.startsWith(prefix))?snapshot.photos:null;
- return Object.fromEntries(['front','side','back'].map(a=>[a,
-  normalizeSrc(current?.[a])||normalizeSrc(archived?.[a])||normalizeSrc(matchingSnapshot?.[a])]));
+ const key=photoKey(items,profile),current=photos[key];
+ const diary=matchesSnapshot(snapshot,profile,key)?snapshot.photos:null;
+ return Object.fromEntries(['front','side','back'].map(a=>[a,normalizeSrc(current?.[a])||normalizeSrc(diary?.[a])]));
 }
 export function fittedStudio(items,profile,state,src,angle,archiveKey,snapshot){
- const owner=photoKey([],profile)+'|';
- const records=[state.photos[photoKey(items,profile)]];
- if(archiveKey?.startsWith(owner))records.push(state.photos[archiveKey]);
- if(snapshot?.profile&&photoKey([],snapshot.profile)+'|'===owner&&(!snapshot.archiveKey||snapshot.archiveKey.startsWith(owner)))records.push(snapshot.photos);
+ const key=photoKey(items,profile),records=[state.photos[key]];
+ if(matchesSnapshot(snapshot,profile,key))records.push(snapshot.photos);
  const originalPhoto=Boolean(src)&&records.some(r=>r?.[angle]===src&&
   (['pose','full-body','wearer-edit','wearer-aligned','registered-body','registered-photo','legacy'].includes(r.origins?.[angle])||(!r.origins?.[angle]&&r.aiFit)));
  const wearerEdited=Boolean(src)&&records.some(r=>r?.[angle]===src&&['wearer-edit','wearer-aligned','registered-body','registered-photo'].includes(r.origins?.[angle]));
@@ -110,7 +111,7 @@ export function fitRefs(items,state,focusId,{pose=false}={}){
   if(!photos.length&&normalizeSrc(item.img))photos.push({role:'정면',src:item.img});
   if(!photos.length)throw Error(item.name+'의 상품 사진을 다시 등록해 주세요.');
   const front=photos.find(p=>p.role==='정면')||photos.find(p=>p.id===item.coverId)||photos[0];
-  return [front,...photos.filter(p=>p!==front)].map(p=>({kind:'item',name:item.name,cat:item.cat,hooded:hoodState(item),role:p.role||'디테일',focus:focused.has(item.id),src:p.src}));
+  return [front,...photos.filter(p=>p!==front)].map(p=>({kind:'item',itemId:item.id,name:item.name,cat:item.cat,hooded:hoodState(item),role:p.role||'디테일',focus:focused.has(item.id),src:p.src}));
  });
  const products=groups.map(group=>group[0]);
  const hat=groups.find(group=>group[0].cat==='모자')||[];
@@ -151,16 +152,6 @@ async function refJpeg(src,votes,crop,showPrint=false,maximum=1152){
  }
  return new Promise((resolve,reject)=>c.toBlob(b=>b?resolve(b):reject(Error('참고 사진을 만들 수 없어요.')),'image/jpeg',.87));
 }
-async function poseSheet(views){
-  const sheet=surface(1536,1024),ctx=sheet.getContext('2d');
-  ctx.fillStyle='#e3e1da';ctx.fillRect(0,0,sheet.width,sheet.height);
-  const images=await Promise.all(['front','side','back'].map(a=>loadBitmap(views[a])));
-  images.forEach((im,i)=>{
-   const scale=Math.min(512/im.width,1024/im.height),w=im.width*scale,h=im.height*scale;
-   ctx.drawImage(im,i*512+(512-w)/2,(1024-h)/2,w,h);
-  });
-  return new Promise((resolve,reject)=>sheet.toBlob(blob=>blob?resolve(blob):reject(Error('기본 착장 포즈를 읽을 수 없어요.')),'image/jpeg',.90));
-}
 // Preserve all user photos, headwear and hood construction views. A stock
 // accessory's detail image need not duplicate its product shot in the request.
 export function fittingInputs(refs){
@@ -175,7 +166,7 @@ export function fittingInputs(refs){
   used.add(ref.src);return true;
  }).slice(0,15);
 }
-async function prepareInputs(refs,wearer,comparisonPose,printCovers,votes){
+async function prepareInputs(refs,wearer,printCovers,votes){
  const photos=new Array(refs.length);
  let next=0;
  async function encode(){
@@ -185,22 +176,19 @@ async function prepareInputs(refs,wearer,comparisonPose,printCovers,votes){
    const crop=hasFigure?(await registeredFigure(wearer,ref.role)).crop:null;
    if(ref.kind==='item'&&printCovers.has(ref.src))ref.printBoard=true;
    const supporting=ref.kind==='item'&&!ref.focus&&!ref.printBoard&&ref.cat!=='모자';
-   photos[i]=ref.kind==='pose'?await poseSheet(comparisonPose):
-    await refJpeg(ref.src,ref.kind==='item'?votes:null,crop,ref.printBoard,supporting?768:1152);
+   photos[i]=await refJpeg(ref.src,ref.kind==='item'?votes:null,crop,ref.printBoard,supporting?768:1152);
   }
  }
  await Promise.all([encode(),encode(),encode()]);
  return photos;
 }
-export async function requestFitSheet(items,state,signal,focusId,comparisonPose,onPhase){
+export async function requestFitSheet(items,state,signal,focusId,onPhase){
  const personal=personalModel(state.profile);
- // Each selected item already has product references. A comparison picture
- // can contain a different wearer and is unnecessary for a registered body.
- if(personal)comparisonPose=null;
- const form=new FormData(),refs=fittingInputs(fitRefs(items,state,focusId,{pose:!!comparisonPose})),votes={green:0,magenta:0};
+ // Use the wearer’s registered pose for both sides of an outfit comparison.
+ const form=new FormData(),refs=fittingInputs(fitRefs(items,state,focusId)),votes={green:0,magenta:0};
  form.set('views','triptych');
+ form.set('outfit',JSON.stringify(items.map(({id,cat,name})=>({id,cat,name}))));
  if(state.fastFit===true)form.set('speed','fast');
- if(comparisonPose)form.set('comparison','true');
  if(personal)form.set('identity','personal');
  const wearer=personal&&state.models.find(m=>m.id===state.profile.modelId);
  const attributes=personal?personalAdjustments(state.profile,wearer):Object.fromEntries(sizes.map(k=>[k,state.profile[k]]));
@@ -209,7 +197,7 @@ export async function requestFitSheet(items,state,signal,focusId,comparisonPose,
  const printCovers=new Set(printReferences(items,state).map(item=>item.src));
  const angles=['front','side','back'];
  const [photos,wearers,{wearerSheet}]=await Promise.all([
-  prepareInputs(refs,wearer,comparisonPose,printCovers,votes),
+  prepareInputs(refs,wearer,printCovers,votes),
   Promise.all(angles.map(angle=>selectedWearer(state.profile,state,angle))),
   import('./personal/wearer-edit.js')
  ]);

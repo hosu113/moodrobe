@@ -40,6 +40,22 @@ test('all owner analysis actions use the same queue and return validated output 
  }
  assert.equal(network.mock.callCount(),0);
 });
+test('a completed outfit is checked against product photos in all three angles',async()=>{
+ const {visit,call}=setup(),garments=[{slot:'상의',name:'크루넥 니트',photo:jpg},{slot:'아우터',name:'체크 코트',photo:jpg}],views={front:jpg,side:jpg,back:jpg};
+ const send=items=>visit('/api/fit-outfit',{method:'POST',headers:{...flags,'Content-Type':'application/json'},body:JSON.stringify({garments:items,views})});
+ assert.equal((await send([...garments,garments[0]])).status,400);
+ const queued=await send(garments);assert.equal(queued.status,201);
+ const {id}=await queued.json();await call('next',{method:'POST'});
+ const input=await call(id+'/input',{});assert.equal(input.headers.get('X-Moodrobe-Kind'),'fit-print');
+ const form=await input.formData();assert.equal(form.getAll('image[]').length,5);assert.match(form.get('prompt'),/크루넥 니트/);
+ const put=value=>call(id+'/result',{method:'PUT',headers:{'Content-Type':'application/json'},body:JSON.stringify(value)});
+ assert.equal((await put({matches:true,front:true,side:false,back:true})).status,422);
+ assert.equal((await put({matches:true,repair:null})).status,422);
+ const flagged={matches:false,front:true,side:false,back:true};
+ assert.equal((await put(flagged)).status,204);
+ assert.deepEqual(await (await visit('/api/pc-jobs/'+id+'/result',{headers:owner})).json(),flagged);
+});
+
 test('only the paired device claims jobs; errors reach the owner and a second poll cannot claim the job again',async()=>{
  const {visit,call}=setup();const form=new FormData();form.append('front',new Blob(['photo'],{type:'image/png'}),'front.png');
  const res=await visit('/api/model-portrait',{method:'POST',headers:flags,body:form});

@@ -20,11 +20,11 @@ export function createComparison({state,review,items,candidateById,stockItems,wo
   const all=items();
   const pool=all.filter(i=>i.cat===candidate.cat);
   const selected=worn().filter(i=>all.some(row=>row.id===i.id));
-  const base=pool.find(i=>!stockItems().has(i.id))||selected.find(i=>i.cat===candidate.cat)||pool[0];
+  const base=selected.find(i=>i.cat===candidate.cat)||pool.find(i=>!stockItems().has(i.id))||pool[0];
   const fixed={};
   for(const cat of categories){
    if(cat===candidate.cat)continue;
-   fixed[cat]=(selected.find(i=>i.cat===cat)||(['상의','하의','신발'].includes(cat)&&all.find(i=>i.cat===cat)))?.id||'';
+   fixed[cat]=selected.find(i=>i.cat===cat)?.id||'';
   }
   session={candidate,base:base?.id,fixed,angle:'front',mode:'model',error:''};draw();
  }
@@ -100,7 +100,7 @@ export function createComparison({state,review,items,candidateById,stockItems,wo
      left=await ensureFit({items:p.left,state:snapshot,focusId:referenceId,existing:left,onPhase:progress.segment(step++,count),signal:AbortSignal.timeout(generationTimeout)});persist();
     }
     if(!complete(right)){
-     await ensureFit({items:p.right,state:snapshot,focusId:focus,comparisonPose:left,existing:right,onPhase:progress.segment(step,count),signal:AbortSignal.timeout(generationTimeout)});persist();
+     await ensureFit({items:p.right,state:snapshot,focusId:focus,existing:right,onPhase:progress.segment(step,count),signal:AbortSignal.timeout(generationTimeout)});persist();
     }
    });
   }catch(error){

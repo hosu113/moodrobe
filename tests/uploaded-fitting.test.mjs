@@ -114,8 +114,26 @@ test('the authenticated fitting route forwards the model, pose and garment bytes
  assert.equal(upstream.mock.callCount(),0);
 });
 
+test('the garment reference set must match the selected item IDs, slots and names',async()=>{
+ const coat={id:'coat',cat:'아우터',name:'후드 달린 패딩'},knit={id:'knit',cat:'상의',name:'브라운 니트'};
+ const ref=(i,hooded)=>({kind:'item',cat:i.cat,name:i.name,itemId:i.id,role:'정면',hooded});
+ const selected=[coat,knit],refs=[ref(coat,true),ref(knit,false)];
+ async function send(items,photos){
+  const form=new FormData();form.set('views','triptych');form.set('outfit',JSON.stringify(items));
+  form.set('references',JSON.stringify([{kind:'model',role:'front'},{kind:'pose'},...photos]));
+  for(let n=0;n<photos.length+2;n++)form.append('photo',new Blob(['photo'],{type:'image/jpeg'}),'photo.jpg');
+  return worker.fetch(new Request('https://studio.test/api/try-on',{method:'POST',body:form,headers:{origin:'https://studio.test','oai-authenticated-user-id':'owner','oai-authenticated-user-email':'owner@example.test'}}),{MOODROBE_OWNER_EMAIL:'owner@example.test'});
+ }
+ for(const photos of [[...refs,ref({...knit,id:'hood',name:'검은 후드'},true)],[refs[0]],[refs[0],ref({...knit,id:'other'},false)]])assert.equal((await send(selected,photos)).status,400);
+ assert.equal((await send([coat,coat],refs)).status,400);
+ const ok=await send(selected,[...refs,{...refs[0],role:'뒷면'}]);assert.equal(ok.status,200);
+ const {prompt}=await ok.json();
+ assert.match(prompt,/Ignore every garment in this pose reference/);assert.match(prompt,/The jacket hood belongs to the outerwear/);
+ assert.doesNotMatch(prompt,/Nest the top hood|each emerges from its own eyelet/);
+});
+
 test('single and three-view edits reconstruct loose details on newly added garments',async t=>{
- const hoodie={kind:'item',cat:'상의',name:'워크샵 후드티',role:'정면'};
+ const hoodie={kind:'item',cat:'상의',name:'워크샵 후드티',role:'정면',hooded:true};
  const uploader=t.mock.method(globalThis,'fetch',()=>{throw Error('unexpected paid call')});
  for(const views of ['single','triptych']){
   const form=new FormData();
@@ -185,8 +203,9 @@ test('the actual personal fitting request transmits the selected full body views
   assert.match(prompt,/Edit the clothing of the photographed wearer/);
   assert.match(prompt,/chroma key background/);
   assert.match(prompt,/jaw-to-neck transition/);
-  assert.match(prompt,/each emerges from its own eyelet/);
-  assert.match(prompt,/Keep intentional knots and single-cord designs/);
+  assert.doesNotMatch(prompt,/each emerges from its own eyelet/);
+  assert.match(prompt,/Keep intentional knots/);
+  assert.deepEqual(JSON.parse(form.get('outfit')),[{id:cap.id,cat:cap.cat,name:cap.name}]);
   assert.match(prompt,/front drawstrings do not appear on the back/);
   assert.match(prompt,/hide it behind the crown in back/);
   assert.doesNotMatch(prompt,/BEFORE outfit|camera template/);
@@ -195,7 +214,7 @@ test('the actual personal fitting request transmits the selected full body views
   }
   throw Error('unexpected fetch '+url);
  });
- const result=await requestFitSheet([cap],session,undefined,undefined,{front:'/room/stock-comparison.webp'});
+ const result=await requestFitSheet([cap],session);
  assert.equal(result.origin,'registered-body');
  assert.deepEqual(source[0],['wearer plate',model.img,side,back,...cap.photos.map(p=>p.src)]);
  session.fastFit=true;
@@ -358,11 +377,11 @@ test('new outerwear passes hood construction to the existing fitting call, with 
    for(const ref of garments)form.append('photo',new Blob([ref.src],{type:'image/jpeg'}),'photo.jpg');
    const req=new Request('https://studio.test/api/try-on',{method:'POST',body:form,headers:{origin:'https://studio.test','oai-authenticated-user-id':'owner','oai-authenticated-user-email':'owner@example.test'}});
    const {prompt}=await (await worker.fetch(req,{MOODROBE_OWNER_EMAIL:'owner@example.test'})).json();
-   assert.equal(prompt.includes('Nest the top hood inside the outer hood'),hooded!==false);
-   assert.equal(prompt.includes('outer hood to its jacket shoulder fabric'),hooded!==false);
-   assert.equal(prompt.includes('Hide the bottom of the sweatshirt hood inside the jacket hood'),hooded!==false);
+   assert.equal(prompt.includes('Nest the top hood inside the outer hood'),hooded===true);
+   assert.equal(prompt.includes('outer hood to its jacket shoulder fabric'),hooded===true);
+   assert.equal(prompt.includes('Hide the bottom of the sweatshirt hood inside the jacket hood'),hooded===true);
    assert.equal(prompt.includes('Both selected layers have hoods'),hooded===true);
-   assert.equal(prompt.includes('only if BOTH'),hooded===undefined);
+   assert.match(prompt,/For an unspecified flag inspect all views of that garment/);
    if(hooded===false)assert.ok(prompt.includes('"hooded":false'));
   }
  }

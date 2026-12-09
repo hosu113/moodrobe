@@ -38,7 +38,7 @@ import {getViews,selectedFitViews,fittedStudio,stockModel,photoKey,imageUpload,r
 import {printReferences} from './garment-print.js';
 
 import {createImageProgress} from './image-progress.js';
-import {storeSyncedFit,fitArchiveReady,pendingReview,decideReview,uploadedFit,completeFit,deleteFits,forgetFits,ensureFit,earlierFitView,fitPieces,fitProfile,loadFitLibrary,needsGarmentFit,reusableOutfit,savedFits} from './fit-library.js';
+import {storeSyncedFit,fitArchiveReady,pendingReview,decideReview,uploadedFit,completeFit,deleteFits,forgetFits,ensureFit,earlierFitView,needsOutfitRefresh,fitPieces,fitProfile,loadFitLibrary,needsGarmentFit,savedFits} from './fit-library.js';
 
 const today=dayKey(new Date()), orderedViews=Object.keys(viewNames);
 const pageFromLocation=()=>{
@@ -175,12 +175,7 @@ function onePerSlot(parts,locks=[]){
 function worn(){
  const d=day();
  const recorded=savedSnapshot?.items?.map(item=>restorePiece(item,fittingItems(),fitEvidence()));
- const parts=onePerSlot(recorded||activeArchive()?.parts||d.ids.map(id=>dayItem(id,d)).filter(Boolean),savedSnapshot?[]:d.locks);
- if(personalModel(usedProfile())&&parts.some(i=>i.cat==='아우터')&&!parts.some(i=>i.cat==='상의')){
-  const top=itemById(usedProfile().gender==='여성'?'f04':'g08');
-  if(top)parts.splice(1,0,top);
- }
- return parts;
+ return onePerSlot(recorded||activeArchive()?.parts||d.ids.map(id=>dayItem(id,d)).filter(Boolean),savedSnapshot?[]:d.locks);
 }
 const hasUploadedItem=list=>list.some(i=>!stockItems.has(i.id));
 const addedGarment=i=>!stockItems.has(i.id)&&(state.userItems.some(row=>row.id===i.id)||Boolean(candidateById(i.id))||isPlannerProduct(i));
@@ -821,7 +816,7 @@ function modelStage(){
   visual+='<div class="fit-callout"><h2>'+(innerPreview?'안쪽 상의 미리보기':'상품 사진 미리보기')+'</h2><p data-preview-message role="status">'+esc(info)+'</p><div class="actions">'+controls+'</div></div>';
  }else visual='<div class="stage-empty"><h2>옷장에서 입어볼 옷을 선택하세요.</h2></div>';
  if(canUsePaidAI&&earlierOutfit(list,state.photos[key])){
-  const button=mk('upgrade-fit','전신 피팅 다시 생성 · '+generationCost,'전신 피팅 다시 생성 · '+generationCost,'btn');
+  const button=mk('upgrade-fit','선택한 옷으로 다시 생성','선택한 옷으로 다시 생성','btn');
   visual+='<div class="fit-callout"><p role="status">'+esc(fitError||'이전 버전의 피팅 사진이에요.')+'</p>'+button+'</div>';
  }
  return stageFrame(visual,available);
@@ -920,12 +915,15 @@ function stageReviewKey(){
 }
 function reviewOutfitPanel(draft){
  const {record}=draft;
+ const issues=(draft.issues||[]).filter(i=>i.code==='outfit');
+ const warning=issues.some(i=>!i.angle)?'선택한 옷과 사진을 대조하지 못했어요.':issues.length?issues.map(i=>viewNames[i.angle]).join('·')+'모습에서 선택 목록과 옷이 일치하는지 확인해 주세요.':'';
  const rows=record.items.map(item=>'<div class="piece"><span class="mini-photo">'+itemThumb(item)+'</span><span class="minitext"><small>'+esc(item.cat)+'</small><strong>'+esc(item.name)+'</strong></span></div>').join('');
  const busy=reviewBusy.has(draft.id)?'disabled':'';
  const control=(action,label,cls='btn')=>mk('stage-review-'+action,label,label,cls,'data-id="'+esc(draft.id)+'" '+busy);
  const actions=reviewOptions.confirm?control('cancel','취소')+control('drop','세 장 버리기','btn danger'):
   control('ask','버리기')+control('later','나중에 확인')+control('save','세 장 저장','btn primary');
  return '<aside class="outfit"><div class="section-title"><h1>오늘의 착장</h1><small>'+longDate(selectedDay)+'</small></div><div class="outfit-list">'+rows+'</div>'+
+  (warning?'<p role="status">'+esc(warning)+'</p>':'')+
   (reviewOptions.confirm?'<p role="status">세 장을 모두 버리면 복구할 수 없어요.</p>':'')+
   (draft.temporary?'<p role="status">저장 공간 부족 · 새로고침 전에 저장하세요.</p>':'')+'<div class="outfit-actions">'+actions+'</div></aside>';
 }
@@ -1343,7 +1341,7 @@ function saveRecord(wear){
 }
 function earlierOutfit(list,record){
  const hasPrintReference=printReferences(list,state).length>0;
- return completeFit(record)&&orderedViews.some(a=>earlierFitView(record,a,usedProfile(),hasPrintReference))&&list.every(i=>normalizeSrc(i.img)||i.photos?.some(p=>normalizeSrc(p.src)));
+ return completeFit(record)&&orderedViews.some(a=>needsOutfitRefresh(record,a)||earlierFitView(record,a,usedProfile(),hasPrintReference))&&list.every(i=>normalizeSrc(i.img)||i.photos?.some(p=>normalizeSrc(p.src)));
 }
 async function runFit(focusId,upgrade=false){
  if(!canUsePaidAI)return;
@@ -1440,15 +1438,9 @@ function wearItem(i,generate=false){
  if(i.gender&&i.gender!=='공용'&&i.gender!==state.profile.gender)setProfile('gender',i.gender);
   prepareChange();day().automatic=false;
   const retained=day().locks.filter(id=>dayItem(id,day())?.cat!==i.cat);
-  const presets=looksFor(state.profile.gender).filter(p=>p.ids.includes(i.id)&&p.ids.every(k=>itemById(k)));
-  const ready=rankLooks(presets.filter(p=>retained.every(id=>p.ids.includes(id))),day().comment)[0];
-  const ids=ready?.ids||[...day().ids.filter(x=>dayItem(x,day())?.cat!==i.cat),i.id];
+  const ids=[...day().ids.filter(x=>dayItem(x,day())?.cat!==i.cat),i.id];
   day().locks=[...retained,i.id];selectOutfit(ids);
   const custom=hasUploadedItem(worn());
-  if(custom&&!completeFit(views())){
-   const reusable=reusableOutfit(state.photos,state.profile,i,items(),day().locks);
-   if(reusable)selectOutfit(reusable);
-  }
   go('today');
   if(custom&&completeFit(views()))notify('저장된 코디 사진을 불러왔어요.');
   else if(generate)return runFit(i.id);

@@ -1,5 +1,5 @@
 import {isPlannerProduct} from './musinsa.js';
-import {localStudio} from './generation.js';
+import {hostedStudio,localStudio} from './generation.js';
 import {accountKey} from './account.js';
 import {normalizeSrc,normalizeSkin,viewNames} from './common.js';
 import {photoKey,selectedFitViews,requestFitSheet,splitFitSheet,registeredSideRevision,personalModel} from './fitting.js';
@@ -8,7 +8,7 @@ import {cached,loadBitmap,surface} from './photo-cutout.js';
 import {isBallCap} from './personal/cap-textures.js';
 import {isKnitHat} from './headwear.js';
 import {bodySource} from './personal-body.js';
-import {printReferences,verifyGarmentPrint} from './garment-print.js';
+import {printReferences,verifyGarmentPrint,verifyOutfit} from './garment-print.js';
 
 const angles=Object.keys(viewNames);
 const pending=new Map(), unsavedSheets=new Map(), archived=new WeakSet();
@@ -110,6 +110,10 @@ function generated(record){
  return record?.aiFit||angles.some(a=>['pose','full-body','wearer-edit','wearer-aligned','registered-body','registered-photo'].includes(record?.origins?.[a]))||
   (angles.every(a=>record?.[a]?.startsWith('data:image/webp;base64,'))&&!angles.some(a=>record.origins?.[a]));
 }
+const outfitRevision=1;
+export function needsOutfitRefresh(record,angle){
+ return !!record?.[angle]&&generated(record)&&record.outfitRevision!==outfitRevision&&!['stock','upload'].includes(record.origins?.[angle]);
+}
 export function earlierFitView(record,angle,profile,hasPrintReference=false){
  if(!record?.[angle])return false;
  const origin=record.origins?.[angle];
@@ -174,7 +178,7 @@ export async function loadFitLibrary(state){
  for(const rec of [...state.saved,...Object.values(state.history)]){
   if(!rec.items||!rec.profile||!generated(rec.photos))continue;
   const key=rec.archiveKey||photoKey(rec.items,rec.profile);
-  if(!key.startsWith(photoKey([],rec.profile)+'|'))continue;
+  if(key!==photoKey(rec.items,rec.profile))continue;
   state.photos[key]=mergeViews(state.photos[key],{...rec.photos,items:rec.items.map(fitItemInfo)});
  }
  try{
@@ -267,18 +271,9 @@ export function uploadedFit(items,profile,state,archiveKey,snapshot){
  const [source,record]=match;
  return {key:source,views:Object.fromEntries(angles.map(a=>[a,normalizeSrc(record[a])]))};
 }
-export function reusableOutfit(photos,profile,item,wardrobe,locks){
- const prefix=photoKey([],profile)+'|',available=new Map(wardrobe.map(i=>[i.id,i]));
- for(const [key] of savedFits(photos)){
-  if(!key.startsWith(prefix))continue;
-  const pieces=fitPieces(key),ids=pieces.map(i=>i.id);
-  if(!ids.includes(item.id)||!locks.every(id=>ids.includes(id)))continue;
-  if(pieces.every(p=>available.has(p.id)&&String(available.get(p.id).revision||0)===p.revision))return ids;
- }
-}
 // The promise covers both entry points in a tab. The Web Lock covers other tabs
 // and is held until the archive transaction commits.
-export function ensureFit({items,state,focusId,focusIds,comparisonPose,existing={},replace={},upgrade=false,signal,onPhase}){
+export function ensureFit({items,state,focusId,focusIds,existing={},replace={},upgrade=false,signal,onPhase}){
  state={...state,models:[...(state.models||[])],profile:{...state.profile}};
  const key=photoKey(items,state.profile);
  const shared=pending.get(key);
@@ -296,7 +291,7 @@ export function ensureFit({items,state,focusId,focusIds,comparisonPose,existing=
   if(waiting)throw needsReview(key,waiting);
   const local=mergeViews(state.photos[key],existing);
   const hasPrintReference=printReferences(items,state).length>0;
-  const needsReplace=(a,record)=>(upgrade&&earlierFitView(record,a,state.profile,hasPrintReference))||
+  const needsReplace=(a,record)=>(upgrade&&(needsOutfitRefresh(record,a)||earlierFitView(record,a,state.profile,hasPrintReference)))||
    (!!replace[a]&&record[a]===replace[a]&&!['pose','full-body','wearer-edit','wearer-aligned','registered-body','registered-photo','upload'].includes(record.origins?.[a]));
   if(completeFit(local)&&!angles.some(a=>needsReplace(a,local)))return local;
   const saved=await read('views',key).catch(()=>{throw Error(storageError);});
@@ -307,12 +302,13 @@ export function ensureFit({items,state,focusId,focusIds,comparisonPose,existing=
   }
   let sheet=unsavedSheets.get(key)||await read('sheets',key);
   if(sheet?.review)throw needsReview(key,sheet.review);
-  if(upgrade&&sheet?.origin!==(personalModel(state.profile)?'registered-body':'wearer-edit'))sheet=null;
+  if(upgrade&&(sheet?.outfitRevision!==outfitRevision||sheet?.origin!==(personalModel(state.profile)?'registered-body':'wearer-edit')))sheet=null;
   if(sheet?.origin==='wearer-edit'&&personalModel(state.profile))sheet={...sheet,origin:'registered-body'};
   if(!sheet){
    // Check that storage accepts writes before the paid request.
    await write(['sheets'],tx=>tx.objectStore('sheets').put(null,key)).catch(()=>{throw Error(storageError);});
-   sheet=await requestFitSheet(items,state,signal,focusIds??focusId,comparisonPose,report);
+   sheet=await requestFitSheet(items,state,signal,focusIds??focusId,report);
+   sheet.outfitRevision=outfitRevision;
    sheet.requestId=crypto.randomUUID();
    unsavedSheets.set(key,sheet);
    // A cropped WebP can still fit when there is no room for the original.
@@ -337,7 +333,6 @@ export function ensureFit({items,state,focusId,focusIds,comparisonPose,existing=
   }
   const [result,archivedItems]=await Promise.all([splitFitSheet(sheet,state,items,limits),Promise.all(items.map(archiveItem))]);
   if(check)result.front=await check;
-  report('saving');
   const record={...result,origins:{},capFit:{},printChecked,aiFit:true,at:Date.now(),names:items.map(i=>i.name),items:archivedItems};
  const fittedCap=sheet.origin==='wearer-edit'&&items.some(isBallCap);
  const studioHat=sheet.origin==='wearer-edit'&&!personalModel(state.profile)&&items.find(isStudioHat);
@@ -358,6 +353,16 @@ export function ensureFit({items,state,focusId,focusIds,comparisonPose,existing=
     if(a==='side'&&sheet.origin==='wearer-edit'&&state.models.some(m=>m.id===state.profile.modelId&&m.views?.side))record.registeredSideFit=registeredSideRevision;
    }
   }
+  if(hostedStudio){
+   try{
+    const mismatches=await verifyOutfit(items,record,signal);
+    for(const angle of mismatches)limits.issues.push({angle,code:'outfit',message:'선택 목록과 다른 옷이 보일 수 있어요.'});
+    if(!mismatches.length)record.outfitRevision=outfitRevision;
+   }catch{
+    limits.issues.push({angle:null,code:'outfit',message:'선택한 옷과 사진을 대조하지 못했어요.'});
+   }
+  }else record.outfitRevision=sheet.outfitRevision;
+  report('saving');
   if(limits.issues.length){
    const draft={id:crypto.randomUUID(),requestId:sheet.requestId,record,issues:limits.issues,
     model:state.models?.find(m=>m.id===state.profile.modelId)?.name||'기본 모델'};
