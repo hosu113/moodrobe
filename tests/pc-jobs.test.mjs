@@ -30,9 +30,12 @@ test('owner Work event subscriptions separately dispatch images and analysis wit
   const {createHmac}=await import('node:crypto');
   const mac=createHmac('sha256',Buffer.alloc(32,8)).update([opt.headers['webhook-id'],opt.headers['webhook-timestamp'],opt.body].join('.')).digest('base64');
   assert.equal(opt.headers['webhook-signature'],'v1,'+mac);
-  assert.equal(opt.redirect,'error');
+  assert.equal(opt.redirect,'manual');
   const event=JSON.parse(opt.body);
-  if(event.type==='verification')return Response.json({challenge:event.challenge});
+  if(event.type==='verification'){
+   assert.match(opt.headers['webhook-id'],/^msg_verification_/);
+   return Response.json({challenge:event.challenge});
+  }
   events.push({url,event});return new Response(null,{status:204});
  });
  const params=lane=>({name:'moodrobe.'+lane+'.requested',arguments:{},delivery:{url:endpoints[lane],mode:'webhook',secret}});

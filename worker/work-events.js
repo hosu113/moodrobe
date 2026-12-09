@@ -34,7 +34,7 @@ async function signedPost(sub,eventId,message) {
     const signature = await crypto.subtle.sign('HMAC',hmac,encoder.encode([eventId,timestamp,body].join('.')));
     return 'v1,'+btoa(String.fromCharCode(...new Uint8Array(signature)));
   }));
-  return fetch(allowedCallback(sub.url),{method:'POST',redirect:'error',signal:AbortSignal.timeout(7000),body,headers:{
+  return fetch(allowedCallback(sub.url),{method:'POST',redirect:'manual',signal:AbortSignal.timeout(7000),body,headers:{
     'Content-Type':'application/json','webhook-id':eventId,'webhook-timestamp':timestamp,
     'webhook-signature':signatures.join(' '),'X-MCP-Subscription-Id':sub.id
   }});
@@ -71,14 +71,22 @@ export async function workEventMethod(method,params,bucket,owner) {
   const same = old?.id === id;
   if (!same || old.secret !== sub.secret || old.verified < Date.now()-3_600_000) {
     const challenge = crypto.randomUUID();
+    let stage='send';
     try {
-      const response = await signedPost(sub,crypto.randomUUID(),{type:'verification',challenge});
+      const response = await signedPost(sub,'msg_verification_'+crypto.randomUUID(),{type:'verification',challenge});
+      stage='response';
       if (!response.ok) {
         console.warn('Moodrobe callback verification HTTP',response.status);
         throw Error();
       }
-      if ((await response.json()).challenge !== challenge) throw Error();
-    } catch {return {error:{code:-32015,message:'Callback verification failed',data:{reason:'challenge_failed'}}};}
+      const body=await response.text();
+      stage='echo';
+      const echo=body.trim()===challenge?challenge:JSON.parse(body).challenge;
+      if (echo !== challenge) throw Error();
+    } catch (error) {
+      console.warn('Moodrobe verification failure',stage,error.name);
+      return {error:{code:-32015,message:'Callback verification failed',data:{reason:stage==='send'?'connection_failed':'challenge_failed'}}};
+    }
     sub.verified = Date.now();
   } else sub.verified = old.verified;
   if (same && old.secret !== sub.secret) {sub.previous=old.secret;sub.rotateUntil=Date.now()+300_000;}
