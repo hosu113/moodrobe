@@ -19,3 +19,10 @@
 .gpt-handoff [data-files] { display: flex; gap: .5rem 1rem; flex-wrap: wrap; }
 .gpt-handoff [data-files] a { text-decoration: underline; color: inherit; }
 .gpt-handoff p:empty { display: none; }
+.project-photo-progress { max-width: 32rem; padding-block: .8rem; color: var(--white); }
+.project-photo-progress p { margin: 0 0 .6rem; line-height: 1.5; }
+.project-photo-progress a { color: inherit; }
+.project-photo-progress .btn { display: inline-flex; text-decoration: none; }
+.project-photo-progress summary { margin-block: .65rem; color: var(--soft); cursor: pointer; }
+.project-photo-progress [data-links] { display: flex; flex-wrap: wrap; gap: .4rem .75rem; }
+.project-photo-progress [data-links]:not(:empty), .project-photo-progress .field { margin-block: .6rem; }

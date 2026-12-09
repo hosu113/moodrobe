@@ -33,7 +33,7 @@ test('members have stable separate wardrobes, and only the verified owner can pr
   assert.equal((await visit(path,owner,{},'POST')).status,403);
   assert.equal((await visit(path,{...owner,origin:'https://elsewhere.test'},env,'POST')).status,403);
  }
- assert.deepEqual(await (await visit('/api/status',owner)).json(),{configured:false,imageProvider:'chatgpt-folder',role:'owner'});
+ assert.deepEqual(await (await visit('/api/status',owner)).json(),{configured:false,imageProvider:'chatgpt-project',role:'owner'});
  assert.deepEqual(await (await visit('/api/status',member)).json(),{configured:false,imageProvider:null,role:'member'});
  for(const method of ['GET','HEAD'])assert.equal((await visit('/room/personal/views/side.webp',member,env,method)).status,403);
  assert.match(await (await visit('/room/personal/generated-views.js',member)).text(),/generatedView=\(\)=>null/);

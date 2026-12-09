@@ -77,12 +77,11 @@ async function waitForPhoto({id,chatUrl},upstream) {
 }
 
 export async function requestGeneration(url,form,signal) {
-  const response=await fetch(url,{method:'POST',body:form,signal});
-  if(hostedStudio && response.ok){
+  if(hostedStudio){
     const {hostedPhoto}=await import('./hosted-photo.js');
-    const photo=await hostedPhoto(url,form,await response.json(),signal);
-    return Response.json({photo});
+    return hostedPhoto(url,form,signal);
   }
+  const response=await fetch(url,{method:'POST',body:form,signal});
   if(!personalStudio || response.status!==202)return response;
   const job=await response.json();
   if(!/^[\da-f-]{36}$/.test(job.id) || !job.chatUrl?.startsWith('codex://threads/new?'))throw Error('ChatGPT 작업을 열 수 없어요.');

@@ -1,5 +1,6 @@
 import * as naverAuth from './naver.js';
 import * as wardrobeApi from './wardrobe.js';
+import * as projectPhotos from './project-photos.js';
 const loginPage = /* LOGIN_HTML */ "";
 const page = /* STUDIO_HTML */ "";
 const roomAssets = /* ROOM_ASSETS */ {};
@@ -213,7 +214,7 @@ async function readOwnerAsset(bytes,path,secret) {
  const key=await crypto.subtle.importKey('raw',fromBase64(secret),'AES-GCM',false,['decrypt']);
  return crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.subarray(0,12),additionalData:new TextEncoder().encode(path)},key,bytes.subarray(12));
 }
-export default {async fetch(req,env){
+export default {async fetch(req,env,ctx){
  const url=new URL(req.url),path=url.pathname;
  const read=req.method==='GET'||req.method==='HEAD';
  if(path.startsWith('/auth/')){
@@ -221,6 +222,9 @@ export default {async fetch(req,env){
   return naverAuth.handle(req,env);
  }
  const user=await identity(req,env);
+ if(path.startsWith('/api/project-photos/')){
+  return projectPhotos.handle(req,env.WARDROBE,user?.owner?await wardrobeAccount(user):null,bounded);
+ }
  const home=path==='/'||path==='/index.html';
  if(!user){
   if(home && read){
@@ -232,7 +236,7 @@ export default {async fetch(req,env){
  if(home && read){
   const ownerPage=user.owner?page.replace('<html lang="ko"','<html data-personal-studio="hosted" lang="ko"')
    .replace('</head>','<link rel="stylesheet" href="/room/personal-studio.css"></head>')
-   .replace('<div class="nav-tools">','<div class="nav-tools"><span class="subtle">내 ChatGPT · v119</span>'):page;
+   .replace('<div class="nav-tools">','<div class="nav-tools"><span class="subtle">내 ChatGPT · v120</span>'):page;
   const response=html(ownerPage,req.method);
   if(user.provider==='sites' && req.headers.get('cookie')?.includes('__Host-moodrobe-naver='))
    response.headers.append('Set-Cookie','__Host-moodrobe-naver=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0');
@@ -260,8 +264,9 @@ export default {async fetch(req,env){
   return html(designTemplate.replace('__EDITION__',edition).replace('__TITLE__',title),req.method);
  }
  if(req.method==='GET'&&Object.hasOwn(designPages,path))return html(designPages[path],req.method);
- if(path==='/api/status'&&req.method==='GET')return json({configured:false,imageProvider:user.owner?'chatgpt-folder':null,role:user.owner?'owner':'member'});
+ if(path==='/api/status'&&req.method==='GET')return json({configured:false,imageProvider:user.owner?'chatgpt-project':null,role:user.owner?'owner':'member'});
  if(path==='/api/session'&&req.method==='GET'){
+  if(user.owner && env.WARDROBE && ctx)ctx.waitUntil(projectPhotos.removeExpired(env.WARDROBE));
   const wardrobeId=await wardrobeAccount(user);
   return json({scope:user.owner?'owner':wardrobeId,provider:user.provider,wardrobeId});
  }
@@ -272,7 +277,14 @@ export default {async fetch(req,env){
  if(!user.owner)return error('유료 AI는 사이트 소유자만 사용할 수 있어요.',403);
  const prepare=path==='/api/try-on'?tryOn:path==='/api/model-portrait'?modelPortrait:null;
  if(!prepare)return error('이 버전은 상품과 일정에 기본 추천 규칙을 사용해요.',409);
- // Return only the brief. The existing, ordered reference files stay available in the requesting browser.
+ if(req.headers.get('X-Moodrobe-Workspace')==='project'){
+  try{
+   const account=await wardrobeAccount(user);
+   if(env.WARDROBE && ctx)ctx.waitUntil(projectPhotos.removeExpired(env.WARDROBE));
+   return await prepare(req,env,(_request,_env,body)=>projectPhotos.create(env.WARDROBE,account,body));
+  }catch(e){if(e.message==='size')return error('첨부한 사진의 총 용량을 줄여 주세요.',413);if(e instanceof SyntaxError||e.message==='input')return error('입력 자료를 읽을 수 없어요.',400);return error('프로젝트에 사진 요청을 준비하지 못했어요. 다시 시도해 주세요.',503)}
+ }
+ // Previously opened v119 tabs can finish an existing folder-based handoff.
  try{return await prepare(req,env,(_request,_env,body)=>json({provider:'chatgpt-folder',prompt:body.get('prompt'),size:body.get('size'),referenceCount:body.getAll('image[]').length,masked:body.has('mask')}))}
  catch(e){if(e.message==='size')return error('첨부한 사진의 총 용량을 줄여 주세요.',413);if(e instanceof SyntaxError||e.message==='input')return error('입력 자료를 읽을 수 없어요.',400);return error('요청을 준비하지 못했어요. 다시 시도해 주세요.',502)}
 }};

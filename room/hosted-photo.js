@@ -1,159 +1,159 @@
-const enc=new TextEncoder();
-const extensions={'image/png':'png','image/jpeg':'jpg','image/webp':'webp'};
-const prefKey='moodrobe-chatgpt-folder-v1';
+const encoder = new TextEncoder();
+const hex = bytes => Array.from(new Uint8Array(bytes), n => n.toString(16).padStart(2,'0')).join('');
+const validJob = job => job && /^\d{13}-[a-f0-9-]{36}$/.test(job.id) &&
+  /^[a-f0-9]{64}$/.test(job.token) && job.expiresAt > Date.now();
 
-export function referenceFiles(url,form,brief) {
-  const photos=url==='/api/try-on'?form.getAll('photo'):
-    ['front','side','back','faceDetail'].map(key=>form.get(key)).filter(Boolean);
-  if(brief.provider!=='chatgpt-folder'||!brief.prompt||!photos.length||
-     photos.length!==brief.referenceCount||Boolean(form.get('mask'))!==brief.masked)throw Error('생성 요청과 참고 사진이 일치하지 않아요.');
-  const files=photos.map((blob,index)=>{
-    if(!extensions[blob.type])throw Error('사진 형식을 확인해 주세요.');
-    return {name:'ref-'+String(index+1).padStart(2,'0')+'.'+extensions[blob.type],blob};
-  });
-  if(brief.masked)files.push({name:'mask.png',blob:form.get('mask')});
-  const prompt=[
-    'Use ChatGPT built-in image generation. Create the actual image at '+brief.size+'.',
-    'Use these references in order: '+files.filter(f=>f.name!=='mask.png').map(f=>f.name).join(', ')+'.',
-    brief.masked?'mask.png protects opaque pixels in the first reference. Edit the transparent clothing area.':'',
-    brief.prompt,
-    'Save the generated picture as result.png in this task folder. If generation fails write a short explanation in error.txt. Do not call a paid API.'
-  ].filter(Boolean).join('\n\n');
-  return [...files,{name:'request.txt',blob:new Blob([prompt],{type:'text/plain;charset=utf-8'})}];
+async function requestKey(url, form) {
+  const fields = [];
+  for (const [key,value] of form) {
+    fields.push([key, typeof value === 'string' ? value :
+      [value.type, hex(await crypto.subtle.digest('SHA-256', await value.arrayBuffer()))]]);
+  }
+  return 'moodrobe-project-photo:' + hex(await crypto.subtle.digest('SHA-256',encoder.encode(JSON.stringify([url,fields]))));
 }
 
-async function digest(bytes){
-  const hash=await crypto.subtle.digest('SHA-256',bytes);
-  return Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('');
+export function chatLink(origin, job) {
+  const base = new URL('/api/project-photos/' + job.id + '/',origin).href;
+  const prompt = [
+    '현재 Moodrobe 웹사이트 프로젝트의 사진 작업입니다. 개인 ChatGPT의 내장 이미지 생성 도구를 사용해 주세요.',
+    '이 작업 전용 주소는 '+base+' 이고 요청 헤더 X-Moodrobe-Job 값은 '+job.token+' 입니다. 이 헤더는 해당 주소로만 보내고 답변에 노출하지 마세요.',
+    'input에 GET 요청을 보내세요. 응답은 multipart/form-data입니다. Node fetch의 response.formData()로 읽어 image[] 사진을 순서대로 임시 작업 공간에 저장하고, mask가 있으면 함께 사용하세요. prompt와 size에 지정된 실제 이미지를 생성해 주세요.',
+    '생성된 PNG, JPEG 또는 WebP 파일 자체를 같은 주소의 result에 PUT하세요. 위 작업 헤더와 실제 이미지의 Content-Type을 설정하세요. 204 응답이면 무드로브에서 결과를 받습니다. 유료 API는 사용하지 마세요.'
+  ].join('\n');
+  const link = new URL('codex://threads/new');
+  link.searchParams.set('prompt',prompt);
+  return link;
 }
-async function jobKey(files){
-  const hashes=await Promise.all(files.map(async f=>f.name+':'+await digest(await f.blob.arrayBuffer())));
-  return 'moodrobe-photo-pending:'+await digest(enc.encode(hashes.join('\n')));
-}
-async function folderPreference(value){
-  const db=await new Promise((resolve,reject)=>{
-    const open=indexedDB.open(prefKey,1);
-    open.onupgradeneeded=()=>open.result.createObjectStore('settings');
-    open.onsuccess=()=>resolve(open.result);open.onerror=()=>reject(open.error);
-  });
-  try{return await new Promise((resolve,reject)=>{
-    const tx=db.transaction('settings',value?'readwrite':'readonly'),store=tx.objectStore('settings');
-    const request=value?store.put(value,'folder'):store.get('folder');
-    tx.oncomplete=()=>resolve(request.result);tx.onabort=()=>reject(tx.error);
-  });}finally{db.close();}
-}
-export function absoluteFolder(input,leaf) {
-  const path=input.trim().replace(/^"(.+)"$/,'$1').replace(/[\\/]+$/,'');
-  if(!/^(?:[a-z]:[\\/]|\/)/i.test(path)||/[\x00-\x1f]|(?:^|[\\/])\.\.?(?:[\\/]|$)/.test(path)||
-    path.split(/[\\/]/).pop()?.toLowerCase()!==leaf.toLowerCase())throw Error('선택한 폴더의 전체 경로를 입력해 주세요.');
-  return path;
-}
-export async function writeReferences(folder,job,files) {
-  const dir=await folder.getDirectoryHandle(job,{create:true});
-  for(const {name,blob} of files){
-    const handle=await dir.getFileHandle(name,{create:true});
-    const stream=await handle.createWritable();
-    try{await stream.write(blob);await stream.close();}catch(error){await stream.abort().catch(()=>{});throw error;}
-  }
-  return dir;
-}
-async function optionalFile(folder,name){
-  try{return await (await folder.getFileHandle(name)).getFile();}
-  catch(error){if(error.name==='NotFoundError')return null;throw error;}
-}
-async function readPhoto(file){
-  if(file.size>24*1024*1024)throw Error('24MB 이하의 완성 사진을 선택해 주세요.');
-  const header=new Uint8Array(await file.slice(0,12).arrayBuffer());
-  const footer=new Uint8Array(await file.slice(-12).arrayBuffer());
-  const bytes=(a)=>String.fromCharCode(...a);
-  let type;
-  if(bytes(header.slice(1,4))==='PNG'&&bytes(footer.slice(4,8))==='IEND')type='image/png';
-  if(header[0]===255&&header[1]===216&&footer.at(-2)===255&&footer.at(-1)===217)type='image/jpeg';
-  if(bytes(header.slice(0,4))==='RIFF'&&bytes(header.slice(8,12))==='WEBP'&&new DataView(header.buffer).getUint32(4,true)+8===file.size)type='image/webp';
-  if(!type)throw Error('완전히 저장된 PNG, JPG 또는 WebP 사진을 선택해 주세요.');
-  const blob=new Blob([file],{type}), picture=new Image(), url=URL.createObjectURL(blob);
-  try{picture.src=url;await picture.decode();}finally{URL.revokeObjectURL(url);}
-  return new Promise((resolve,reject)=>{
-    const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(reader.error);reader.readAsDataURL(blob);
+
+async function photoData(blob) {
+  const src = URL.createObjectURL(blob);
+  try {
+    const image = new Image();
+    image.src = src;
+    await image.decode();
+  } finally { URL.revokeObjectURL(src); }
+  return new Promise((resolve,reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(reader.result);
+    reader.onerror = () => reject(reader.error);
+    reader.readAsDataURL(blob);
   });
 }
-export async function hostedPhoto(url,form,brief,signal){
-  const files=referenceFiles(url,form,brief), key=await jobKey(files);
-  let id;
-  try{id=sessionStorage.getItem(key);}catch{}
-  if(!/^[a-f\d-]{36}$/.test(id||''))id=crypto.randomUUID();
-  try{sessionStorage.setItem(key,id);}catch{}
-  const job='Moodrobe-'+id, addresses=[], panel=document.createElement('dialog');
-  panel.className='gpt-handoff';panel.setAttribute('aria-label','내 ChatGPT로 사진 생성');
-  panel.innerHTML='<h2>내 ChatGPT로 사진 생성</h2><section data-setup><p>이 PC에서 사용할 작업 폴더를 선택하세요. 참고 사진과 완성 사진을 이 폴더에서 주고받아요.</p><button type="button" class="btn" data-folder>작업 폴더 선택</button><label class="field">작업 폴더 전체 경로<input data-path placeholder="탐색기에서 폴더 경로를 복사해 붙여넣기"></label><button type="button" class="btn primary" data-prepare>요청 준비</button></section><section data-ready hidden><p>ChatGPT에서 요청을 한 번 전송하세요. 완성된 사진은 자동으로 여기에 표시돼요.</p><a class="btn primary" data-open>ChatGPT에서 열기</a> <button type="button" class="btn" data-copy>요청 복사</button> <button type="button" class="btn" data-change>폴더 변경</button></section><p role="status" aria-live="polite"></p><details><summary>파일로 주고받기</summary><p>참고 사진과 요청서를 내려받아 ChatGPT에 첨부한 뒤 완성 사진을 선택하세요.</p><div data-files></div><a class="btn" href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">ChatGPT 웹 열기</a><label class="field">완성 사진 선택<input data-result type="file" accept="image/png,image/jpeg,image/webp"></label></details><button type="button" class="btn" data-close>나중에 이어서</button>';
-  const find=s=>panel.querySelector(s), setup=find('[data-setup]'),ready=find('[data-ready]'),status=find('[role=status]'),entry=find('[data-path]');
-  for(const file of files){
-    const href=URL.createObjectURL(file.blob);addresses.push(href);
-    const link=document.createElement('a');link.href=href;link.download=file.name;link.textContent=file.name;find('[data-files]').append(link);
-  }
-  let dir=null,folder=null,timer,active=true, instructions='',watching=false;
-  const feedback=error=>{if(active)status.textContent=error.message||'작업 폴더를 확인해 주세요.';};
-  let resolvePhoto,rejectPhoto;
-  const output=new Promise((resolve,reject)=>{resolvePhoto=resolve;rejectPhoto=reject;});
-  const close=()=>rejectPhoto(new DOMException('요청을 보관했어요.','AbortError'));
-  const abort=()=>rejectPhoto(signal.reason);
-  find('[data-close]').onclick=close;panel.oncancel=e=>{e.preventDefault();close();};
-  find('[data-result]').onchange=async e=>{
-    try{const file=e.target.files[0];if(file)resolvePhoto(await readPhoto(file));}catch(error){feedback(error);}
+
+function pause(signal) {
+  return new Promise((resolve,reject) => {
+    const abort = () => { clearTimeout(timer); reject(signal.reason); };
+    const timer = setTimeout(() => {signal.removeEventListener('abort',abort); resolve();},2500);
+    signal.addEventListener('abort',abort,{once:true});
+    if (signal.aborted) abort();
+  });
+}
+
+function showProgress(job, endpoint, signal, defer) {
+  const box = document.createElement('aside');
+  box.className = 'project-photo-progress';
+  box.setAttribute('aria-label','무드로브 프로젝트 사진 요청');
+  box.innerHTML = '<p role="status">열린 ChatGPT에서 요청을 전송하면 완성 사진이 여기에 표시돼요.</p><a class="btn" data-open>ChatGPT에서 열기</a> <button type="button" class="btn" data-copy>요청 복사</button> <button type="button" class="btn" data-later>나중에 이어서</button><details><summary>파일로 주고받기</summary><button type="button" class="btn" data-files>참고 파일 보기</button><div data-links></div><a href="https://chatgpt.com/" target="_blank" rel="noopener noreferrer">ChatGPT 웹 열기</a><label class="field">완성 사진 선택<input type="file" accept="image/jpeg,image/png,image/webp"></label></details>';
+  const find = selector => box.querySelector(selector);
+  const link = chatLink(location.origin,job);
+  const open = find('[data-open]');
+  const status = find('[role=status]');
+  find('[data-later]').onclick = defer;
+  open.href = link.href;
+  const auth = {'X-Moodrobe-Job':job.token};
+  const urls = [];
+  find('[data-copy]').onclick = async () => {
+    try { await navigator.clipboard.writeText(link.searchParams.get('prompt')); status.textContent = '요청을 복사했어요.'; }
+    catch { status.textContent = 'ChatGPT에서 열기를 눌러 주세요.'; }
   };
-  async function check(){
-    if(!active||!dir||watching)return;
-    watching=true;
-    try{
-      const image=await optionalFile(dir,'result.png');
-      if(image?.size){
-        try{resolvePhoto(await readPhoto(image));return;}
-        catch(error){if(Date.now()-image.lastModified>10000)feedback(error);}
+  const download = (blob,name) => {
+    const item = document.createElement('a');
+    item.href = URL.createObjectURL(blob); urls.push(item.href);
+    item.download = name; item.textContent = name; find('[data-links]').append(item);
+  };
+  find('[data-files]').onclick = async event => {
+    const button = event.currentTarget;
+    button.disabled = true;
+    try {
+      const res = await fetch(endpoint+'/input',{headers:auth,signal});
+      if (!res.ok) throw Error();
+      const data = await res.formData(), refs = data.getAll('image[]');
+      const names = refs.map((file,i) => {
+        const name = 'ref-'+String(i+1).padStart(2,'0')+'.'+file.type.split('/')[1];
+        download(file,name); return name;
+      });
+      if (data.has('mask')) download(data.get('mask'),'mask.png');
+      const notes = [data.get('prompt'),'Size: '+data.get('size'),'References: '+names.join(', '),
+        data.has('mask')?'mask.png protects opaque pixels in the first image.':''].join('\n');
+      download(new Blob([notes],{type:'text/plain;charset=utf-8'}),'request.txt');
+      button.hidden = true;
+    } catch { button.disabled = false; status.textContent = '참고 파일을 다시 열어 주세요.'; }
+  };
+  find('input').onchange = async event => {
+    const file = event.target.files[0];
+    if (!file) return;
+    try {
+      if (file.size > 24*1024*1024) throw Error('24MB 이하의 사진을 선택해 주세요.');
+      await photoData(file);
+      const response = await fetch(endpoint+'/result',{method:'PUT',body:file,headers:auth,signal});
+      if (!response.ok) throw Error('완성 사진을 다시 확인해 주세요.');
+      status.textContent = '완성 사진을 받았어요.';
+    } catch(error) { status.textContent = error.message; }
+  };
+  function mount() {
+    const drawer = document.querySelector('dialog[open]');
+    const parent = drawer?.querySelector('#dialog-body') || drawer ||
+      document.querySelector('.stage .fit-status, .stage .fit-callout, .stage .model-space') || document.body;
+    if (box.parentElement !== parent) parent.append(box);
+  }
+  mount();
+  // A small nonmodal status stays available if the OS suppresses the automatic deep link.
+  open.click();
+  return {mount,close() { box.remove(); for (const url of urls) URL.revokeObjectURL(url); }};
+}
+
+export async function hostedPhoto(url, form, upstream) {
+  const controller = new AbortController();
+  const signal = upstream ? AbortSignal.any([controller.signal,upstream]) : controller.signal;
+  const defer = () => controller.abort(new DOMException('같은 사진 요청을 다시 열어 이어갈 수 있어요.','AbortError'));
+  const key = await requestKey(url,form);
+  let job;
+  try { job = JSON.parse(sessionStorage.getItem(key)); } catch {}
+  const clear = () => { try { sessionStorage.removeItem(key); } catch {} };
+  let resumed = validJob(job), progress, failures = 0;
+  try {
+    for (;;) {
+      signal.throwIfAborted();
+      if (!validJob(job)) {
+        if (progress) throw Error('사진 요청이 만료됐어요. 다시 생성해 주세요.');
+        const response = await fetch(url,{method:'POST',body:form,headers:{'X-Moodrobe-Workspace':'project'},signal});
+        if (!response.ok) return response;
+        job = await response.json();
+        if (!validJob(job)) throw Error('프로젝트 사진 요청을 열 수 없어요.');
+        try { sessionStorage.setItem(key,JSON.stringify(job)); } catch {}
       }
-      const failure=await optionalFile(dir,'error.txt');
-      if(failure){try{sessionStorage.removeItem(key);}catch{} rejectPhoto(Error('ChatGPT가 생성을 마치지 못했어요. 채팅에서 결과를 확인해 주세요.'));}
-    }catch(error){feedback(error);}
-    finally{watching=false;}
-  }
-  async function prepare(){
-    if(!folder)throw Error('먼저 작업 폴더를 선택해 주세요.');
-    const path=absoluteFolder(entry.value,folder.name);
-    const button=find('[data-prepare]');button.disabled=true;
-    try{
-      if(await folder.requestPermission({mode:'readwrite'})!=='granted')throw Error('작업 폴더의 읽기·쓰기를 허용해 주세요.');
-      status.textContent='참고 사진 준비 중…';
-      const target=await writeReferences(folder,job,files);
-      if(!active)return;
-      dir=target;
-      await folderPreference({folder,path}).catch(()=>{});
-      if(!active)return;
-      const location=path+(path.includes('\\')?'\\':'/')+job;
-      const prompt='이 작업 폴더의 request.txt 지시와 참고 사진을 사용해 ChatGPT 내장 이미지 생성으로 이미지를 만들고 같은 폴더에 result.png로 저장해 주세요.';
-      instructions='작업 폴더: '+location+'\n'+prompt;
-      const link=new URL('codex://threads/new');link.searchParams.set('path',location);link.searchParams.set('prompt',prompt);find('[data-open]').href=link.href;
-      setup.hidden=true;ready.hidden=false;status.textContent='완성 사진을 기다리고 있어요.';
-      clearInterval(timer);timer=setInterval(check,1500);void check();
-    }finally{button.disabled=false;}
-  }
-  find('[data-folder]').onclick=async()=>{
-    try{folder=await window.showDirectoryPicker({mode:'readwrite',id:'moodrobe-chatgpt'});status.textContent='선택한 폴더 · '+folder.name;}
-    catch(error){if(error.name!=='AbortError')feedback(Error('폴더를 열 수 없어요. 이 주소를 Chrome 또는 Edge에서 직접 열거나 아래의 파일로 주고받기를 이용하세요.'));}
-  };
-  find('[data-prepare]').onclick=()=>prepare().catch(feedback);
-  find('[data-change]').onclick=()=>{clearInterval(timer);dir=null;ready.hidden=true;setup.hidden=false;status.textContent='';};
-  find('[data-copy]').onclick=async()=>{try{await navigator.clipboard.writeText(instructions);status.textContent='요청을 복사했어요.';}catch{status.textContent=instructions;}};
-  try{
-    const saved=await folderPreference().catch(()=>null);
-    if(saved){folder=saved.folder;entry.value=saved.path;status.textContent='연결된 폴더 · '+folder.name;}
-    if(!window.showDirectoryPicker){setup.hidden=true;find('details').open=true;}
-    signal?.throwIfAborted();signal?.addEventListener('abort',abort,{once:true});
-    document.body.append(panel);panel.showModal();
-    if(saved&&window.showDirectoryPicker&&await folder.queryPermission({mode:'readwrite'}).catch(()=>'prompt')==='granted')void prepare().catch(feedback);
-    const photo=await output;
-    try{sessionStorage.removeItem(key);}catch{}
-    return photo;
-  }finally{
-    active=false;clearInterval(timer);signal?.removeEventListener('abort',abort);
-    panel.close();panel.remove();for(const href of addresses)URL.revokeObjectURL(href);
-  }
+      const endpoint = '/api/project-photos/'+job.id;
+      let response;
+      try { response = await fetch(endpoint+'/result',{signal,cache:'no-store'}); }
+      catch(error) { if (signal.aborted || ++failures >= 4) throw error; await pause(signal); continue; }
+      if (response.status >= 500 && ++failures < 4) { await pause(signal); continue; }
+      failures = 0;
+      if (response.status === 202) {
+        if (!progress) progress = showProgress(job,endpoint,signal,defer);
+        else progress.mount();
+        resumed = false;
+        await pause(signal);
+        continue;
+      }
+      if (response.status === 404 && resumed) { clear(); job = null; resumed = false; continue; }
+      if (!response.ok) throw Error('프로젝트에서 완성 사진을 열 수 없어요. 다시 시도해 주세요.');
+      let photo;
+      try { photo = await photoData(await response.blob()); }
+      catch { clear(); throw Error('완성 사진을 읽을 수 없어요. 다시 생성해 주세요.'); }
+      signal.throwIfAborted();
+      await fetch(endpoint+'/result',{method:'DELETE',signal}).catch(()=>{});
+      clear();
+      return Response.json({photo});
+    }
+  } finally { progress?.close(); }
 }

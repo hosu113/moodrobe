@@ -1,4 +1,4 @@
-import {referenceFiles} from '../room/hosted-photo.js';
+import {memoryBucket} from './project-photo-bucket.mjs';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import test from 'node:test';
@@ -9,6 +9,17 @@ import {earlierFitView,fitProfile,fitPieces} from '../room/fit-library.js';
 import {portraitSource} from '../room/portrait.js';
 import {clearProfileSpill} from '../room/personal/saved-outfit.js';
 import worker from '../worker/index.js';
+
+async function projectFitting(req) {
+ req.headers.set('X-Moodrobe-Workspace','project');
+ const env={MOODROBE_OWNER_EMAIL:'owner@example.test',WARDROBE:memoryBucket()};
+ const res=await worker.fetch(req,env);
+ assert.equal(res.status,201);
+ const job=await res.json();
+ const input=await worker.fetch(new Request(new URL('/api/project-photos/'+job.id+'/input',req.url),{headers:{'X-Moodrobe-Job':job.token}}),env);
+ assert.equal(input.status,200);
+ return input.formData();
+}
 
 const profile={...defaultProfile,modelId:'registered'};
 const model={id:'registered',img:'/room/models/male-default.webp'};
@@ -83,10 +94,8 @@ test('the authenticated fitting route forwards the model, pose and garment bytes
  for(const data of pieces)form.append('photo',new Blob([data],{type:'image/jpeg'}),'ref.jpg');
  const upstream=t.mock.method(globalThis,'fetch',()=>{throw Error('unexpected paid call')});
  const req=new Request('https://studio.test/api/try-on',{method:'POST',headers:{origin:'https://studio.test','oai-authenticated-user-id':'test-user','oai-authenticated-user-email':'owner@example.test'},body:form});
- const res=await worker.fetch(req,{OPENAI_API_KEY:'test-only',MOODROBE_OWNER_EMAIL:'owner@example.test'});
- assert.equal(res.status,200);
- const brief=await res.json(), files=referenceFiles('/api/try-on',form,brief);
- assert.deepEqual(await Promise.all(files.slice(0,-1).map(f=>f.blob.text())),pieces);
+ const data=await projectFitting(req),brief={prompt:data.get('prompt')};
+ assert.deepEqual(await Promise.all(data.getAll('image[]').map(f=>f.text())),pieces);
  assert.ok(brief.prompt.includes(shirt.name));assert.match(brief.prompt,/Preserve any face mask or glasses/);assert.match(brief.prompt,/visible neck length and width/);assert.match(brief.prompt,/Seat the supplied hat/);
  assert.equal(upstream.mock.callCount(),0);
 });
@@ -152,10 +161,10 @@ test('the actual personal fitting request transmits the selected full body views
   if(url==='/room/personal/views/reference.bin')return new Response(null,{status:404});
   if(url==='/api/try-on'){
    const headers={origin:'https://studio.test','oai-authenticated-user-id':'owner','oai-authenticated-user-email':'owner@example.test'};
-   const form=options.body, brief=await (await worker.fetch(new Request('https://studio.test/api/try-on',{...options,headers}),{MOODROBE_OWNER_EMAIL:'owner@example.test'})).json();
-   const prompt=brief.prompt;
-   const files=await Promise.all(referenceFiles(url,form,brief).filter(f=>f.name.startsWith('ref-')).map(f=>f.blob.text()));
-   assert.equal(brief.size,'1536x1024');
+   const form=options.body, data=await projectFitting(new Request('https://studio.test/api/try-on',{...options,headers}));
+   const prompt=data.get('prompt');
+   const files=await Promise.all(data.getAll('image[]').map(f=>f.text()));
+   assert.equal(data.get('size'),'1536x1024');
   source.push(files);
   assert.equal(form.get('mask').type,'image/png');
   assert.equal(form.getAll('photo')[0].type,'image/png');
