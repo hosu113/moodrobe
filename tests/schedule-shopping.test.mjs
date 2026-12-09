@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {scheduleRequest,validSchedule,validPhoto} from '../worker/stylist.js';
 import {shopRequest,parseSearch} from '../worker/shopping.js';
-import {isMusinsaProduct,photoProductId} from '../room/musinsa.js';
+import {isMusinsaProduct,photoProductId,isPlannerProduct} from '../room/musinsa.js';
+import {catalogProducts} from '../room/musinsa-match.js';
+import {plannerShoppingNeed,exampleItems} from '../room/style-examples.js';
 const item={id:'coat',name:'검정 패딩',cat:'아우터'};
 const answer={ids:['coat'],title:'눈 오는 날',reason:'패딩을 겹쳐 입어요.',tip:'눈길을 걸을 신발이 필요해요.',context:'눈 오는 후쿠오카',needs:[{cat:'신발',query:'방한 부츠',term:'부츠',reason:'발을 따뜻하게 보호해요.'}]};
 test('trip requests omit local weather, retain conversation, and allow a genuine wardrobe gap',()=>{
@@ -15,6 +17,20 @@ test('trip requests omit local weather, retain conversation, and allow a genuine
 });
 test('photo classifications must include an allowed category and color',()=>{
  assert.ok(validPhoto({cat:'아우터',color:'그레이'}));assert.equal(validPhoto({cat:'아우터',color:'인물'}),false);
+});
+test('wardrobe gaps resolve to actual merchant products that can be retained in a fitting',()=>{
+ const context={gender:'남성',mood:'꾸안꾸',weather:{temp:3,feel:3},date:'2026-12-09',brief:'',thermal:''};
+ for(const cat of ['상의','하의','신발','아우터']){
+  const need=plannerShoppingNeed(cat,[exampleItems[0]],context);
+  const products=catalogProducts(need.query,need.term,cat,context.gender);
+  assert.ok(products.length,need.term);
+  for(const p of products){
+   assert.ok(isPlannerProduct({id:p.id,plannerProduct:p}));
+   assert.equal(isPlannerProduct({id:'other',plannerProduct:p}),false);
+  }
+ }
+ assert.ok(catalogProducts('롱스커트','롱스커트','하의','여성').length);
+ assert.equal(catalogProducts('롱스커트','롱스커트','하의','남성').length,0);
 });
 const row={goodsNo:2402819,goodsName:'수피마 베이식 크루 넥 티셔츠 [화이트]',brandName:'무신사 스탠다드',
  goodsLinkUrl:'https://www.musinsa.com/products/2402819',thumbnail:'https://image.msscdn.net/images/goods_img/20220307/2402819/2402819_16865355674948_500.jpg',

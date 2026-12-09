@@ -9,6 +9,10 @@ const garmentFamilies=[
  ['반바지','쇼츠','숏 팬츠','shorts'],['바지','팬츠','pants'],['재킷','자켓','jacket'],
  ['바람막이','윈드브레이커','windbreaker'],['레인코트','우비','우의','rain coat','raincoat'],
  ['래시가드','래쉬가드','rashguard'],['볼캡','야구모자','ball cap'],['버킷햇','버킷 햇','버킷/사파리햇'],
+ ['후드티','후드 티셔츠','후디','hoodie','hooded sweatshirt'],['와이드 데님','데님 팬츠','데님','jeans'],
+ ['슬랙스','slacks'],['치노 팬츠','치노','chino'],['롱스커트','롱 스커트','long skirt'],
+ ['로퍼','loafer'],['러닝화','런닝화','running shoes'],['더비 슈즈','더비','derby'],['블레이저','blazer'],
+ ['숏 패딩','숏패딩','쇼트 다운'],['가디건','카디건','cardigan'],
  ['머플러','목도리','스카프','muffler'],['비니','beanie'],['모자','햇','캡','hat'],['니트','스웨터','knit']
 ];
 const groups=[...garmentFamilies,
@@ -51,7 +55,8 @@ function rank(list,q,term,cat,gender){
  const results=[];
  for(const p of list){
   if(!p||p.gender&&(gender==='남성'&&p.gender==='여성'||gender==='여성'&&p.gender==='남성'))continue;
-  if(categories[cat]&&p.category&&p.category!=='스포츠/레저'&&!categories[cat].includes(p.category))continue;
+  const shelf=p.category==='원피스/스커트'&&p.kind?.includes('스커트')?'스커트':p.category;
+  if(categories[cat]&&shelf&&shelf!=='스포츠/레저'&&!categories[cat].includes(shelf))continue;
   const name=norm(p.name),label=norm(p.name+' '+(p.kind||''));
   if(!type.some(t=>label.includes(norm(t))))continue;
   if(/스트랩|strap/.test(query)){

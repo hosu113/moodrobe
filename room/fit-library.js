@@ -1,3 +1,4 @@
+import {isPlannerProduct} from './musinsa.js';
 import {localStudio} from './generation.js';
 import {accountKey} from './account.js';
 import {normalizeSrc,normalizeSkin,viewNames} from './common.js';
@@ -217,6 +218,7 @@ export function fitItemInfo(item){
  const {id,name,cat,kind,color,swatch,style,warmth,formality,revision,gender,brand}=item;
  return {id,name,cat,kind,color,swatch,style,warmth,formality,revision,gender,brand,
   ...(typeof item.hooded==='boolean'?{hooded:item.hooded}:{}),
+  ...(isPlannerProduct(item)?{plannerProduct:item.plannerProduct,shop:item.plannerProduct.shop}:{}),
   img:normalizeSrc(item.img)||normalizeSrc(item.photos?.find(p=>p.role==='정면')?.src)||normalizeSrc(item.photos?.[0]?.src)};
 }
 const covers=new Map();

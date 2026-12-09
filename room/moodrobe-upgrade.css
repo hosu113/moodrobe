@@ -157,10 +157,6 @@
 .profile-stage:has(.registration-angles) .fit-figure{height:84%}
 .stage-column{display:flex;flex-direction:column;min-width:0;min-height:0}
 .stage-column>.stage{flex:1 1 0}
-.stage.review-zoom .model-space{overflow:hidden}
-.stage.review-zoom .fit-figure img{transform:scale(2.9);transform-origin:50% 8%}
-.stage-review-note{padding:1rem;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
-.stage-review-note p{line-height:1.5;color:var(--soft);margin:.5rem 0 .8rem}
 .shop-view-toggle{display:flex;justify-content:flex-end;padding:8px 16px;border-bottom:1px solid var(--line);background:var(--bg)}
 .shopping-panel{flex:1;min-height:0;overflow:auto;scrollbar-width:thin;background:var(--bg);color:var(--white);padding:clamp(22px,2.4vw,46px);border-right:1px solid var(--line)}
 .shop-intro{padding-bottom:22px;border-bottom:1px solid var(--line)}
@@ -175,6 +171,8 @@
 .shop-heading p{margin:5px 0 0;font-size:14px;word-break:keep-all;overflow-wrap:anywhere}
 .shop-heading a{flex:none;font-size:13px;color:var(--soft);text-underline-offset:3px}
 .shopping-panel{container-type:inline-size}
+#style-examples .shop-need { padding: 14px 0 0; }
+#style-examples .shop-need ul { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; list-style: none; margin: 0; padding: 0; }
 .shopping-panel ul{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(10px,1vw,16px);list-style:none;margin:0;padding:0}
 @container (max-width:470px){.shopping-panel ul{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @container (min-width:680px){.shop-card .shop-actions{grid-template-columns:minmax(0,1fr) auto}}

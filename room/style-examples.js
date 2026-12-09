@@ -35,6 +35,20 @@ function garmentStyles(item) {
   return styles;
 }
 
+// Use the outfit ranking for a search term; product photos and links come from Musinsa.
+const shoppingTerms={
+  'cream-knit':'니트','blue-oxford':'스트라이프 셔츠','charcoal-hoodie':'후드티','white-tee':'반팔 티셔츠',
+  'light-denim':'와이드 데님','charcoal-slacks':'슬랙스','sand-chinos':'치노 팬츠','black-skirt':'롱스커트',
+  'ivory-sneakers':'스니커즈','black-loafers':'로퍼','silver-runners':'러닝화','brown-derbys':'더비 슈즈',
+  'olive-shell':'바람막이','navy-blazer':'블레이저','short-puffer':'숏 패딩','oat-cardigan':'가디건'
+};
+export function plannerShoppingNeed(cat,pieces,context){
+  const best=styleExamples(cat,pieces,context)[0];
+  if(!best)return null;
+  const term=shoppingTerms[best.example.id];
+  return {cat,query:term,term};
+}
+
 export function styleExamples(cat, pieces, {gender, mood, weather, date, thermal, brief}) {
   const {feel, wet, windy} = conditions(weather, date, thermal);
   const warmth = feel <= 7 ? 5 : feel < 14 ? 4 : feel < 20 ? 3 : feel < 24 ? 2 : 1;

@@ -15,6 +15,10 @@ export function isMusinsaProduct(p){
  const id=photoProductId(p?.photo);
  return !!id&&p.shop===productLink(id)&&typeof p.name==='string'&&!!p.name.trim();
 }
+export function isPlannerProduct(item){
+ const p=item?.plannerProduct;
+ return isMusinsaProduct(p)&&item.id==='musinsa-'+photoProductId(p.photo);
+}
 export function thumbnail(photo){
  return photo.replace('image.msscdn.net/images/','image.msscdn.net/thumbnails/images/')+'?w=320';
 }

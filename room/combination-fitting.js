@@ -1,5 +1,6 @@
 import {createImageProgress} from './image-progress.js';
-import {thumbnail} from './musinsa.js';
+import {loadProductPhoto} from './schedule-chat.js';
+import {isPlannerProduct,thumbnail} from './musinsa.js';
 import {generationTimeout,generationCost,personalStudio} from './generation.js';
 import {personalReference,portraitImage} from './portrait.js';
 import {escapeHTML as esc, hairChoices, normalizeSrc, viewNames} from './common.js';
@@ -113,16 +114,17 @@ export function createCombinationFitting({state, dialog, showResult, isOpen, per
     draw();
     try {
       const wearer={...state,profile,models:[...(state.models||[])]};
-      if(recommendation){
-        const picked=new Map(recommendation.picks.map(p=>[p.item.id,p.product]));
+      const picked=new Map(items.filter(isPlannerProduct).map(i=>[i.id,i.plannerProduct]));
+      for(const pick of recommendation?.picks||[])picked.set(pick.item.id,pick.product);
+      if(picked.size){
         opened.items=await Promise.all(items.map(async item=>{
           const product=picked.get(item.id);
           if(!product||normalizeSrc(item.img))return item;
-          const img=await recommendation.readPhoto(product);
+          const img=await (recommendation?.readPhoto||loadProductPhoto)(product);
           return {...item,img,photos:[{role:'정면',src:img}]};
         }));
       }
-      await progress.run(()=>ensureFit({items:opened.items,onPhase:progress.report,state:wearer,focusIds:recommendation?.picks.map(p=>p.item.id),existing,signal:AbortSignal.timeout(generationTimeout)}));
+      await progress.run(()=>ensureFit({items:opened.items,onPhase:progress.report,state:wearer,focusIds:picked.size?[...picked.keys()]:undefined,existing,signal:AbortSignal.timeout(generationTimeout)}));
       persist();
     } catch (error) {
       if(error.code!=='FIT_REVIEW') opened.error = error.name === 'TimeoutError' ? '생성 시간이 초과됐어요. 다시 시도해 주세요.' : error.message;

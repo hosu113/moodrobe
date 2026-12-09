@@ -15,32 +15,34 @@ export const pendingSearches=new WeakSet();
 function mallSearch(query){
  return 'https://www.musinsa.com/search/goods?'+new URLSearchParams({keyword:query,gf:'A'});
 }
-function productCard(p,cat,needIndex,index,candidates,picks){
+function productCard(p,cat,needIndex,index,candidates,picks,scope){
  if(!isMusinsaProduct(p))return '';
  const saved=candidates.find(c=>c.shop===p.shop),busy=pendingProducts.has(p.shop);
+ if(scope==='combo-shop'&&saved&&saved.cat!==cat)return '';
  const current=picks.find(pick=>pick.cat===(saved?.cat||cat)),selected=current?.product.shop===p.shop;
- const pickLabel=selected?'담음':current?(saved?.cat||cat)+' 교체':'피팅에 담기';
+ const pickLabel=selected?'담음':current?(saved?.cat||cat)+' 교체':scope==='combo-shop'?'조합에 선택':'피팅에 담기';
  const data=' data-need="'+needIndex+'" data-position="'+index+'"';
  return '<li class="shop-card'+(selected?' is-picked':'')+'"><a class="shop-product" href="'+esc(p.shop)+'" target="_blank" rel="noopener noreferrer" aria-label="'+esc(p.name+' · 무신사 상품 보기 (새 창)')+'">'+
   '<img src="'+esc(thumbnail(p.photo))+'" referrerpolicy="no-referrer" data-shop-photo="'+esc(p.photo)+'" alt="">'+
   '<span class="shop-caption"><small>'+esc(p.brand||'무신사')+'</small><strong>'+esc(p.name)+'</strong></span></a>'+
-  '<div class="shop-actions"><button type="button" class="btn shop-pick" data-action="shop-pick"'+data+' aria-pressed="'+selected+'" aria-label="'+esc(p.name+' '+(selected?'피팅 목록에서 빼기':pickLabel))+'">'+(selected?icon('check',15)+' ':'')+pickLabel+'</button>'+
-  '<button type="button" class="btn shop-save" data-action="shop-add"'+data+' aria-label="'+esc(p.name+' 구매 후보에 추가')+'" '+(saved||busy?'disabled':'')+'>'+icon(saved?'check':'plus',14)+(saved?'추가됨':busy?'저장 중':'구매 후보')+'</button></div></li>';
+  '<div class="shop-actions"><button type="button" class="btn shop-pick" data-action="'+scope+'-pick"'+data+' aria-pressed="'+selected+'" aria-label="'+esc(p.name+' '+(selected?'피팅 목록에서 빼기':pickLabel))+'">'+(selected?icon('check',15)+' ':'')+pickLabel+'</button>'+
+  '<button type="button" class="btn shop-save" data-action="'+scope+'-add"'+data+' aria-label="'+esc(p.name+' 구매 후보에 추가')+'" '+(saved||busy?'disabled':'')+'>'+icon(saved?'check':'plus',14)+(saved?'추가됨':busy?'저장 중':'구매 후보')+'</button></div></li>';
+}
+export function shoppingSection(need,i,candidates,picks,scope='shop'){
+  const rows=(need.products||[]).map((p,j)=>productCard(p,need.cat,i,j,candidates,picks,scope)).join('');
+  const loading=need.status==='loading'||!need.provider;
+  const status=loading?'무신사 상품을 찾는 중…':need.status==='error'?'무신사 검색에 연결하지 못했어요.':'조건에 맞는 무신사 상품을 찾지 못했어요.';
+  const fallback='<div class="shop-status" role="status">'+status+(loading?'':' <button class="btn" data-action="'+scope+'-retry" data-need="'+i+'">다시 검색</button>')+'</div>';
+  const hint=need.source==='catalog'?'최근 확인한 상품 · 재고는 상품 페이지에서 확인해 주세요.':need.products?.some(p=>p.related)?'소재와 세부 사양은 상품 페이지에서 확인해 주세요.':'';
+  return '<section class="shop-need"><div class="shop-heading"><div><h3>'+esc(need.query)+'</h3>'+(need.reason?'<p>'+esc(need.reason)+'</p>':'')+'</div>'+
+   '<a href="'+esc(mallSearch(need.query))+'" target="_blank" rel="noopener noreferrer">무신사 더 보기</a></div>'+
+   (rows?'<ul>'+rows+'</ul>'+(hint?'<p class="shop-hint">'+hint+'</p>':''):fallback)+'</section>';
 }
 export function shoppingPanel(chat,candidates){
  if(!chat?.needs?.length)return '';
  const context=chat.context||chat.turns?.at(-1)?.user||'';
  const picks=shoppingPicks(chat,candidates);
- const sections=chat.needs.map((need,i)=>{
-  const rows=(need.products||[]).map((p,j)=>productCard(p,need.cat,i,j,candidates,picks)).join('');
-  const loading=pendingSearches.has(need)||!need.provider;
-  const status=loading?'무신사 상품을 찾는 중…':need.status==='error'?'무신사 검색에 연결하지 못했어요.':'조건에 맞는 무신사 상품을 찾지 못했어요.';
-  const fallback='<div class="shop-status" role="status">'+status+(loading?'':' <button class="btn" data-action="shop-retry" data-need="'+i+'">다시 검색</button>')+'</div>';
-  const hint=need.source==='catalog'?'최근 확인한 상품 · 재고는 상품 페이지에서 확인해 주세요.':need.products?.some(p=>p.related)?'소재와 세부 사양은 상품 페이지에서 확인해 주세요.':'';
-  return '<section class="shop-need"><div class="shop-heading"><div><h3>'+esc(need.query)+'</h3><p>'+esc(need.reason)+'</p></div>'+
-   '<a href="'+esc(mallSearch(need.query))+'" target="_blank" rel="noopener noreferrer">무신사 더 보기</a></div>'+
-   (rows?'<ul>'+rows+'</ul>'+(hint?'<p class="shop-hint">'+hint+'</p>':''):fallback)+'</section>';
- }).join('');
+ const sections=chat.needs.map((need,i)=>shoppingSection(need,i,candidates,picks)).join('');
  return '<section class="shopping-panel" aria-labelledby="shop-title"><header class="shop-intro"><h2 id="shop-title">이 일정에 부족한 옷</h2>'+
   (context?'<p>'+icon('calendar',16)+esc(context)+'</p>':'')+'</header>'+sections+'</section>'+selectionTray(picks);
 }

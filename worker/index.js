@@ -224,7 +224,7 @@ export default {async fetch(req,env,ctx){
  if(home && read){
   const ownerPage=user.owner?page.replace('<html lang="ko"','<html data-personal-studio="hosted" lang="ko"')
    .replace('</head>','<link rel="stylesheet" href="/room/personal-studio.css"></head>')
-   .replace('<div class="nav-tools">','<div class="nav-tools"><span class="subtle">내 ChatGPT · v132</span>'):page;
+   .replace('<div class="nav-tools">','<div class="nav-tools"><span class="subtle">내 ChatGPT · v133</span>'):page;
   const response=html(ownerPage,req.method);
   if(user.provider==='sites' && req.headers.get('cookie')?.includes('__Host-moodrobe-naver='))
    response.headers.append('Set-Cookie','__Host-moodrobe-naver=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0');
