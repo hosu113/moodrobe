@@ -1,5 +1,5 @@
 import {isMusinsaProduct,photoProductId,thumbnail} from './musinsa.js';
-import {escapeHTML as esc} from './common.js';
+import {escapeHTML as esc,icon,categories} from './common.js';
 import {colorSwatches} from './garment-palette.js';
 import {classifyPhoto} from './garment.js';
 import {imageUpload} from './fitting.js';
@@ -18,20 +18,31 @@ export const pendingSearches=new WeakSet();
 function mallSearch(query){
  return 'https://www.musinsa.com/search/goods?'+new URLSearchParams({keyword:query,gf:'A'});
 }
+function productCard(p,needIndex,index,candidates){
+ if(!isMusinsaProduct(p))return '';
+ const saved=candidates.some(c=>c.shop===p.shop),busy=pendingProducts.has(p.shop);
+ const data=' data-need="'+needIndex+'" data-position="'+index+'"';
+ return '<li class="shop-card"><a class="shop-product" href="'+esc(p.shop)+'" target="_blank" rel="noopener noreferrer" aria-label="'+esc(p.name+' · 무신사 상품 보기 (새 창)')+'">'+
+  '<img src="'+esc(thumbnail(p.photo))+'" referrerpolicy="no-referrer" data-shop-photo="'+esc(p.photo)+'" alt="">'+
+  '<span class="shop-caption"><small>'+esc(p.brand||'무신사')+'</small><strong>'+esc(p.name)+'</strong></span></a>'+
+  '<div class="shop-actions"><button type="button" class="btn primary" data-action="shop-try"'+data+' aria-label="'+esc(p.name+' 입어보기')+'">입어보기</button>'+
+  '<button type="button" class="btn shop-save" data-action="shop-add"'+data+' aria-label="'+esc(p.name+' 구매 후보에 추가')+'" '+(saved||busy?'disabled':'')+'>'+icon(saved?'check':'plus',14)+(saved?'추가됨':busy?'저장 중':'구매 후보')+'</button></div></li>';
+}
 export function shoppingPanel(chat,candidates){
  if(!chat?.needs?.length)return '';
- return '<aside class="shopping-panel" aria-label="부족한 옷 추천"><h2>이 일정에 부족한 옷</h2>'+chat.needs.map((need,i)=>{
-  const rows=(need.products||[]).map((p,j)=>{
-   if(!isMusinsaProduct(p))return '';
-   const saved=candidates.some(c=>c.shop===p.shop),busy=pendingProducts.has(p.shop);
-   return '<li><a class="shop-product" href="'+esc(p.shop)+'" target="_blank" rel="noopener noreferrer" aria-label="'+esc(p.name+' · 무신사 상품 보기 (새 창)')+'"><img src="'+esc(thumbnail(p.photo))+'" referrerpolicy="no-referrer" data-shop-photo="'+esc(p.photo)+'" alt=""><span><small>'+esc(p.brand||'무신사')+'</small><strong>'+esc(p.name)+'</strong></span></a><button type="button" class="btn" data-action="shop-add" data-need="'+i+'" data-position="'+j+'" '+(saved||busy?'disabled':'')+'>'+(saved?'추가됨':busy?'분석 중':'구매 후보에 추가')+'</button></li>';
-  }).join('');
+ const context=chat.context||chat.turns?.at(-1)?.user||'';
+ const sections=chat.needs.map((need,i)=>{
+  const rows=(need.products||[]).map((p,j)=>productCard(p,i,j,candidates)).join('');
   const loading=pendingSearches.has(need)||!need.provider;
   const status=loading?'무신사 상품을 찾는 중…':need.status==='error'?'무신사 검색에 연결하지 못했어요.':'조건에 맞는 무신사 상품을 찾지 못했어요.';
-  const fallback='<div class="shop-status">'+status+(loading?'':' <button class="btn" data-action="shop-retry" data-need="'+i+'">다시 검색</button>')+'</div>';
-  const stockHint=need.source==='catalog'?'최근 확인한 상품이에요. 현재 재고는 무신사에서 확인해 주세요.':need.products?.some(p=>p.related)?'소재와 세부 사양은 상품 페이지에서 확인해 주세요.':'';
-  return '<section><div class="shop-heading"><strong>'+esc(need.query)+'</strong><a href="'+esc(mallSearch(need.query))+'" target="_blank" rel="noopener noreferrer">무신사에서 더 보기 ↗</a></div><p>'+esc(need.reason)+'</p>'+(rows?'<ul>'+rows+'</ul>'+(stockHint?'<small>'+stockHint+'</small>':''):fallback)+'</section>';
- }).join('')+'</aside>';
+  const fallback='<div class="shop-status" role="status">'+status+(loading?'':' <button class="btn" data-action="shop-retry" data-need="'+i+'">다시 검색</button>')+'</div>';
+  const hint=need.source==='catalog'?'최근 확인한 상품 · 재고는 상품 페이지에서 확인해 주세요.':need.products?.some(p=>p.related)?'소재와 세부 사양은 상품 페이지에서 확인해 주세요.':'';
+  return '<section class="shop-need"><div class="shop-heading"><div><h3>'+esc(need.query)+'</h3><p>'+esc(need.reason)+'</p></div>'+
+   '<a href="'+esc(mallSearch(need.query))+'" target="_blank" rel="noopener noreferrer">무신사 더 보기</a></div>'+
+   (rows?'<ul>'+rows+'</ul>'+(hint?'<p class="shop-hint">'+hint+'</p>':''):fallback)+'</section>';
+ }).join('');
+ return '<section class="shopping-panel" aria-labelledby="shop-title"><header class="shop-intro"><h2 id="shop-title">이 일정에 부족한 옷</h2>'+
+  (context?'<p>'+icon('calendar',16)+esc(context)+'</p>':'')+'</header>'+sections+'</section>';
 }
 export function retryProductImage(event){
  const image=event.target,src=image?.dataset?.shopPhoto;
@@ -48,16 +59,29 @@ export async function searchNeed(need,gender){
  if(source==='unavailable'&&!products.length)throw Error('무신사 검색을 다시 시도해 주세요.');
  return {products:products.filter(isMusinsaProduct).slice(0,3),source};
 }
-export async function candidateFromProduct(product){
+function catalogPiece(product,cat){
+ return {id:'musinsa-'+photoProductId(product.photo),name:product.name.slice(0,80),cat,brand:product.brand||product.store,shop:product.shop,
+  revision:cat+'-'+product.photo.split('/').at(-1),gender:'공용'};
+}
+export function shoppingTryOn(product,category,worn,wardrobe){
+ if(!isMusinsaProduct(product)||!categories.includes(category))return null;
+ const item=wardrobe.find(i=>i.shop===product.shop)||catalogPiece(product,category);
+ const items=[...worn.filter(i=>i.cat!==item.cat&&i.id!==item.id),item].sort((a,b)=>categories.indexOf(a.cat)-categories.indexOf(b.cat));
+ return {items,focusId:item.id,product};
+}
+export async function loadProductPhoto(product){
  if(!isMusinsaProduct(product))throw Error('무신사 상품 주소를 확인해 주세요.');
  let resp=await fetch('/api/shop-photo?src='+encodeURIComponent(product.photo)).catch(()=>null);
- if(!resp?.ok)resp=await fetch(product.photo,{credentials:'omit',referrerPolicy:'no-referrer'});
- if(!resp.ok)throw Error('상품 사진을 가져오지 못했어요. 다시 시도해 주세요.');
- const img=await imageUpload(await resp.blob()),name=product.name.slice(0,80);
+ if(!resp?.ok)resp=await fetch(product.photo,{credentials:'omit',referrerPolicy:'no-referrer'}).catch(()=>null);
+ if(!resp?.ok)throw Error('상품 사진을 가져오지 못했어요. 다시 시도해 주세요.');
+ return imageUpload(await resp.blob());
+}
+export async function candidateFromProduct(product){
+ const img=await loadProductPhoto(product),name=product.name.slice(0,80);
  const traits=await classifyPhoto({name,img},{detectPhoto:true});
  const photo={id:crypto.randomUUID(),role:'정면',src:img};
- return {id:'u'+crypto.randomUUID(),name,img,brand:product.brand||product.store,shop:product.shop,photos:[photo],coverId:photo.id,
-  ...traits,swatch:colorSwatches[traits.color],gender:'공용',pattern:'무지',gptTraits:true,slotReviewed:true,revision:crypto.randomUUID()};
+ return {...catalogPiece(product,traits.cat),img,photos:[photo],coverId:photo.id,
+  ...traits,swatch:colorSwatches[traits.color],pattern:'무지',gptTraits:true,slotReviewed:true};
 }
 export async function addProduct(product,candidates,refresh,commit){
  if(!isMusinsaProduct(product)||candidates().some(c=>c.shop===product.shop)||pendingProducts.has(product.shop))return;

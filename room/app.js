@@ -22,7 +22,7 @@ import {outfitNotes} from './outfit-notes.js';
 import {describeOutfit,scoreLook,conditions} from './styling.js';
 import {composeLocal,localPlan} from './local-fit.js';
 import {studioSelection} from './studio-wardrobe.js';
-import {pendingSearches,threadMarkup,useLocalWeather,shoppingPanel,searchNeed,addProduct,retryProductImage} from './schedule-chat.js';
+import {pendingSearches,threadMarkup,useLocalWeather,shoppingPanel,searchNeed,addProduct,shoppingTryOn,loadProductPhoto,retryProductImage} from './schedule-chat.js';
 document.addEventListener('error',retryProductImage,true);
 import {colorSwatches} from './garment-palette.js';
 import {classifyGarment,classifyPhoto,suggestedSlot,hoodState} from './garment.js';
@@ -837,7 +837,9 @@ function todayView(){
    queueMicrotask(()=>{if(activeChat()===chat&&!pendingSearches.has(need)&&(need.provider!=='musinsa'||need.status==='loading'))void resolveShopping(chat,need,state.profile.gender);});
   }
  }
- return '<div class="today">'+sideControls()+'<div class="stage-column">'+modelStage()+shoppingPanel(chat,state.candidates)+'</div>'+rightPanel()+'</div>';}
+ const center=shoppingPanel(chat,[...state.candidates,...state.userItems])||modelStage();
+ return '<div class="today">'+sideControls()+'<div class="stage-column">'+center+'</div>'+rightPanel()+'</div>';
+}
 function product(i){return mk('detail',i.name+' 상세','<span class="product-photo"><img loading="lazy" src="'+esc(i.img)+'" alt="">'+photoCount(i)+'</span><strong>'+esc(i.name)+'</strong><span class="meta">'+bullet(i.swatch)+esc(i.brand)+'</span>','product','data-id="'+esc(i.id)+'"');}
 function visibleShelfItems(){
  const q=search.trim().toLocaleLowerCase('ko');
@@ -1015,8 +1017,12 @@ function render(){
  const activeSlider=page==='me'&&focused?.dataset?.slider==='profile'?focused.dataset.field:null;
  const prior=$('#main .body-display');
  const controlsTop=$('#main .controls')?.scrollTop||0;
+ const shopTop=$('#main .shopping-panel')?.scrollTop||0;
+ const oldShopTitle=$('#main .shop-intro')?.textContent;
  const focusedEvent=focused?.dataset.action==='event'?focused.dataset.value:null;
  $('#main').innerHTML=page==='today'?todayView():['closet','candidates'].includes(page)?closetView():profileView();
+ const shop=$('#main .shopping-panel');
+ if(shop&&shop.querySelector('.shop-intro')?.textContent===oldShopTitle)shop.scrollTop=shopTop;
  const entry=$('#main .planner-entry');
  if(entry&&wardrobeAccount){
   entry.insertAdjacentHTML('beforeend',mk('sync-wardrobe','옷장 동기화',icon('cloud',16)+'<span aria-live="polite"></span>','wardrobe-sync','id="wardrobe-sync" title="옷장, 모델 사진, 피팅 결과, 기록과 설정을 계정에 동기화"'));
@@ -1299,9 +1305,16 @@ async function act(b){
  switch(action){
  case 'clear-chat':return submitBrief('');
  case 'shop-retry':{const chat=activeChat(),n=chat?.needs?.[Number(b.dataset.need)];if(n)return resolveShopping(chat,n,state.profile.gender);return;}
+ case 'shop-try':{
+  if(!canUsePaidAI)return;
+  const need=activeChat()?.needs?.[Number(b.dataset.need)],p=need?.products?.[Number(b.dataset.position)];
+  const choice=shoppingTryOn(p,need?.cat,worn(),[...state.candidates,...state.userItems]);
+  if(choice)return comboFitting.open(choice.items,usedProfile().gender,false,{focusId:choice.focusId,product:p,readPhoto:()=>loadProductPhoto(p)});
+  return;
+ }
  case 'shop-add':{
   const p=activeChat()?.needs?.[Number(b.dataset.need)]?.products?.[Number(b.dataset.position)];
-  try{await addProduct(p,()=>state.candidates,render,async item=>{state.candidates.unshift(item);if(await persist())notify('구매 후보에 저장했어요.');else notify('이 창에 추가했어요. 옷장 동기화 상태를 확인해 주세요.');});}
+  try{await addProduct(p,()=>[...state.candidates,...state.userItems],render,async item=>{state.candidates.unshift(item);if(await persist())notify('구매 후보에 저장했어요.');else notify('이 창에 추가했어요. 옷장 동기화 상태를 확인해 주세요.');});}
   catch{notify('상품 사진을 분석하거나 저장하지 못했어요. 다시 시도해 주세요.');}return;
  }
  case 'date':return setDate(value);

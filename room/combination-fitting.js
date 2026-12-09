@@ -1,3 +1,4 @@
+import {thumbnail} from './musinsa.js';
 import {generationTimeout,generationCost,personalStudio} from './generation.js';
 import {personalReference,portraitImage} from './portrait.js';
 import {escapeHTML as esc, hairChoices, normalizeSrc, viewNames} from './common.js';
@@ -41,19 +42,30 @@ export function createCombinationFitting({state, dialog, review, isOpen, persist
     return {label:localStudio(items,profile)?'착장 미리보기':'조합 보기'};
   }
 
-  function open(items, gender, allowGeneration) {
+  function open(items, gender, allowGeneration, recommendation=null) {
     if (!items?.length) return;
     const profile = profileFor(gender);
     if(pendingReview(photoKey(items,profile)))return review(photoKey(items,profile));
     const photos = wornPhotos(items, profile);
     const angle = angles.find(a => photos[a]);
-    session = {items, profile, angle:angle || 'front', key:photoKey(items, profile), error:''};
+    session = {items, profile, angle:angle || 'front', key:photoKey(items, profile), error:'', recommendation};
     if (allowGeneration && needsGarmentFit(items,photos,addedGarment) && !generating.has(session.key)) return generate();
     draw();
   }
 
+  function recommendedOutfit(items,profile,choice) {
+    const selected=items.find(i=>i.id===choice.focusId);
+    const model=state.models?.find(m=>m.id===profile.modelId)?.name||'기본 모델';
+    return '<section class="shop-fit-summary"><h3>'+esc(model)+'에 입어볼 조합</h3><ul>'+[selected,...items.filter(i=>i!==selected)].map(i=>{
+      const chosen=i===selected;
+      const src=normalizeSrc(i.img)||(chosen?thumbnail(choice.product.photo):'');
+      const image=src?'<img src="'+esc(src)+'" alt=""'+(chosen?' referrerpolicy="no-referrer" data-shop-photo="'+esc(choice.product.photo)+'"':'')+'>':'';
+      return '<li>'+image+'<span><small>'+esc(i.cat)+(chosen?' · 선택한 상품':'')+'</small><strong>'+esc(i.name)+'</strong></span></li>';
+    }).join('')+'</ul></section>';
+  }
+
   function draw() {
-    const {items, profile, key, error} = session;
+    const {items, profile, key, error, recommendation} = session;
     const saved = wornPhotos(items, profile);
     const studio=localStudio(items,profile);
     const available = angles.filter(a => saved[a]||(studio&&(!personalModel(profile)||personalReference(profile,a,state))));
@@ -69,13 +81,14 @@ export function createCombinationFitting({state, dialog, review, isOpen, persist
     const tabs = available.length > 1 ? '<div class="gallery-tabs">'+available.map(a =>
       '<button type="button" class="chip" data-action="combo-fit-angle" data-value="'+a+'" aria-pressed="'+(angle===a)+'">'+viewNames[a]+'</button>').join('')+'</div>' : '';
     const progress = busy ? '<div class="combo-fit-status" role="status"><span class="combo-fit-spinner" aria-hidden="true"></span><strong>앞·옆·뒤 사진 생성 중…</strong></div>' : '';
-    const needsFit=needsGarmentFit(items,saved,addedGarment);
+    const needsFit=needsGarmentFit(items,saved,i=>addedGarment(i)||i.id===recommendation?.focusId);
     const generateButton = !busy&&needsFit ? '<button type="button" class="btn primary" data-action="combo-fit-ai">'+(error?'다시 생성하기':'AI 피팅 만들기')+' · '+generationCost+'</button>' : '';
     const products=!angle&&!busy&&!needsFit?'<div class="combo-look">'+items.map(i=>'<img width="72" height="72" src="'+esc(normalizeSrc(i.img))+'" alt="'+esc(i.name)+'">').join('')+'</div>':'';
-    dialog('combo-fitting', '조합 입어보기', photo+tabs+progress+
+    const summary=recommendation&&!busy&&!photo?recommendedOutfit(items,profile,recommendation):'';
+    dialog('combo-fitting', recommendation?'추천 상품 입어보기':'조합 입어보기', summary+photo+tabs+progress+
       (error?'<p role="alert" class="error">'+esc(error)+'</p>':'')+
-      products+'<p class="combo-fit-names">'+esc(names)+'</p>'+(!personalStudio&&!busy&&needsFit&&items.some(i=>addedGarment(i)&&['상의','아우터'].includes(i.cat))?'<p>무늬 검사에도 크레딧 사용</p>':'')+generateButton,
-      '<button type="button" class="btn" data-action="combo-edit">조합 다시 고르기</button><button type="button" class="btn primary" data-action="close">닫기</button>');
+      products+(summary?'':'<p class="combo-fit-names">'+esc(names)+'</p>')+(!personalStudio&&!busy&&needsFit&&items.some(i=>addedGarment(i)&&['상의','아우터'].includes(i.cat))?'<p>무늬 검사에도 크레딧 사용</p>':'')+generateButton,
+      recommendation?'<button type="button" class="btn" data-action="close">추천 목록으로</button>':'<button type="button" class="btn" data-action="combo-edit">조합 다시 고르기</button><button type="button" class="btn primary" data-action="close">닫기</button>');
   }
 
   function setAngle(angle) {
@@ -86,14 +99,21 @@ export function createCombinationFitting({state, dialog, review, isOpen, persist
 
   async function generate() {
     if (!session || generating.has(session.key)) return;
-    const {items, profile, key} = session;
+    const opened=session;
+    const {items, profile, key, recommendation} = opened;
     const existing = wornPhotos(items, profile);
-    if (!needsGarmentFit(items,existing,addedGarment)) return draw();
+    if (!needsGarmentFit(items,existing,i=>addedGarment(i)||i.id===recommendation?.focusId)) return draw();
     generating.add(key);
     session.error = '';
     draw();
     try {
-      await ensureFit({items, state:{...state, profile}, existing, signal:AbortSignal.timeout(generationTimeout)});
+      const wearer={...state,profile,models:[...(state.models||[])]};
+      const selected=items.find(i=>i.id===recommendation?.focusId);
+      if(selected&&!normalizeSrc(selected.img)){
+        const img=await recommendation.readPhoto();
+        opened.items=items.map(i=>i===selected?{...i,img,photos:[{role:'정면',src:img}]}:i);
+      }
+      await ensureFit({items:opened.items, state:wearer, focusId:recommendation?.focusId, existing, signal:AbortSignal.timeout(generationTimeout)});
       persist();
     } catch (error) {
       if(error.code==='FIT_REVIEW'){
