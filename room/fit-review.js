@@ -10,13 +10,25 @@ export function reviewList(){
   '<button type="button" class="btn" data-action="review-open" data-id="'+esc(key)+'"><span><b>'+esc(d.model)+'</b> · '+esc(d.record.names.join(' · '))+'</span><strong>사진 확인</strong></button>').join('')+'</div>';
 }
 
-export function reviewPanel(key,state,directionInfo,zoom=false,confirm=false){
- const draft=pendingReview(key),{record,model,issues}=draft,profile=fitProfile(key);
+function reviewPhoto(key,state,angle){
+ const {record,model}=pendingReview(key),profile=fitProfile(key);
  const preview={...state,photos:{[key]:record}};
+ const studio=fittedStudio(record.items,profile,preview,record[angle],angle);
+ const image=portraitImage(record[angle],profile,angle,preview,{studio,alt:model+' '+viewNames[angle]+'모습'});
+ return {image,profile,studio};
+}
+
+export function stageReviewPhoto(key,state,angle,directionInfo){
+ const {image,profile,studio}=reviewPhoto(key,state,angle);
+ const note=directionInfo(profile,angle,studio).note;
+ return '<div class="fit-figure">'+image+'</div>'+(note?'<span class="generated-angle-note">'+esc(note)+'</span>':'');
+}
+
+export function reviewPanel(key,state,directionInfo,zoom=false,confirm=false){
+ const draft=pendingReview(key),{record,model,issues}=draft;
  const cards=Object.entries(viewNames).map(([angle,label])=>{
-  const studio=fittedStudio(record.items,profile,preview,record[angle],angle);
+  const {image,profile,studio}=reviewPhoto(key,state,angle);
   const note=directionInfo(profile,angle,studio).note;
-  const image=portraitImage(record[angle],profile,angle,preview,{studio,alt:model+' '+label+'모습'});
   const messages=issues.filter(i=>i.angle===angle).map(i=>i.message);
   const tip=messages.length?'<p>'+esc(messages.join(' '))+'</p>':'';
   return '<figure><div class="review-photo">'+image+'</div><figcaption><strong>'+label+'모습</strong>'+
@@ -35,16 +47,16 @@ export function reviewPanel(key,state,directionInfo,zoom=false,confirm=false){
 }
 
 export function fitReviewUI({state,dialog,directionInfo,finish}){
- let key,id,afterSave,zoom=false,confirm=false,working=false;
+ let key,id,zoom=false,confirm=false,working=false;
  function draw(){
   if(pendingReview(key)?.id!==id)throw Error('확인 대기 목록을 다시 열어 주세요.');
   const {body,footer}=reviewPanel(key,state,directionInfo,zoom,confirm);
   dialog('fit-review','AI 피팅 사진 확인',body,footer);
  }
- function open(next,onSave){
+ function open(next){
   const draft=pendingReview(next);
   if(!draft)throw Error('이미 처리한 사진이에요.');
-  key=next;id=draft.id;afterSave=onSave;zoom=confirm=false;draw();
+  key=next;id=draft.id;zoom=confirm=false;draw();
  }
  async function act(action){
   if(working)return;
@@ -55,12 +67,12 @@ export function fitReviewUI({state,dialog,directionInfo,finish}){
    const photos=[...document.querySelectorAll('.review-photo img')];
    if(photos.length!==3||photos.some(i=>!i.complete||!i.naturalWidth))throw Error('세 방향 사진이 모두 표시된 뒤 저장해 주세요.');
   }
-  const target=key,onSave=afterSave;
+  const target=key;
   working=true;
   try{
    const saved=await decideReview(state,target,id,action==='review-save');
    finish(target,saved);
-   if(saved)onSave?.();
+
   }finally{working=false;}
  }
  return {open,act};

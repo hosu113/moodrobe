@@ -68,25 +68,18 @@ test('three model reference photos do not display an ungenerated outfit in the f
  assert.match(body,/data-action="combo-fit-ai"/);
 });
 
-test('only a complete recommended fitting applies its exact archive to the active schedule',()=>{
+test('a complete recommended fitting opens on the main stage without another generation or drawer',()=>{
  const session=state(),pieces=[shirt,trousers],key=photoKey(pieces,profile);
- let footer='',current=true,opened=true;
- const applied=[];
- const fit=createCombinationFitting({state:session,addedGarment:()=>false,isOpen:()=>opened,
-  dialog:(_id,_title,_body,actions)=>{footer=actions;}});
- const choice={picks:[{item:shirt,product:{}}],isCurrent:()=>current,apply:k=>applied.push(k)};
+ const choice={picks:[{item:shirt,product:{}}]},shown=[];
+ let drawers=0;
+ const fit=createCombinationFitting({state:session,addedGarment:()=>false,
+  showResult:(k,context)=>shown.push([k,context]),dialog:()=>drawers++});
  session.photos[key]={front:model.img,side:model.img};
  fit.open(pieces,profile.gender,false,choice);
- assert.doesNotMatch(footer,/shop-apply/);
- fit.apply();assert.deepEqual(applied,[]);
+ assert.equal(drawers,1);assert.deepEqual(shown,[]);
  session.photos[key].back=model.img;
  fit.open(pieces,profile.gender,false,choice);
- assert.match(footer,/오늘의 착장에 적용/);
- fit.setAngle('back');fit.apply();assert.deepEqual(applied,[key]);
- current=false;fit.apply();current=true;opened=false;fit.apply();
- assert.deepEqual(applied,[key]);
- fit.open(pieces,profile.gender,false);
- assert.doesNotMatch(footer,/shop-apply/);
+ assert.equal(drawers,1);assert.deepEqual(shown,[[key,choice]]);
 });
 
 test('only a registered garment with missing outfit photos offers paid generation',()=>{

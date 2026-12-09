@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {defaultProfile} from '../room/common.js';
 import {photoKey,splitFitSheet} from '../room/fitting.js';
 import {loadFitLibrary,pendingReview,ensureFit,decideReview,savedFits} from '../room/fit-library.js';
-import {reviewList,reviewPanel,fitReviewUI} from '../room/fit-review.js';
+import {reviewList,reviewPanel,stageReviewPhoto,fitReviewUI} from '../room/fit-review.js';
 import {createCombinationFitting} from '../room/combination-fitting.js';
 
 // In-memory request ordering for the two existing local stores.
@@ -63,7 +63,13 @@ test('an invalid panel retains the raw sheet and all views until explicit approv
  assert.equal((body.match(/class="review-photo"/g)||[]).length,3);
  assert.match(footer,/나중에 확인/);
  assert.match(footer,/세 장 저장/);
- const combo=createCombinationFitting({state,review:k=>k,addedGarment:()=>true});
+ for(const [angle,label] of [['front','앞'],['side','옆'],['back','뒤']]){
+  const html=stageReviewPhoto(key,state,angle,()=>({note:angle==='front'?'':'AI 예상 '+label+'모습'}));
+  assert.match(html,/class="fit-figure"/);assert.ok(html.includes('기본 모델 '+label+'모습'));
+  if(angle!=='front')assert.ok(html.includes('AI 예상 '+label+'모습'));
+ }
+ assert.deepEqual(state.photos,{});
+ const combo=createCombinationFitting({state,showResult:k=>k,addedGarment:()=>true,dialog:()=>assert.fail('review opened a drawer')});
  assert.equal(combo.actionFor(items,state.profile.gender).label,'피팅 사진 확인');
  assert.equal(combo.open(items,state.profile.gender,true),key);
  const tab=await import('../room/fit-library.js?other-tab');

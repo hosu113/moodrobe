@@ -120,6 +120,10 @@
 .profile-stage:has(.registration-angles) .fit-figure{height:84%}
 .stage-column{display:flex;flex-direction:column;min-width:0;min-height:0}
 .stage-column>.stage{flex:1 1 0}
+.stage.review-zoom .model-space{overflow:hidden}
+.stage.review-zoom .fit-figure img{transform:scale(2.9);transform-origin:50% 8%}
+.stage-review-note{padding:1rem;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+.stage-review-note p{line-height:1.5;color:var(--soft);margin:.5rem 0 .8rem}
 .shop-view-toggle{display:flex;justify-content:flex-end;padding:8px 16px;border-bottom:1px solid var(--line);background:var(--bg)}
 .shopping-panel{flex:1;min-height:0;overflow:auto;scrollbar-width:thin;background:var(--bg);color:var(--white);padding:clamp(22px,2.4vw,46px);border-right:1px solid var(--line)}
 .shop-intro{padding-bottom:22px;border-bottom:1px solid var(--line)}

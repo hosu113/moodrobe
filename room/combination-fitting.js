@@ -5,7 +5,7 @@ import {escapeHTML as esc, hairChoices, normalizeSrc, viewNames} from './common.
 import {getViews, photoKey, stockModel, personalModel, fittedStudio} from './fitting.js';
 import {completeFit,ensureFit,needsGarmentFit,pendingReview} from './fit-library.js';
 
-export function createCombinationFitting({state, dialog, review, isOpen, persist, addedGarment, localStudio=()=>null, directionInfo=()=>({})}) {
+export function createCombinationFitting({state, dialog, showResult, isOpen, persist, addedGarment, localStudio=()=>null, directionInfo=()=>({})}) {
   let session;
   const generating = new Set();
   const angles = Object.keys(viewNames);
@@ -49,26 +49,12 @@ export function createCombinationFitting({state, dialog, review, isOpen, persist
     const photos = wornPhotos(items, profile);
     const angle = angles.find(a => photos[a]);
     session = {items, profile, angle:angle || 'front', key:photoKey(items, profile), error:'', recommendation};
-    if (pendingReview(session.key)) return reviewSession(session);
+    if (pendingReview(session.key) || (recommendation && completeFit(state.photos[session.key]))) {
+      return showResult(session.key, recommendation);
+    }
     if (allowGeneration && needsGarmentFit(items,photos,addedGarment) && !generating.has(session.key)) return generate();
     draw();
   }
-
-  function reviewSession(opened) {
-    return review(opened.key, opened.recommendation && (() => {
-      if (session === opened && opened.recommendation.isCurrent()) draw();
-    }));
-  }
-
-  function canApply(opened) {
-    return opened?.recommendation?.isCurrent() && !generating.has(opened.key) &&
-      !pendingReview(opened.key) && completeFit(state.photos[opened.key]);
-  }
-
-  function apply() {
-    if (isOpen() && canApply(session)) session.recommendation.apply(session.key);
-  }
-
   function recommendedOutfit(items,profile,choice) {
     const picked=new Map(choice.picks.map(p=>[p.item.id,p.product]));
     const model=state.models?.find(m=>m.id===profile.modelId)?.name||'기본 모델';
@@ -101,11 +87,11 @@ export function createCombinationFitting({state, dialog, review, isOpen, persist
     const generateButton = !busy&&needsFit ? '<button type="button" class="btn primary" data-action="combo-fit-ai">'+(error?'다시 생성하기':'AI 피팅 만들기')+' · '+generationCost+'</button>' : '';
     const products=!angle&&!busy&&!needsFit?'<div class="combo-look">'+items.map(i=>'<img width="72" height="72" src="'+esc(normalizeSrc(i.img))+'" alt="'+esc(i.name)+'">').join('')+'</div>':'';
     const summary=recommendation&&!busy&&!photo?recommendedOutfit(items,profile,recommendation):'';
-    const applyButton = canApply(session) ? '<button type="button" class="btn primary" data-action="shop-apply">오늘의 착장에 적용</button>' : '';
+
     dialog('combo-fitting', recommendation?'추천 상품 입어보기':'조합 입어보기', summary+photo+tabs+progress+
       (error?'<p role="alert" class="error">'+esc(error)+'</p>':'')+
       products+(summary?'':'<p class="combo-fit-names">'+esc(names)+'</p>')+(!personalStudio&&!busy&&needsFit&&items.some(i=>addedGarment(i)&&['상의','아우터'].includes(i.cat))?'<p>무늬 검사에도 크레딧 사용</p>':'')+generateButton,
-      recommendation?'<button type="button" class="btn" data-action="close">추천 목록으로</button>'+applyButton:'<button type="button" class="btn" data-action="combo-edit">조합 다시 고르기</button><button type="button" class="btn primary" data-action="close">닫기</button>');
+      recommendation?'<button type="button" class="btn" data-action="close">추천 목록으로</button>':'<button type="button" class="btn" data-action="combo-edit">조합 다시 고르기</button><button type="button" class="btn primary" data-action="close">닫기</button>');
   }
 
   function setAngle(angle) {
@@ -137,15 +123,13 @@ export function createCombinationFitting({state, dialog, review, isOpen, persist
       await ensureFit({items:opened.items,state:wearer,focusIds:recommendation?.picks.map(p=>p.item.id),existing,signal:AbortSignal.timeout(generationTimeout)});
       persist();
     } catch (error) {
-      if(error.code==='FIT_REVIEW'){
-        if(isOpen()&&session===opened)reviewSession(opened);
-        return;
-      }
-      if (session?.key === key) session.error = error.name === 'TimeoutError' ? '생성 시간이 초과됐어요. 다시 시도해 주세요.' : error.message;
+      if(error.code!=='FIT_REVIEW') opened.error = error.name === 'TimeoutError' ? '생성 시간이 초과됐어요. 다시 시도해 주세요.' : error.message;
     } finally {
       generating.delete(key);
-      if (isOpen() && session?.key === key) draw();
     }
+    if(!isOpen()||session!==opened)return;
+    if(!opened.error&&(!recommendation||recommendation.isCurrent()))return showResult(key,recommendation);
+    draw();
   }
-  return {actionFor, open, setAngle, generate, apply};
+  return {actionFor, open, setAngle, generate};
 }
