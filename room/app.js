@@ -22,6 +22,7 @@ import {outfitNotes} from './outfit-notes.js';
 import {describeOutfit,scoreLook,conditions} from './styling.js';
 import {composeLocal,localPlan} from './local-fit.js';
 import {studioSelection} from './studio-wardrobe.js';
+import {createSchedulePrompt} from './schedule-prompt.js';
 import {photoProductId} from './musinsa.js';
 import {pendingSearches,needsShoppingSearch,shoppingSearchVersion,threadMarkup,useLocalWeather,shoppingPanel,searchNeed,addProduct,shoppingPicks,toggleShoppingPick,shoppingTryOn,loadProductPhoto,retryProductImage} from './schedule-chat.js';
 document.addEventListener('error',retryProductImage,true);
@@ -40,7 +41,10 @@ const pageFromHash=()=>({'#closet':'closet','#candidates':'candidates','#me':'me
 let page=pageFromHash(), selectedDay=today, angle='front', filter='전체', search='', catalog=[], tabScroll=0;
 let modal=null, focusReturn=null, albumIndex=0, draftPics=[], draftCover='', fileBusy=false;
 let sequence=0, briefBusy=false, savedSnapshot=null;
-let dKeyPending='';
+let pendingBrief=null,renderAfterComposition=false;
+const schedulePrompt=createSchedulePrompt({onCompositionEnd(){
+ if(renderAfterComposition){renderAfterComposition=false;queueMicrotask(render);}
+}});
 const briefDrafts=new Map();
 const draftKey=()=>state.profile.gender+'/'+selectedDay;
 const activeFits=new Set(), fitErrors=new Map();
@@ -222,6 +226,11 @@ function prepareChange(){
   d.archiveKey=availableSavedLook(look,new Set(fittingItems().map(i=>i.id)))?look.key:undefined;d.ids=parts.map(i=>i.id);
   retainMissing(d,parts);savedSnapshot=null;
  }
+ if(pendingBrief){
+  const {key,message,controller}=pendingBrief;
+  if(briefBusy&&!briefDrafts.has(key))briefDrafts.set(key,message);
+  controller.abort();pendingBrief=null;
+ }
  sequence++;briefBusy=false;
 }
 function repairIds(){
@@ -364,23 +373,24 @@ async function resolveShopping(chat,need,gender){
 }
 async function submitBrief(comment){
  const next=comment.trim().slice(0,480),key=draftKey(),gender=state.profile.gender;
- if(briefBusy&&next&&dKeyPending===key+'|'+next)return;
+ if(pendingBrief?.key===key&&pendingBrief.message===next)return;
  const history=activeChat()?.turns||[];
  prepareChange();const d=day();delete d.plan;
  if(!next){
   delete d.schedule;briefDrafts.delete(key);d.comment='';d.automatic=true;suggest();persist();render();return;
  }
  if(!canUsePaidAI||localStudio){
-  delete d.schedule;d.comment=next;d.automatic=true;suggest();persist();render();return;
+  delete d.schedule;briefDrafts.delete(key);d.comment=next;d.automatic=true;suggest();schedulePrompt.finish(key,'일정을 반영했어요','done');persist();render();return;
  }
  const token=sequence,pool=items(),useLocal=useLocalWeather(next,history,events);
  const local=localReading(),comfort=conditions(local,selectedDay,state.profile.thermal);
  const payload={mode:'chat',comment:next,history,gender,useLocal,locked:d.locks,
   closet:pool.map(i=>({id:i.id,name:i.name,cat:i.cat,color:i.color,warm:i.warmth,formal:i.formality,style:i.style}))};
  if(useLocal&&!local.example)payload.weather={temp:local.feel,outfitTemp:comfort.feel,weather:local.label,season:season(selectedDay)};
- briefBusy=true;dKeyPending=key+'|'+next;briefDrafts.set(key,next);render();
+ const controller=new AbortController();pendingBrief={key,message:next,controller};
+ briefBusy=true;briefDrafts.delete(key);render();
  try{
-  const res=await requestAnalysis('/api/advice',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+  const res=await requestAnalysis('/api/advice',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload),signal:controller.signal});
   if(!res.ok)throw Error();const out=await res.json();
   if(token!==sequence||key!==draftKey())return;
   if(!Array.isArray(out.ids)||out.ids.some(id=>!items().some(i=>i.id===id))||!Array.isArray(out.needs))throw Error();
@@ -388,10 +398,15 @@ async function submitBrief(comment){
   const schedule={context:out.context,useLocal,reason:out.reason,tip:out.tip,turns:[...history,{user:next,reply:out.reason+' '+out.tip,ids:out.ids}].slice(-6),
    needs:out.needs.map(n=>({...n,status:'idle',products:[]})),signature:signature(out.ids)};
   d.schedule=schedule;selectOutfit(out.ids,null,out.reason);
-  if(briefDrafts.get(key)===next)briefDrafts.delete(key);
+  briefBusy=false;schedulePrompt.finish(key,'코디를 준비했어요','done');
   persist();render();void Promise.all(schedule.needs.map(n=>resolveShopping(schedule,n,gender)));
- }catch{if(token===sequence)notify('일정 추천을 받지 못했어요. 연결한 PC를 확인하고 다시 보내 주세요.');}
- finally{if(token===sequence){briefBusy=false;render();}}
+ }catch{
+  if(token===sequence&&!controller.signal.aborted){
+   if(!briefDrafts.get(key))briefDrafts.set(key,next);
+   schedulePrompt.finish(key,'추천을 받지 못했어요','error');
+   notify('일정 추천을 받지 못했어요. 연결한 PC를 확인하고 다시 보내 주세요.');
+  }
+ }finally{if(token===sequence){briefBusy=false;pendingBrief=null;render();}}
 }
 function weatherChanged(){
  const d=day();
@@ -670,7 +685,7 @@ function sideControls(){
   source:saved?'저장한 날씨':manual?'직접 설정':''
  });
  let cards='';for(let j=0;j<16;j++){const d=dayKey(dateAt(today,j));cards+=mk('date',longDate(d),'<span>'+(j?weekday(d):'오늘')+'</span><b>'+Number(d.slice(8))+'</b>','day '+(d===selectedDay?'on':''),'data-value="'+d+'" aria-pressed="'+(d===selectedDay)+'"');}
- return '<aside class="controls" aria-label="추천 조건"><div class="dates"><div class="date-strip" aria-label="코디 날짜 선택">'+cards+'</div><div class="dateheading">'+longDate(selectedDay)+'<label class="datepick">'+icon('calendar',18)+'<input type="date" id="date-picker" aria-label="코디 날짜" value="'+selectedDay+'" min="'+today+'" max="'+dayKey(dateAt(today,15))+'"></label></div><p class="brief-weather" aria-label="선택한 날짜의 날씨">'+(activeChat()&&!activeChat().useLocal?'일정 기준 · '+esc(activeChat().context):esc(summary)+rain)+'</p></div><div class="day-plan-entry">'+mk('day-plan','일정 두 개를 한 벌로',icon('calendar',17)+'일정 두 개를 한 벌로','btn')+(day().plan&&!savedSnapshot?'<p>'+esc(planLabel(day().plan))+'</p>':'')+'</div>'+quickLooks()+'<section class="moodgroup"><h2>무드</h2><div class="chips">'+selectionButtons(moods,'mood',mood())+'</div></section><section class="eventgroup"><h2>일정 코디</h2>'+threadMarkup(activeChat())+'<form id="brief-form" class="submitrow"><input id="brief" maxlength="480" aria-label="오늘 일정" placeholder="'+(activeChat()?'어떤 점을 바꿀까요?':'예: 여름 바닷가, 눈 오는 후쿠오카')+'" value="'+esc(briefDrafts.get(draftKey())||'')+'"><button class="btn primary" aria-label="일정 반영">'+icon('arrow')+'</button></form><div class="chips events">'+selectionButtons(events,'event',brief())+'</div>'+(activeChat()?mk('clear-chat','새 일정','새 일정','btn'):'')+'</section></aside>';
+ return '<aside class="controls" aria-label="추천 조건"><div class="dates"><div class="date-strip" aria-label="코디 날짜 선택">'+cards+'</div><div class="dateheading">'+longDate(selectedDay)+'<label class="datepick">'+icon('calendar',18)+'<input type="date" id="date-picker" aria-label="코디 날짜" value="'+selectedDay+'" min="'+today+'" max="'+dayKey(dateAt(today,15))+'"></label></div><p class="brief-weather" aria-label="선택한 날짜의 날씨">'+(activeChat()&&!activeChat().useLocal?'일정 기준 · '+esc(activeChat().context):esc(summary)+rain)+'</p></div><div class="day-plan-entry">'+mk('day-plan','일정 두 개를 한 벌로',icon('calendar',17)+'일정 두 개를 한 벌로','btn')+(day().plan&&!savedSnapshot?'<p>'+esc(planLabel(day().plan))+'</p>':'')+'</div>'+quickLooks()+'<section class="moodgroup"><h2>무드</h2><div class="chips">'+selectionButtons(moods,'mood',mood())+'</div></section><section class="eventgroup"><h2>일정 코디</h2>'+threadMarkup(activeChat())+'<div data-schedule-prompt></div><div class="chips events">'+selectionButtons(events,'event',brief())+'</div>'+(activeChat()?mk('clear-chat','새 일정','새 일정','btn'):'')+'</section></aside>';
 }
 function previewPlan(a){
  const profile=usedProfile();
@@ -1012,9 +1027,10 @@ function updateLocation(){
  $('#location-chip').innerHTML=icon('pin',16)+esc(weather.place)+'<i class="'+(weather.live?'':'offline')+'"></i>';
 }
 function render(){
+ if(page==='today'&&schedulePrompt.composing){renderAfterComposition=true;return;}
  if(page!=='me')albumSelection=null;
  const strip=document.querySelector('.date-strip');if(strip)tabScroll=strip.scrollLeft;
- const focused=document.activeElement, editing=focused?.id==='brief'?{v:focused.value,pos:focused.selectionStart}:null;
+ const focused=document.activeElement, editing=focused?.id==='brief'?{start:focused.selectionStart,end:focused.selectionEnd}:null;
  const activeSlider=page==='me'&&focused?.dataset?.slider==='profile'?focused.dataset.field:null;
  const prior=$('#main .body-display');
  const controlsTop=$('#main .controls')?.scrollTop||0;
@@ -1022,6 +1038,7 @@ function render(){
  const oldShopTitle=$('#main .shop-intro')?.textContent;
  const focusedEvent=focused?.dataset.action==='event'?focused.dataset.value:null;
  $('#main').innerHTML=page==='today'?todayView():['closet','candidates'].includes(page)?closetView():profileView();
+ schedulePrompt.mount($('#main [data-schedule-prompt]'),{key:draftKey(),draft:briefDrafts.get(draftKey())||'',followup:!!activeChat(),busy:briefBusy});
  const shop=$('#main .shopping-panel');
  if(shop&&shop.querySelector('.shop-intro')?.textContent===oldShopTitle)shop.scrollTop=shopTop;
  const entry=$('#main .planner-entry');
@@ -1050,7 +1067,8 @@ function render(){
  const newstrip=document.querySelector('.date-strip');if(newstrip)newstrip.scrollLeft=tabScroll;
  if(activeSlider)document.querySelector('input[data-slider="profile"][data-field="'+activeSlider+'"]')?.focus({preventScroll:true});
  const log=$('.schedule-log');if(log)log.scrollTop=log.scrollHeight;
- if(editing&&$('#brief')){$('#brief').focus({preventScroll:true});$('#brief').setSelectionRange(editing.pos,editing.pos);}
+ if(editing&&$('#brief')){$('#brief').focus({preventScroll:true});$('#brief').setSelectionRange(editing.start,editing.end);}
+ else if(focused?.closest('#brief-form')&&$('#brief-form button'))$('#brief-form button').focus({preventScroll:true});
 }
 function dialog(name,title,html,footer=''){
  if(modal==='model'){finishModel?.dispose?.();finishModel=null;}
@@ -1565,7 +1583,15 @@ document.addEventListener('submit',async e=>{
   if(changed)day().previousCore=previous;
   suggest();persist();closeDialog();render();notify('두 일정에 맞는 한 벌을 골랐어요.');return;
  }
- if(f.id==='brief-form')return submitBrief($('#brief').value);
+ if(f.id==='brief-form'){
+  if(briefBusy){
+   const key=draftKey();
+   // A stopped request keeps its draft available for editing or resending.
+   prepareChange();schedulePrompt.finish(key,'응답 받기를 멈췄어요','stopped');render();return;
+  }
+  const message=$('#brief').value.trim();if(message)return submitBrief(message);
+  return;
+ }
  if(f.id==='model-form'){
   if(f.dataset.saving)return;
   const name=val('name');if(!name)throw Error('모델 이름을 입력해 주세요.');
