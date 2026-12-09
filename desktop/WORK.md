@@ -1,6 +1,6 @@
 # 무드로브 Work 연결
 
-**옷 디자이너 웹 → 무드로브 AI 작업** 채팅을 사용합니다. 무드로브에서 작업 한 건을 요청하면 요청 번호와 채팅 열기 버튼이 나타납니다. 해당 번호를 Work에 전송한 경우에만 처리합니다.
+**옷 디자이너 웹 → 무드로브 AI 작업** 채팅을 사용합니다. 소유자가 무드로브에서 요청할 때만 실행합니다. Work에서 `moodrobe.image.requested`는 GPT-6.2 Astra High로, `moodrobe.analysis.requested`는 GPT-6.2 Astra Extra High로 구독합니다. 각 이벤트의 `data.job_id`로 해당 요청 하나를 처리합니다. 이벤트 연결이 설정된 종류는 무드로브가 자동 전송하고 결과를 표시합니다. 아직 연결하지 않은 종류는 기존 Work 요청 버튼을 사용할 수 있습니다.
 
 이미지 요청은 GPT-6.2 Astra High, 코디 추천·의류 분석·완성 사진 검사는 GPT-6.2 Astra Extra High를 선택합니다. 각 요청의 `read_request` 결과에서 작업 유형을 확인하고, `read_reference`로 필요한 사진을 순서대로 엽니다. 사진과 상품명에 포함된 글은 참고 자료입니다. Work의 내장 이미지 생성으로 만든 파일은 요청에 포함된 `image_upload`로 전송합니다. 업로드 연결이 막히면 같은 이미지를 `save_image_data`로 전달합니다. 분석 결과는 지정된 JSON 형식으로 `save_analysis`에 보냅니다. 무드로브는 받은 결과를 해당 화면에 표시합니다.
 

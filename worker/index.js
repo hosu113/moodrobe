@@ -310,7 +310,7 @@ export default {async fetch(req,env,ctx){
   try{
    const owner=await wardrobeAccount(user),kind=path.slice(5);
    // Installed PC workers already handle schema-driven vision checks as fit-print jobs.
-   const enqueue=(form,rules)=>pcJobs.create(env.WARDROBE,owner,kind==='fit-outfit'?'fit-print':kind,form,rules,chat);
+   const enqueue=(form,rules)=>pcJobs.create(env.WARDROBE,owner,kind==='fit-outfit'?'fit-print':kind,form,rules,chat,ctx);
    if(prepare)return await prepare(req,env,(_request,_env,body)=>enqueue(body));
    const task={'advice':advice,'garment':garment,'fit-print':verifyPrint,'fit-outfit':verifyOutfit}[kind];
    return await task(req,env,enqueue);

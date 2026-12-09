@@ -1,6 +1,7 @@
 // The device credential belongs only to Moodrobe. ChatGPT sign-in stays on the owner's PC.
 import {validPhoto,validSchedule} from './stylist.js';
 import {serveWorkTools} from './work-tools.js';
+import {workEventMethod,workSubscription,sendWorkEvent} from './work-events.js';
 const prefix='personal-pc/v1/';
 const ttl=2*60*60*1000;
 const queueFor=kind=>['try-on','model-portrait'].includes(kind)?'image':'analysis';
@@ -33,13 +34,20 @@ export function workChatUrl(env) {
  const url=env.MOODROBE_WORK_CHAT_URL||'';
  return /^https:\/\/chatgpt\.com\/c\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(url)?url:null;
 }
-export async function create(bucket, owner, kind, form, constraints, chat) {
+export async function create(bucket, owner, kind, form, constraints, chat, ctx) {
  const id=Date.now()+'-'+crypto.randomUUID(), packet=new Response(form);
+ const lane=queueFor(kind),sub=chat?await workSubscription(bucket,owner,lane):null;
  // Advice IDs can be long; keep the allowlist out of R2's size-limited custom metadata.
  if(constraints)await bucket.put(key('rules',id),JSON.stringify(constraints));
- try{await bucket.put(key('pending',id),await packet.arrayBuffer(),{httpMetadata:{contentType:packet.headers.get('content-type')},customMetadata:{owner,kind,...(chat?{runner:'work-chat'}:{})}});}
+ try{await bucket.put(key('pending',id),await packet.arrayBuffer(),{httpMetadata:{contentType:packet.headers.get('content-type')},customMetadata:{owner,kind,...(chat?{runner:'work-chat'}:{}),...(sub?{delivery:'event'}:{})}});}
  catch(e){if(constraints)await bucket.delete(key('rules',id));throw e;}
- return json({id,expiresAt:Number(id.slice(0,13))+ttl,...(chat?{chatUrl:chat}:{})},201);
+ if(sub){
+  const dispatch=async()=>{
+   if(!await sendWorkEvent(bucket,owner,lane,id,sub.id))await bucket.put(key('dispatch-failed',id),'');
+  };
+  if(ctx?.waitUntil)ctx.waitUntil(dispatch());else await dispatch();
+ }
+ return json({id,expiresAt:Number(id.slice(0,13))+ttl,...(chat&&!sub?{chatUrl:chat}:{})},201);
 }
 async function authenticated(req,digest) {
  const token=req.headers.get('X-Moodrobe-Device')||'';
@@ -47,7 +55,7 @@ async function authenticated(req,digest) {
  const proof=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(token));
  return Array.from(new Uint8Array(proof),n=>n.toString(16).padStart(2,'0')).join('')===digest;
 }
-const purge=(bucket,id)=>bucket.delete(['pending','result','rules','lease','upload'].map(p=>key(p,id)));
+const purge=(bucket,id)=>bucket.delete(['pending','result','rules','lease','upload','dispatch-failed'].map(p=>key(p,id)));
 async function next(bucket,lane,ready) {
  // An older paired PC must never claim new jobs with its Codex runner.
  if(!['image','analysis'].includes(lane))return new Response(null,{status:204,headers:privateHeaders});
@@ -77,7 +85,7 @@ async function next(bucket,lane,ready) {
  return new Response(null,{status:204,headers:privateHeaders});
 }
 export async function cleanup(bucket) {
- for(const part of ['result','pending','rules','lease','upload']){
+ for(const part of ['result','pending','rules','lease','upload','dispatch-failed']){
   const page=await bucket.list({prefix:key(part,''),limit:70});
   const old=page.objects.filter(o=>!fresh(o.key.split('/').pop()));
   if(old.length)await bucket.delete(old.map(o=>o.key));
@@ -128,6 +136,10 @@ export async function handle(req,env,owner,bounded,completeImage){
   if(!result){
    if(job.customMetadata.runner==='work-chat'){
     const lease=await bucket.head(key('lease',id));
+    if(job.customMetadata.delivery==='event'){
+     if(!lease && await bucket.head(key('dispatch-failed',id)))return error('Work가 요청을 받지 못했어요. 연결을 확인하고 다시 시도해 주세요.',422);
+     return json({status:lease?'working':'queued'},202);
+    }
     return json({status:lease?.customMetadata?.started==='true'?'working':'queued',chatUrl:workChatUrl(env)},202);
    }
    const [lease,beat]=await Promise.all([bucket.head(key('lease',id)),bucket.head(prefix+'device-online/'+queueFor(job.customMetadata.kind))]);
@@ -261,5 +273,5 @@ export async function handleWorkMcp(req,env,owner,bounded,completeImage){
    await finish(bucket,id,job,'ready',bytes,type);
   }else throw Error('이 요청과 결과의 종류가 달라요.');
   return '무드로브에 전달했어요.';
- });
+ },(method,params)=>workEventMethod(method,params,env.WARDROBE,owner));
 }

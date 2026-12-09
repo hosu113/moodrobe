@@ -20,6 +20,44 @@ function setup(){
  return {visit,call,env};
 }
 const jpg='data:image/jpeg;base64,YWJj';
+test('owner Work event subscriptions separately dispatch images and analysis with no manual chat URL', async t=>{
+ const {visit,env}=setup();
+ env.MOODROBE_WORK_CHAT_URL='https://chatgpt.com/c/00000000-0000-4000-8000-000000000001';
+ const events=[],secret='whsec_'+Buffer.alloc(32,8).toString('base64');
+ const endpoints={image:'https://chatgpt.com/callback/image',analysis:'https://chatgpt.com/callback/analysis'};
+ const rpc=async(method,params,actor=owner)=>(await visit('/mcp',{method:'POST',headers:actor,body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})})).json();
+ const net=t.mock.method(globalThis,'fetch',async(url,opt)=>{
+  const {createHmac}=await import('node:crypto');
+  const mac=createHmac('sha256',Buffer.alloc(32,8)).update([opt.headers['webhook-id'],opt.headers['webhook-timestamp'],opt.body].join('.')).digest('base64');
+  assert.equal(opt.headers['webhook-signature'],'v1,'+mac);
+  assert.equal(opt.redirect,'error');
+  const event=JSON.parse(opt.body);
+  if(event.type==='verification')return Response.json({challenge:event.challenge});
+  events.push({url,event});return new Response(null,{status:204});
+ });
+ const params=lane=>({name:'moodrobe.'+lane+'.requested',arguments:{},delivery:{url:endpoints[lane],mode:'webhook',secret}});
+ assert.ok((await rpc('initialize',{})).result.capabilities.events);
+ assert.equal((await rpc('events/list',{})).result.events.length,2);
+ assert.ok((await rpc('events/subscribe',params('image'),{})).error);
+ assert.ok((await rpc('events/subscribe',{...params('image'),delivery:{mode:'webhook',url:'https://example.test/foo',secret}})).error);
+ assert.equal(net.mock.callCount(),0);
+ for(const lane of ['image','analysis']){
+  const p=params(lane),first=await rpc('events/subscribe',p);
+  assert.ok(first.result.id);assert.equal((await rpc('events/subscribe',p)).result.id,first.result.id);
+ }
+ assert.equal(net.mock.callCount(),2);
+ const form=new FormData();form.append('front',new Blob(['sample'],{type:'image/png'}),'front.png');
+ const image=await(await visit('/api/model-portrait',{method:'POST',headers:flags,body:form})).json();
+ const analysis=await(await visit('/api/garment',{method:'POST',headers:{...flags,'Content-Type':'application/json'},body:JSON.stringify({name:'니트',cat:'상의',photo:jpg})})).json();
+ for(const [i,lane,job] of [[0,'image',image],[1,'analysis',analysis]]){
+  assert.equal(job.chatUrl,undefined);assert.equal(events[i].url,endpoints[lane]);
+  assert.deepEqual(events[i].event.data,{job_id:job.id});assert.equal(events[i].event.name,params(lane).name);
+  assert.deepEqual(await(await visit('/api/pc-jobs/'+job.id+'/result',{headers:owner})).json(),{status:'queued'});
+ }
+ await rpc('events/unsubscribe',params('analysis'));
+ const manual=await(await visit('/api/garment',{method:'POST',headers:{...flags,'Content-Type':'application/json'},body:JSON.stringify({name:'니트',cat:'상의',photo:jpg})})).json();
+ assert.ok(manual.chatUrl);assert.equal(events.length,2);
+});
 const advice={comment:'출근',closet:[{id:'a',name:'셔츠',cat:'상의'},{id:'b',name:'바지',cat:'하의'},{id:'c',name:'스니커즈',cat:'신발'}]};
 test('all owner analysis actions use the same queue and return validated output without outbound calls',async t=>{
  const network=t.mock.method(globalThis,'fetch',()=>{throw Error('External API call');});
