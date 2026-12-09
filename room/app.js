@@ -24,7 +24,7 @@ import {composeLocal,localPlan} from './local-fit.js';
 import {studioSelection} from './studio-wardrobe.js';
 import {createSchedulePrompt} from './schedule-prompt.js';
 import {photoProductId} from './musinsa.js';
-import {pendingSearches,needsShoppingSearch,shoppingSearchVersion,threadMarkup,useLocalWeather,shoppingPanel,searchNeed,addProduct,shoppingPicks,toggleShoppingPick,shoppingTryOn,loadProductPhoto,retryProductImage} from './schedule-chat.js';
+import {pendingSearches,needsShoppingSearch,shoppingSearchVersion,useLocalWeather,shoppingPanel,searchNeed,addProduct,shoppingPicks,toggleShoppingPick,shoppingTryOn,loadProductPhoto,retryProductImage} from './schedule-chat.js';
 document.addEventListener('error',retryProductImage,true);
 import {colorSwatches} from './garment-palette.js';
 import {classifyGarment,classifyPhoto,suggestedSlot,hoodState} from './garment.js';
@@ -685,7 +685,7 @@ function sideControls(){
   source:saved?'저장한 날씨':manual?'직접 설정':''
  });
  let cards='';for(let j=0;j<16;j++){const d=dayKey(dateAt(today,j));cards+=mk('date',longDate(d),'<span>'+(j?weekday(d):'오늘')+'</span><b>'+Number(d.slice(8))+'</b>','day '+(d===selectedDay?'on':''),'data-value="'+d+'" aria-pressed="'+(d===selectedDay)+'"');}
- return '<aside class="controls" aria-label="추천 조건"><div class="dates"><div class="date-strip" aria-label="코디 날짜 선택">'+cards+'</div><div class="dateheading">'+longDate(selectedDay)+'<label class="datepick">'+icon('calendar',18)+'<input type="date" id="date-picker" aria-label="코디 날짜" value="'+selectedDay+'" min="'+today+'" max="'+dayKey(dateAt(today,15))+'"></label></div><p class="brief-weather" aria-label="선택한 날짜의 날씨">'+(activeChat()&&!activeChat().useLocal?'일정 기준 · '+esc(activeChat().context):esc(summary)+rain)+'</p></div><div class="day-plan-entry">'+mk('day-plan','일정 두 개를 한 벌로',icon('calendar',17)+'일정 두 개를 한 벌로','btn')+(day().plan&&!savedSnapshot?'<p>'+esc(planLabel(day().plan))+'</p>':'')+'</div>'+quickLooks()+'<section class="moodgroup"><h2>무드</h2><div class="chips">'+selectionButtons(moods,'mood',mood())+'</div></section><section class="eventgroup"><h2>일정 코디</h2>'+threadMarkup(activeChat())+'<div data-schedule-prompt></div><div class="chips events">'+selectionButtons(events,'event',brief())+'</div>'+(activeChat()?mk('clear-chat','새 일정','새 일정','btn'):'')+'</section></aside>';
+ return '<aside class="controls" aria-label="추천 조건"><div class="dates"><div class="date-strip" aria-label="코디 날짜 선택">'+cards+'</div><div class="dateheading">'+longDate(selectedDay)+'<label class="datepick">'+icon('calendar',18)+'<input type="date" id="date-picker" aria-label="코디 날짜" value="'+selectedDay+'" min="'+today+'" max="'+dayKey(dateAt(today,15))+'"></label></div><p class="brief-weather" aria-label="선택한 날짜의 날씨">'+(activeChat()&&!activeChat().useLocal?'일정 기준 · '+esc(activeChat().context):esc(summary)+rain)+'</p></div><div class="day-plan-entry">'+mk('day-plan','일정 두 개를 한 벌로',icon('calendar',17)+'일정 두 개를 한 벌로','btn')+(day().plan&&!savedSnapshot?'<p>'+esc(planLabel(day().plan))+'</p>':'')+'</div>'+quickLooks()+'<section class="moodgroup"><h2>무드</h2><div class="chips">'+selectionButtons(moods,'mood',mood())+'</div></section><section class="eventgroup"><h2>일정 코디</h2><div data-schedule-prompt></div><div class="chips events">'+selectionButtons(events,'event',brief())+'</div>'+(activeChat()?mk('clear-chat','새 일정','새 일정','btn'):'')+'</section></aside>';
 }
 function previewPlan(a){
  const profile=usedProfile();
@@ -1066,7 +1066,7 @@ function render(){
  if(focusedEvent)Array.from(controls?.querySelectorAll('[data-action="event"]')||[]).find(b=>b.dataset.value===focusedEvent)?.focus({preventScroll:true});
  const newstrip=document.querySelector('.date-strip');if(newstrip)newstrip.scrollLeft=tabScroll;
  if(activeSlider)document.querySelector('input[data-slider="profile"][data-field="'+activeSlider+'"]')?.focus({preventScroll:true});
- const log=$('.schedule-log');if(log)log.scrollTop=log.scrollHeight;
+
  if(editing&&$('#brief')){$('#brief').focus({preventScroll:true});$('#brief').setSelectionRange(editing.start,editing.end);}
  else if(focused?.closest('#brief-form')&&$('#brief-form button'))$('#brief-form button').focus({preventScroll:true});
 }

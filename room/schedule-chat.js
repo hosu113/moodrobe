@@ -9,10 +9,7 @@ export function useLocalWeather(text,history,events){
  return /^(?:지금|오늘|현재|여기|내 위치)(?:의|에서|의 현재)?\s*(?:날씨|기온)(?:에|로|에 맞춰|에 맞게)?[ .!?]*(?:코디|추천|입을 옷|옷|해\s*줘|해줘|알려줘|\s)*$/.test(text)||
   (!history.length&&(events.includes(text)||/^(?:오늘|내일|오전|오후|아침|저녁|점심|[0-9]{1,2}시|\s)*(?:면접|발표|출근|퇴근|회의|데이트|결혼식|상견례)(?:\s*(?:일정|코디|추천|예정|있어|해줘|가요|야|에요|이야|이 있어요|해 줘|[.!?]))*$/.test(text)));
 }
-export function threadMarkup(chat){
- if(!chat?.turns?.length)return '';
- return '<div class="schedule-log" role="log" aria-label="일정 코디 대화">'+chat.turns.map(t=>'<div class="schedule-turn"><p class="schedule-question">'+esc(t.user)+'</p><p>'+esc(t.reply)+'</p></div>').join('')+'</div>';
-}
+
 const pendingProducts=new Set();
 export const pendingSearches=new WeakSet();
 function mallSearch(query){

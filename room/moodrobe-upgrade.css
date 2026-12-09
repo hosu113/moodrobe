@@ -166,9 +166,7 @@
 .shop-fit-summary li:first-child img{width:78px;height:90px}
 .shop-fit-summary span{display:grid;gap:4px;line-height:1.4}
 .shop-fit-summary strong{font-size:15px;overflow-wrap:anywhere}
-.schedule-log{max-height:180px;overflow:auto;margin-bottom:8px}
-.schedule-turn{margin:7px 0;padding:8px 10px;background:var(--surface);border-radius:10px;font-size:13px;line-height:1.5;overflow-wrap:anywhere}
-.schedule-turn p{margin:0}.schedule-question{color:var(--accent);font-weight:650;margin-bottom:4px!important}
+
 .eventgroup>button{margin-top:8px}
 .schedule-prompt{--status-height:0px;--status-opacity:0;--arrow-scale:1;--arrow-rotation:0deg;--stop-scale:0;position:relative;width:100%;padding:9px 10px 9px 15px;border:1px solid var(--line);border-radius:16px;background:var(--surface);color:var(--white);font:inherit}
 .schedule-prompt:focus-within{border-color:var(--accent)}
