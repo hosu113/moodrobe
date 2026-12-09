@@ -22,7 +22,8 @@ import {outfitNotes} from './outfit-notes.js';
 import {describeOutfit,scoreLook,conditions} from './styling.js';
 import {composeLocal,localPlan} from './local-fit.js';
 import {studioSelection} from './studio-wardrobe.js';
-import {pendingSearches,threadMarkup,useLocalWeather,shoppingPanel,searchNeed,addProduct} from './schedule-chat.js';
+import {pendingSearches,threadMarkup,useLocalWeather,shoppingPanel,searchNeed,addProduct,retryProductImage} from './schedule-chat.js';
+document.addEventListener('error',retryProductImage,true);
 import {colorSwatches} from './garment-palette.js';
 import {classifyGarment,classifyPhoto,suggestedSlot,hoodState} from './garment.js';
 import {modelFigure,paintModel,bodyDimensions} from './model-preview.js';
@@ -355,8 +356,8 @@ function suggest(cycle=false){
 }
 async function resolveShopping(chat,need,gender){
  if(pendingSearches.has(need))return;
- pendingSearches.add(need);need.status='loading';render();
- try{need.products=await searchNeed(need,gender);need.status='ready';}
+ pendingSearches.add(need);need.provider='musinsa';need.status='loading';render();
+ try{const {products,source}=await searchNeed(need,gender);Object.assign(need,{products,source,status:'ready'});}
  catch{need.products=[];need.status='error';}
  pendingSearches.delete(need);if(activeChat()===chat){persist();render();}
 }
@@ -829,7 +830,14 @@ function rightPanel(){
  const tags=[...(fromAlbum?[archive?archiveCaption(archive):'저장한 AI 코디']:[]),activeChat()&&!activeChat().useLocal?'일정 맞춤':season(selectedDay),moodLabel(mood()),'아이템 '+list.length+'개'];
  return '<aside class="outfit"><div class="section-title"><h1>오늘의 착장</h1><small>'+longDate(selectedDay)+'</small></div><div class="outfit-list">'+outfitRows(list)+'</div><section class="note" aria-label="코디 해설">'+(briefBusy?'<p role="status">일정에 맞는 옷을 고르고 있어요.</p>':notesMarkup(currentNotes(list)))+outfitDetails(list,formal,tags)+'</section><div class="outfit-actions">'+mk('shuffle','다른 조합',icon('shuffle')+'다른 조합','btn')+mk('favorite',favorite?'저장 해제':'룩 저장',icon('heart'),'btn fav '+(favorite?'active':''),'aria-pressed="'+favorite+'"')+mk('wear-day',didWear?'착용 기록 해제':'이걸로 입기',icon('check')+(didWear?'착용 기록됨':'이걸로 입기'),'btn primary','aria-pressed="'+didWear+'"')+'</div></aside>';
 }
-function todayView(){return '<div class="today">'+sideControls()+'<div class="stage-column">'+modelStage()+shoppingPanel(activeChat(),state.candidates)+'</div>'+rightPanel()+'</div>';}
+function todayView(){
+ const chat=activeChat();
+ for(const need of chat?.needs||[]){
+  if((need.provider!=='musinsa'||need.status==='loading')&&!pendingSearches.has(need)&&canUsePaidAI&&!localStudio){
+   queueMicrotask(()=>{if(activeChat()===chat&&!pendingSearches.has(need)&&(need.provider!=='musinsa'||need.status==='loading'))void resolveShopping(chat,need,state.profile.gender);});
+  }
+ }
+ return '<div class="today">'+sideControls()+'<div class="stage-column">'+modelStage()+shoppingPanel(chat,state.candidates)+'</div>'+rightPanel()+'</div>';}
 function product(i){return mk('detail',i.name+' 상세','<span class="product-photo"><img loading="lazy" src="'+esc(i.img)+'" alt="">'+photoCount(i)+'</span><strong>'+esc(i.name)+'</strong><span class="meta">'+bullet(i.swatch)+esc(i.brand)+'</span>','product','data-id="'+esc(i.id)+'"');}
 function visibleShelfItems(){
  const q=search.trim().toLocaleLowerCase('ko');

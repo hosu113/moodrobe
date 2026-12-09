@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {scheduleRequest,validSchedule,validPhoto} from '../worker/stylist.js';
-import {shopRequest,parseCards} from '../worker/shopping.js';
+import {shopRequest,parseSearch} from '../worker/shopping.js';
+import {isMusinsaProduct,photoProductId} from '../room/musinsa.js';
 const item={id:'coat',name:'검정 패딩',cat:'아우터'};
 const answer={ids:['coat'],title:'눈 오는 날',reason:'패딩을 겹쳐 입어요.',tip:'눈길을 걸을 신발이 필요해요.',context:'눈 오는 후쿠오카',needs:[{cat:'신발',query:'방한 부츠',term:'부츠',reason:'발을 따뜻하게 보호해요.'}]};
 test('trip requests omit local weather, retain conversation, and allow a genuine wardrobe gap',()=>{
@@ -15,22 +16,35 @@ test('trip requests omit local weather, retain conversation, and allow a genuine
 test('photo classifications must include an allowed category and color',()=>{
  assert.ok(validPhoto({cat:'아우터',color:'그레이'}));assert.equal(validPhoto({cat:'아우터',color:'인물'}),false);
 });
-const html='<li id="anchorBoxId_15"><a href="/product/윈터-부츠/15/category/1/display/1/"><img src="//rockfish-weatherwear.co.kr/web/product/medium/winter.jpg"></a><strong class="name"><a href="/product/윈터-부츠/15/category/1/display/1/"><span>상품명 : WINTER BOOTS - BLACK</span></a></strong></li>';
-test('shop cards use real product pages and approved product images; sold-out listings are skipped',()=>{
- const [p]=parseCards(html,'rockfish');assert.equal(p.name,'WINTER BOOTS - BLACK');assert.equal(p.shop,'https://rockfish-weatherwear.co.kr/product/detail.html?product_no=15');
- assert.deepEqual(parseCards(html.replace('</li>','<img alt="품절"></li>'),'rockfish'),[]);
- assert.deepEqual(parseCards(html.replace('src="//rockfish-weatherwear.co.kr','src="//example.org'),'rockfish'),[]);
+const row={goodsNo:2402819,goodsName:'수피마 베이식 크루 넥 티셔츠 [화이트]',brandName:'무신사 스탠다드',
+ goodsLinkUrl:'https://www.musinsa.com/products/2402819',thumbnail:'https://image.msscdn.net/images/goods_img/20220307/2402819/2402819_16865355674948_500.jpg',
+ displayGenderText:'남성',displayCategoryDepth1Name:'상의',displayCategoryDepth2Name:'반소매 티셔츠'};
+const page=items=>'<script id="__NEXT_DATA__" type="application/json">'+JSON.stringify({props:{pageProps:{dehydratedState:{queries:[{state:{data:{pages:[{items}]}}}]}}}})+'</script>';
+const request=(q,term,cat='상의',gender='남성')=>new Request('https://site.test/api/shop-search?'+new URLSearchParams({q,term,cat,gender}));
+test('only public Musinsa listings whose photo matches the detail page become recommendation cards',()=>{
+ const items=[row,{...row,isSoldOut:true},{...row,isAd:true},{...row,goodsLinkUrl:'https://example.org/2402819'},{...row,thumbnail:row.thumbnail.replace('/2402819/','/19/')}];
+ const parsed=parseSearch(page(items));assert.equal(parsed.length,1);assert.equal(parsed[0].shop,row.goodsLinkUrl);assert.equal(parsed[0].photo,row.thumbnail);
+ assert.throws(()=>parseSearch('<html>temporarily unavailable</html>'));assert.deepEqual(parseSearch(page([])),[]);
 });
-test('failed exact style searches can show clearly identified related product pages without inventing specifications',async t=>{
- const f=t.mock.method(globalThis,'fetch',async url=>new Response(String(url).includes('rockfish')&&new URL(url).searchParams.get('keyword')==='부츠'?html:''));
- const result=await shopRequest(new Request('https://site.test/api/shop-search?'+new URLSearchParams({q:'논슬립 방수 방한 부츠',term:'부츠',cat:'신발'})));
- const {products}=await result.json();assert.equal(products.length,1);assert.equal(products[0].related,true);
- assert.equal((await shopRequest(new Request('https://site.test/api/shop-photo?src=http://localhost/test.jpg'))).status,400);
- assert.ok(f.mock.callCount()>0);
+test('specific material and garment type are retained when searching for a basic term',async t=>{
+ t.mock.method(globalThis,'fetch',async url=>new Response(page(new URL(url).searchParams.get('keyword')==='티셔츠'?[row]:[])));
+ const out=await(await shopRequest(request('얇은 면 반팔 티셔츠','티셔츠'))).json();
+ assert.equal(out.source,'live');assert.equal(out.products[0].shop,row.goodsLinkUrl);assert.equal(out.products[0].related,true);
+ const unavailable=await(await shopRequest(request('린넨 셔츠','셔츠','신발'))).json();
+ assert.deepEqual(unavailable.products,[]);
 });
-test('unrelated catalog products do not fill a specific material request',async t=>{
- const shirt=html.replaceAll('부츠','티셔츠').replace('WINTER BOOTS - BLACK','코튼 반팔 티셔츠');
- t.mock.method(globalThis,'fetch',async url=>new Response(new URL(url).searchParams.get('keyword')==='셔츠'?shirt:''));
- const r=await shopRequest(new Request('https://site.test/api/shop-search?'+new URLSearchParams({q:'린넨 셔츠',term:'셔츠',cat:'상의'})));
- assert.deepEqual((await r.json()).products,[]);
+test('an upstream block still returns previously verified cotton tees, with no fabricated matches for unrelated needs',async t=>{
+ t.mock.method(globalThis,'fetch',async()=>new Response(null,{status:403}));
+ const out=await(await shopRequest(request('얇은 면 반팔 티셔츠','티셔츠'))).json();assert.equal(out.source,'catalog');
+ assert.ok(out.products.length);assert.ok(out.products.every(p=>photoProductId(p.photo)&&isMusinsaProduct(p)));
+ const snow=await(await shopRequest(request('방한 부츠','부츠','신발'))).json();assert.ok(snow.products.some(p=>/부츠|boots/i.test(p.name)));
+ const nothing=await(await shopRequest(request('우주복','우주복'))).json();assert.equal(nothing.source,'unavailable');assert.deepEqual(nothing.products,[]);
+});
+test('photo fetch only accepts official image URLs and image content',async t=>{
+ let calls=0;t.mock.method(globalThis,'fetch',async()=>{calls++;return new Response('not an image',{headers:{'content-type':'text/html'}});});
+ const photo=src=>shopRequest(new Request('https://site.test/api/shop-photo?'+new URLSearchParams({src})));
+ for(const invalid of ['https://example.org/foo.jpg',row.thumbnail+'?url=https://example.org','https://image.msscdn.net/static/other.jpg']){
+  assert.equal((await photo(invalid)).status,400);
+ }
+ assert.equal(calls,0);assert.equal((await photo(row.thumbnail)).status,502);
 });

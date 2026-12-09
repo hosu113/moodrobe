@@ -1,102 +1,103 @@
-const stores={
- wv:{name:'더블유브이프로젝트',host:'www.wvproject.co.kr'},
- hotping:{name:'핫핑',host:'hotping.co.kr'},
- mardi:{name:'마르디 메크르디',host:'mardimercredi.com'},
- rockfish:{name:'락피쉬웨더웨어',host:'rockfish-weatherwear.co.kr'}
-};
-const imageHosts=new Set([...Object.values(stores).map(s=>s.host),'wvproject.co.kr','www.hotping.co.kr','www.mardimercredi.com','www.rockfish-weatherwear.co.kr','ecimg.cafe24img.com']);
-const privateJSON=(body,status=200)=>Response.json(body,{status,headers:{'Cache-Control':'private, no-store'}});
-const attr=(tag,key)=>new RegExp('\\s'+key+'\\s*=\\s*["\\x27]([^"\\x27]+)["\\x27]','i').exec(tag)?.[1]||'';
-const unescapeText=s=>s.replace(/&amp;/g,'&').replace(/&quot;/g,'"').replace(/&#39;|&apos;/g,"'").replace(/&nbsp;/g,' ').trim();
-function productImage(raw,base){
- try{const url=new URL(unescapeText(raw),base);
-  if(url.protocol!=='https:'||url.port||url.username||url.password||!imageHosts.has(url.hostname)||
-   !/\/web\/product\/(?:tiny|small|medium|big|extra|t?large)\//i.test(url.pathname)||!/\.(?:jpg|jpeg|png|webp)$/i.test(url.pathname))return '';
-  url.search='';url.hash='';return url.href;
- }catch{return '';}
-}
-export function parseCards(html,storeKey){
- const store=stores[storeKey];if(!store)return [];
- const base='https://'+store.host;
- const chunks=html.split(/\bid=["']anchorBoxId_(\d+)["']/i),products=[];
- for(let i=1;i<chunks.length&&products.length<32;i+=2){
-  const id=chunks[i],card=chunks[i+1].slice(0,10000).split(/<\/li>/i)[0];
-  if(/icon[_-]soldout|품절\s*<\/span>|alt=["'](?:품절|sold out)["']/i.test(card))continue;
-  const links=card.match(/<a\b[^>]+>/gi)||[];
-  const href=links.map(tag=>attr(tag,'href')).find(s=>s.startsWith('/product/')&&(s.includes('/'+id+'/')||s.includes('product_no='+id)));
-  if(!href)continue;
-  const tags=card.match(/<img\b[^>]+>/gi)||[];
-  let photo='',alt='';
-  for(const tag of tags){photo=productImage(attr(tag,'data-src')||attr(tag,'src'),base);if(photo){alt=attr(tag,'alt');break;}}
-  if(!photo)continue;
-  const titleBlock=card.match(/class=["'][^"']*\bname\b[^"']*["'][^>]*>([\s\S]*?)<\/a>/i)?.[1];
-  let name=titleBlock?unescapeText(titleBlock.replace(/<strong\b[^>]*class=["']title[^>]*>[\s\S]*?<\/strong>/gi,'').replace(/<[^>]*>/g,'').replace(/\s+/g,' ')):'';
-  if(!name){try{name=unescapeText(alt)||decodeURIComponent(href.split('/')[2]).replace(/-/g,' ');}catch{continue;}}
-  name=name.replace(/^상품명\s*:\s*/,'').trim();if(!name)continue;
-  products.push({id:storeKey+'-'+id,name:name.slice(0,100),store:store.name,shop:base+'/product/detail.html?product_no='+id,photo});
- }
- return products;
-}
-async function bytes(response,limit){
- if(!response.ok||Number(response.headers.get('Content-Length'))>limit)throw Error('unavailable');
- const reader=response.body.getReader(),parts=[];let size=0;
- try{for(;;){const {value,done}=await reader.read();if(done)break;size+=value.length;
-  if(size>limit){await reader.cancel();throw Error('oversize');}parts.push(value);}
- }finally{reader.releaseLock();}
- return new Blob(parts);
-}
-const keywords=[
- ['린넨','리넨','linen'],['부츠','부트','boots','boot'],['방한','패딩','윈터','winter','snow','퍼안감'],
- ['방수','waterproof','레인','rain'],['논슬립','미끄럼','트레드','non-slip','vibram'],
- ['셔츠','shirt'],['반팔','쇼트슬리브','short sleeve'],['샌들','sandal'],['바람막이','윈드','windbreaker'],
- ['반바지','쇼츠','shorts'],['팬츠','바지','pants'],['재킷','자켓','jacket'],['스니커즈','운동화','sneaker'],
- ['레인코트','우비','raincoat'],['니트','스웨터','knit','sweater'],['모자','캡','hat','cap']
+import {catalog} from './musinsa-catalog.js';
+import {productLink,photoProductId} from '../room/musinsa.js';
+
+const json=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'private, no-store'}});
+const groups=[
+ ['반팔 티셔츠','반소매 티셔츠','반팔티','반팔티셔츠','반소매티','숏슬리브','short sleeve','t-shirt'],
+ ['긴팔 티셔츠','긴소매 티셔츠','긴팔티','롱슬리브','long sleeve'],
+ ['티셔츠','티셔트','t-shirt','tshirt'],['셔츠','남방','블라우스','shirt'],
+ ['샌들','sandal'],['부츠','부트','boots'],['트레킹화','등산화','하이킹 슈즈'],['운동화','스니커즈','sneakers'],
+ ['반바지','쇼츠','숏 팬츠','shorts'],['바지','팬츠','pants'],['재킷','자켓','jacket'],
+ ['바람막이','윈드브레이커','windbreaker'],['레인코트','우비','우의','rain coat','raincoat'],
+ ['래시가드','래쉬가드','rashguard'],['볼캡','야구모자','ball cap'],['버킷햇','버킷 햇','버킷/사파리햇'],
+ ['방수','워터프루프','waterproof'],['방한','패딩','윈터','퍼안감','winter'],
+ ['미끄럼방지','논슬립','non-slip'],['린넨','리넨','linen'],['코튼','면','수피마','cotton','supima'],
+ ['가벼운','얇은','경량','라이트웨이트','lightweight','초경량'],['시원한','쿨','냉감','cool'],
+ ['머플러','목도리','스카프','muffler'],['비니','beanie'],['모자','햇','캡','hat'],
+ ['니트','스웨터','knit'],['나일론','nylon'],['울','wool']
 ];
-const aliases=word=>keywords.find(group=>group.includes(word))||[word];
-async function suitableProducts(store,query,term){
- const exact=await searchStore(store,query);
- if(exact.length||query===term)return exact;
- const tokens=query.toLowerCase().replace(term,' ').trim().split(/\s+/).filter(Boolean);
- const rank=options=>options.map(p=>{
-  const name=p.name.toLowerCase(),score=tokens.filter(token=>aliases(token).some(word=>name.includes(word))).length;
-  return {...p,score,related:true};
- }).filter(p=>{
-  const name=p.name.toLowerCase();
-  return (!tokens.length||p.score>0)&&aliases(term).some(t=>name.includes(t))&&
-   !(term==='셔츠'&&/티셔츠|티셔트|t-?shirt|스웨트셔츠/i.test(name));
- }).sort((a,b)=>b.score-a.score);
- const byType=rank(await searchStore(store,term));
- if(byType.length||!tokens.length)return byType;
- // Retailers may index a fabric under its Korean spelling and list the type in English.
- const terms=[...new Set(aliases(tokens[0]).slice(0,2))].filter(t=>t!==query&&t!==term);
- const more=await Promise.allSettled(terms.map(t=>searchStore(store,t)));
- return [...new Map(rank(more.flatMap(r=>r.status==='fulfilled'?r.value:[])).map(p=>[p.id,p])).values()];
+const norm=s=>String(s||'').normalize('NFKC').toLowerCase().replace(/[\s_-]/g,'');
+const words=s=>groups.find(g=>g.some(v=>norm(v)===norm(s)))||[s];
+function product(row){
+ const [id,name,brand,photo,category,kind,gender]=row,shop=productLink(id);
+ if(!shop||String(id)!==photoProductId(photo)||typeof name!=='string'||!name.trim())return null;
+ return {id:'musinsa-'+id,name:name.slice(0,120),store:'무신사',brand:typeof brand==='string'?brand:'',photo,shop,category,kind,gender};
 }
-async function searchStore(storeKey,query){
- const url=new URL('/product/search.html','https://'+stores[storeKey].host);url.searchParams.set('keyword',query);
- const res=await fetch(url,{redirect:'error',signal:AbortSignal.timeout(9000)});
- return parseCards(await (await bytes(res,4*1024*1024)).text(),storeKey);
+export function parseSearch(html){
+ const script=/<script\b[^>]*\bid=["']__NEXT_DATA__["'][^>]*>([\s\S]*?)<\/script>/i.exec(html);
+ if(!script)throw Error('listing-format');
+ const queries=JSON.parse(script[1]).props?.pageProps?.dehydratedState?.queries;
+ const pages=queries?.flatMap(q=>q.state?.data?.pages||[]).filter(p=>Array.isArray(p.items));
+ if(!pages?.length)throw Error('listing-format');
+ const items=pages.flatMap(p=>p.items).filter(x=>x&&!x.isSoldOut&&!x.isAd&&!x.usedConditionGrade&&x.goodsLinkUrl===productLink(x.goodsNo));
+ return items.map(p=>product([p.goodsNo,p.goodsName,p.brandName,p.thumbnail,p.displayCategoryDepth1Name,p.displayCategoryDepth2Name,p.displayGenderText])).filter(Boolean);
+}
+const categories={'상의':['상의'],'하의':['바지','스커트'],'아우터':['아우터'],'신발':['신발'],'모자':['모자']};
+function rank(list,q,term,cat,gender){
+ const query=norm(q);
+ const type=/반팔|반소매/.test(query)&&/티셔츠|반팔티/.test(query)?groups[0]:
+  /긴팔|긴소매/.test(query)&&/티셔츠|긴팔티/.test(query)?groups[1]:words(term);
+ const modifiers=q.split(/[\s,/]+/).filter(w=>w&&!words(w).some(v=>type.some(t=>norm(v)===norm(t)))&&norm(w)!==norm(term));
+ const materials=[['면','코튼','수피마','cotton','supima'],['린넨','리넨','linen'],['나일론','nylon']];
+ const required=materials.filter(group=>group.some(v=>q.split(/\s+/).includes(v)));
+ const results=[];
+ for(const p of list){
+  if(!p||p.gender&&(gender==='남성'&&p.gender==='여성'||gender==='여성'&&p.gender==='남성'))continue;
+  if(categories[cat]&&p.category&&p.category!=='스포츠/레저'&&!categories[cat].includes(p.category))continue;
+  const name=norm(p.name),label=norm(p.name+' '+(p.kind||''));
+  if(!type.some(t=>label.includes(norm(t))))continue;
+  if(required.some(group=>!group.some(v=>name.includes(norm(v)))))continue;
+  if(type===groups[3]&&/티셔츠|스웨트셔츠|tshirt|sweatshirt/.test(label))continue;
+  if(/얇은|가벼운|경량/.test(query)&&/헤비|해비|고중량|기모|heavyweight/.test(name))continue;
+  const matched=modifiers.filter(w=>words(w).some(v=>label.includes(norm(v)))).length;
+  if(modifiers.length&&!matched)continue;
+  const {category,kind,gender:audience,...card}=p;
+  results.push({card,score:matched,related:matched<modifiers.length});
+ }
+ results.sort((a,b)=>b.score-a.score);
+ return results;
+}
+async function getPublic(url,limit,ms,accept){
+ const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),ms);
+ try{
+  const response=await fetch(url,{redirect:'error',signal:controller.signal,headers:{Accept:accept}});
+  if(!response.ok||!response.body)throw Error('upstream-'+response.status);
+  if(Number(response.headers.get('content-length'))>limit)throw Error('size');
+  const reader=response.body.getReader(),parts=[];let size=0;
+  try{for(;;){const {value,done}=await reader.read();if(done)break;
+   size+=value.byteLength;if(size>limit){await reader.cancel();throw Error('size');}parts.push(value);}
+  }finally{reader.releaseLock();}
+  return new Blob(parts,{type:(response.headers.get('content-type')||'').split(';')[0]});
+ }finally{clearTimeout(timer);}
+}
+async function search(query){
+ const url=new URL('https://www.musinsa.com/search/goods');url.searchParams.set('keyword',query);url.searchParams.set('gf','A');
+ const page=await getPublic(url,4*1024*1024,5000,'text/html');
+ return parseSearch(await page.text());
 }
 export async function shopRequest(req){
- if(req.method!=='GET')return privateJSON({error:'잘못된 요청이에요.'},405);
+ if(req.method!=='GET')return json({error:'잘못된 요청이에요.'},405);
  const url=new URL(req.url);
  if(url.pathname==='/api/shop-photo'){
-  const raw=url.searchParams.get('src')||'',source=productImage(raw,'https://invalid.invalid');
-  if(!source||raw!==source)return privateJSON({error:'상품 사진 주소를 확인해 주세요.'},400);
-  try{const response=await fetch(source,{redirect:'error',signal:AbortSignal.timeout(10000)});
-   const type=(response.headers.get('content-type')||'').split(';')[0].toLowerCase();
-   if(!['image/jpeg','image/webp','image/png'].includes(type))throw Error('type');
-   return new Response(await bytes(response,5*1024*1024),{headers:{'Content-Type':type,'Cache-Control':'private, max-age=3600','X-Content-Type-Options':'nosniff'}});
-  }catch{return privateJSON({error:'상품 사진을 불러올 수 없어요.'},502);}
+  const src=url.searchParams.get('src')||'';
+  if(!photoProductId(src))return json({error:'무신사 상품 사진 주소를 확인해 주세요.'},400);
+  try{const photo=await getPublic(src,5*1024*1024,7000,'image/*');
+   if(!['image/jpeg','image/webp','image/png'].includes(photo.type))throw Error('image');
+   return new Response(photo,{headers:{'Content-Type':photo.type,'Cache-Control':'private, max-age=86400','X-Content-Type-Options':'nosniff'}});
+  }catch{return json({error:'무신사 상품 사진을 불러오지 못했어요.'},502);}
  }
- const q=(url.searchParams.get('q')||'').trim(),cat=url.searchParams.get('cat');
- const term=(url.searchParams.get('term')||q).trim();
- if(!q||q.length>38||!term||term.length>38)return privateJSON({error:'검색어를 확인해 주세요.'},400);
- const female=url.searchParams.get('gender')==='여성';
- const mallIds=cat==='신발'?['rockfish',female?'hotping':'wv']:female?['hotping','mardi','wv']:['wv','mardi'];
- const results=await Promise.allSettled(mallIds.map(id=>suitableProducts(id,q,term)));
- const lists=results.filter(r=>r.status==='fulfilled').map(r=>r.value);
- if(!lists.length)return privateJSON({error:'쇼핑몰에 연결할 수 없어요.'},503);
- const products=lists.flatMap(list=>list.map((p,rank)=>({...p,rank}))).sort((a,b)=>Number(!!a.related)-Number(!!b.related)||(b.score||0)-(a.score||0)||a.rank-b.rank).slice(0,3).map(({rank,score,...p})=>p);
- return privateJSON({products});
+ const q=(url.searchParams.get('q')||'').trim(),term=(url.searchParams.get('term')||q).trim();
+ if(!q||q.length>38||!term||term.length>38)return json({error:'검색어를 확인해 주세요.'},400);
+ const cat=url.searchParams.get('cat'),gender=url.searchParams.get('gender');
+ const from=list=>rank(list,q,term,cat,gender);
+ let ranked=[],listed=false;
+ for(const keyword of new Set([q,term])){
+  try{ranked=from(await search(keyword));listed=true;}catch{break;}
+  if(ranked.length)break;
+ }
+ const cached=!ranked.length;
+ if(cached)ranked=from(catalog.map(product));
+ const unique=new Map();
+ for(const {card,related} of ranked){if(!unique.has(card.id))unique.set(card.id,{...card,related});if(unique.size===3)break;}
+ return json({products:[...unique.values()],source:unique.size&&cached?'catalog':listed?'live':'unavailable'});
 }

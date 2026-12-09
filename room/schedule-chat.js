@@ -1,3 +1,4 @@
+import {isMusinsaProduct,photoProductId,thumbnail} from './musinsa.js';
 import {escapeHTML as esc} from './common.js';
 import {colorSwatches} from './garment-palette.js';
 import {classifyPhoto} from './garment.js';
@@ -14,43 +15,52 @@ export function threadMarkup(chat){
 }
 const pendingProducts=new Set();
 export const pendingSearches=new WeakSet();
-const shopHosts=['www.wvproject.co.kr','hotping.co.kr','mardimercredi.com','rockfish-weatherwear.co.kr'];
-function isProduct(p){
- try{const url=new URL(p.shop);return shopHosts.includes(url.host)&&url.protocol==='https:'&&!url.username&&!url.password&&url.pathname==='/product/detail.html'&&/^\d+$/.test(url.searchParams.get('product_no'))&&typeof p.photo==='string'&&typeof p.name==='string';}
- catch{return false;}
+function mallSearch(query){
+ return 'https://www.musinsa.com/search/goods?'+new URLSearchParams({keyword:query,gf:'A'});
 }
 export function shoppingPanel(chat,candidates){
  if(!chat?.needs?.length)return '';
  return '<aside class="shopping-panel" aria-label="부족한 옷 추천"><h2>이 일정에 부족한 옷</h2>'+chat.needs.map((need,i)=>{
   const rows=(need.products||[]).map((p,j)=>{
-   if(!isProduct(p))return '';
+   if(!isMusinsaProduct(p))return '';
    const saved=candidates.some(c=>c.shop===p.shop),busy=pendingProducts.has(p.shop);
-   return '<li><img loading="lazy" src="/api/shop-photo?src='+encodeURIComponent(p.photo)+'" alt=""><div><small>'+esc(p.store)+'</small><a href="'+esc(p.shop)+'" target="_blank" rel="noopener noreferrer">'+esc(p.name)+'</a></div><button type="button" class="btn" data-action="shop-add" data-need="'+i+'" data-position="'+j+'" '+(saved||busy?'disabled':'')+'>'+(saved?'추가됨':busy?'분석 중':'추가')+'</button></li>';
+   return '<li><a class="shop-product" href="'+esc(p.shop)+'" target="_blank" rel="noopener noreferrer" aria-label="'+esc(p.name+' · 무신사 상품 보기 (새 창)')+'"><img src="'+esc(thumbnail(p.photo))+'" referrerpolicy="no-referrer" data-shop-photo="'+esc(p.photo)+'" alt=""><span><small>'+esc(p.brand||'무신사')+'</small><strong>'+esc(p.name)+'</strong></span></a><button type="button" class="btn" data-action="shop-add" data-need="'+i+'" data-position="'+j+'" '+(saved||busy?'disabled':'')+'>'+(saved?'추가됨':busy?'분석 중':'구매 후보에 추가')+'</button></li>';
   }).join('');
-  const loading=pendingSearches.has(need);
-  const fallback=loading?'상품을 찾는 중…':need.status==='error'?'쇼핑몰에 연결하지 못했어요.':'일치하는 상품을 찾지 못했어요.';
-  return '<section><strong>'+esc(need.query)+'</strong><p>'+esc(need.reason)+'</p>'+(rows?'<ul>'+rows+'</ul>'+(need.products.some(p=>p.related)?'<small>소재와 기능은 상품 상세에서 확인해 주세요.</small>':''):'<div class="shop-status">'+fallback+(loading?'':' <button class="btn" data-action="shop-retry" data-need="'+i+'">다시 검색</button>')+'</div>')+'</section>';
+  const loading=pendingSearches.has(need)||!need.provider;
+  const status=loading?'무신사 상품을 찾는 중…':need.status==='error'?'무신사 검색에 연결하지 못했어요.':'조건에 맞는 무신사 상품을 찾지 못했어요.';
+  const fallback='<div class="shop-status">'+status+(loading?'':' <button class="btn" data-action="shop-retry" data-need="'+i+'">다시 검색</button>')+'</div>';
+  const stockHint=need.source==='catalog'?'최근 확인한 상품이에요. 현재 재고는 무신사에서 확인해 주세요.':need.products?.some(p=>p.related)?'소재와 세부 사양은 상품 페이지에서 확인해 주세요.':'';
+  return '<section><div class="shop-heading"><strong>'+esc(need.query)+'</strong><a href="'+esc(mallSearch(need.query))+'" target="_blank" rel="noopener noreferrer">무신사에서 더 보기 ↗</a></div><p>'+esc(need.reason)+'</p>'+(rows?'<ul>'+rows+'</ul>'+(stockHint?'<small>'+stockHint+'</small>':''):fallback)+'</section>';
  }).join('')+'</aside>';
+}
+export function retryProductImage(event){
+ const image=event.target,src=image?.dataset?.shopPhoto;
+ if(!photoProductId(src))return;
+ delete image.dataset.shopPhoto;
+ image.src='/api/shop-photo?src='+encodeURIComponent(src);
 }
 export async function searchNeed(need,gender){
  const url=new URL('/api/shop-search',location.origin);
  url.search=new URLSearchParams({q:need.query,term:need.term||need.query,cat:need.cat,gender});
- const res=await fetch(url,{signal:AbortSignal.timeout(20000)});
- if(!res.ok)throw Error('쇼핑몰 연결을 확인해 주세요.');
- const {products}=await res.json();
- return products.filter(p=>typeof p.name==='string'&&/^https:\/\//.test(p.shop)&&/^https:\/\//.test(p.photo)).slice(0,3);
+ const res=await fetch(url,{signal:AbortSignal.timeout(18000)});
+ if(!res.ok)throw Error('무신사 검색을 다시 시도해 주세요.');
+ const {products,source}=await res.json();
+ if(source==='unavailable'&&!products.length)throw Error('무신사 검색을 다시 시도해 주세요.');
+ return {products:products.filter(isMusinsaProduct).slice(0,3),source};
 }
 export async function candidateFromProduct(product){
- const resp=await fetch('/api/shop-photo?src='+encodeURIComponent(product.photo));
- if(!resp.ok)throw Error('쇼핑몰 상품 사진을 가져오지 못했어요. 다시 시도해 주세요.');
+ if(!isMusinsaProduct(product))throw Error('무신사 상품 주소를 확인해 주세요.');
+ let resp=await fetch('/api/shop-photo?src='+encodeURIComponent(product.photo)).catch(()=>null);
+ if(!resp?.ok)resp=await fetch(product.photo,{credentials:'omit',referrerPolicy:'no-referrer'});
+ if(!resp.ok)throw Error('상품 사진을 가져오지 못했어요. 다시 시도해 주세요.');
  const img=await imageUpload(await resp.blob()),name=product.name.slice(0,80);
  const traits=await classifyPhoto({name,img},{detectPhoto:true});
  const photo={id:crypto.randomUUID(),role:'정면',src:img};
- return {id:'u'+crypto.randomUUID(),name,img,brand:product.store,shop:product.shop,photos:[photo],coverId:photo.id,
+ return {id:'u'+crypto.randomUUID(),name,img,brand:product.brand||product.store,shop:product.shop,photos:[photo],coverId:photo.id,
   ...traits,swatch:colorSwatches[traits.color],gender:'공용',pattern:'무지',gptTraits:true,slotReviewed:true,revision:crypto.randomUUID()};
 }
 export async function addProduct(product,candidates,refresh,commit){
- if(!isProduct(product)||candidates().some(c=>c.shop===product.shop)||pendingProducts.has(product.shop))return;
+ if(!isMusinsaProduct(product)||candidates().some(c=>c.shop===product.shop)||pendingProducts.has(product.shop))return;
  pendingProducts.add(product.shop);refresh();
  try{const item=await candidateFromProduct(product);if(!candidates().some(c=>c.shop===product.shop))await commit(item);}
  finally{pendingProducts.delete(product.shop);refresh();}
