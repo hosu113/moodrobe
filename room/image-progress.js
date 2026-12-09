@@ -1,3 +1,5 @@
+import {stepSpring} from './spring.js';
+
 // The generator reports phases rather than a percentage. Keep the final stretch
 // reserved for processing the returned image and committing the fitting result.
 const stages = {
@@ -67,15 +69,6 @@ export function createImageProgress() {
   return job;
 }
 
-// DesignBookmark's release, morph and success springs, with unit mass.
-function spring(position, velocity, target, k, damping, dt) {
-  for (let n = 0; n < 4; n++) {
-    velocity += (-k * (position - target) - damping * velocity) * dt / 4;
-    position += velocity * dt / 4;
-  }
-  return [position, velocity];
-}
-
 if (globalThis.customElements && !customElements.get('moodrobe-image-progress')) {
   customElements.define('moodrobe-image-progress', class extends HTMLElement {
     connectedCallback() {
@@ -104,9 +97,9 @@ if (globalThis.customElements && !customElements.get('moodrobe-image-progress'))
         if (reduced) {
           fill = job.fraction(now); morph = done ? 1 : 0; scale = 1;
         } else {
-          [fill, fillSpeed] = spring(fill, fillSpeed, job.fraction(now), 260, 14, dt);
-          [morph, morphSpeed] = spring(morph, morphSpeed, done ? 1 : 0, 320, 20, dt);
-          [scale, scaleSpeed] = spring(scale, scaleSpeed, 1, 520, 20, dt);
+          [fill, fillSpeed] = stepSpring(fill, fillSpeed, job.fraction(now), 260, 14, dt);
+          [morph, morphSpeed] = stepSpring(morph, morphSpeed, done ? 1 : 0, 320, 20, dt);
+          [scale, scaleSpeed] = stepSpring(scale, scaleSpeed, 1, 520, 20, dt);
         }
         track.style.setProperty('--fill', (done ? 100 : Math.min(job.completedAt === null ? 98 : 100, fill * 100)) + '%');
         track.style.setProperty('--morph', morph);

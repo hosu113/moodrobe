@@ -22,6 +22,7 @@ import {outfitNotes} from './outfit-notes.js';
 import {describeOutfit,scoreLook,conditions} from './styling.js';
 import {composeLocal,localPlan} from './local-fit.js';
 import {studioSelection} from './studio-wardrobe.js';
+import {createShelfTabs} from './shelf-tabs.js';
 import {createSchedulePrompt} from './schedule-prompt.js';
 import {photoProductId} from './musinsa.js';
 import {pendingSearches,needsShoppingSearch,shoppingSearchVersion,useLocalWeather,shoppingPanel,searchNeed,addProduct,shoppingPicks,toggleShoppingPick,shoppingTryOn,loadProductPhoto,retryProductImage} from './schedule-chat.js';
@@ -43,6 +44,7 @@ let page=pageFromHash(), selectedDay=today, angle='front', filter='전체', sear
 let modal=null, focusReturn=null, albumIndex=0, draftPics=[], draftCover='', fileBusy=false;
 let sequence=0, briefBusy=false, savedSnapshot=null;
 let pendingBrief=null,renderAfterComposition=false;
+const mountShelfTabs=createShelfTabs();
 const schedulePrompt=createSchedulePrompt({onCompositionEnd(){
  if(renderAfterComposition){renderAfterComposition=false;queueMicrotask(render);}
 }});
@@ -1021,9 +1023,7 @@ function applyTheme(){
  if(state.appearance)window.dispatchEvent(new CustomEvent('moodrobe-theme',{detail:state.appearance}));
 }
 function closetView(){
- const shelves=[['closet','내 옷장'],['candidates','구매 후보']];
- const tabs='<div class="shelf-tabs" aria-label="옷장 구분">'+shelves.map(([route,label])=>'<button type="button" data-nav="'+route+'" aria-pressed="'+(page===route)+'">'+label+'</button>').join('')+'</div>';
- const all=shelfItems(),cats=['전체',...categories.filter(c=>all.some(i=>i.cat===c)||c===filter)];return '<section class="closet"><div class="shelf-title"><h1>옷장</h1>'+tabs+'</div><div class="planner-entry">'+mk('combos','내 옷으로 코디 찾기','내 옷으로 코디 찾기','btn')+'</div><div class="closet-head"><div class="chips" aria-label="옷 종류">'+cats.map(c=>mk('filter',c,esc(c)+' <small>'+(c==='전체'?all.length:all.filter(i=>i.cat===c).length)+'</small>','chip '+(filter===c?'on':''),'data-value="'+esc(c)+'" aria-pressed="'+(filter===c)+'"')).join('')+'</div><label class="searchbox">'+icon('search',17)+'<input id="search" type="search" placeholder="검색" aria-label="옷 검색" value="'+esc(search)+'"></label></div><div id="closet-grid">'+gridContents()+'</div></section>';
+ const all=shelfItems(),cats=['전체',...categories.filter(c=>all.some(i=>i.cat===c)||c===filter)];return '<section class="closet"><div class="shelf-title"><h1>옷장</h1><div data-shelf-slot></div></div><div id="shelf-panel" role="tabpanel" aria-labelledby="shelf-tab-'+page+'"><div class="planner-entry">'+mk('combos','내 옷으로 코디 찾기','내 옷으로 코디 찾기','btn')+'</div><div class="closet-head"><div class="chips" aria-label="옷 종류">'+cats.map(c=>mk('filter',c,esc(c)+' <small>'+(c==='전체'?all.length:all.filter(i=>i.cat===c).length)+'</small>','chip '+(filter===c?'on':''),'data-value="'+esc(c)+'" aria-pressed="'+(filter===c)+'"')).join('')+'</div><label class="searchbox">'+icon('search',17)+'<input id="search" type="search" placeholder="검색" aria-label="옷 검색" value="'+esc(search)+'"></label></div><div id="closet-grid">'+gridContents()+'</div></div></section>';
 }
 function profileChoices(label,field,options){return '<div class="group"><h2>'+esc(label)+'</h2><div class="choices">'+options.map(v=>mk('profile-set',v,esc(v),state.profile[field]===v?'on':'','data-field="'+field+'" data-value="'+esc(v)+'" aria-pressed="'+(state.profile[field]===v)+'"')).join('')+'</div></div>';}
 function slider(label,key,val,min,max,unit='',context='profile'){return '<label class="slider-row"><span>'+esc(label)+'</span><input type="range" class="range" data-slider="'+context+'" data-field="'+key+'" data-unit="'+unit+'" min="'+min+'" max="'+max+'" step="1" value="'+esc(val)+'"><output>'+esc(val)+unit+'</output></label>';}
@@ -1153,6 +1153,7 @@ function render(){
  const oldShopTitle=$('#main .shop-intro')?.textContent;
  const focusedEvent=focused?.dataset.action==='event'?focused.dataset.value:null;
  $('#main').innerHTML=page==='today'?todayView():['closet','candidates'].includes(page)?closetView():profileView();
+ mountShelfTabs($('#main [data-shelf-slot]'),page,focused);
  schedulePrompt.mount($('#main [data-schedule-prompt]'),{key:draftKey(),draft:briefDrafts.get(draftKey())||'',followup:!!activeChat(),busy:briefBusy});
  const shop=$('#main .shopping-panel');
  if(shop&&shop.querySelector('.shop-intro')?.textContent===oldShopTitle)shop.scrollTop=shopTop;

@@ -21,6 +21,43 @@
 .primary{color:var(--accent-ink)}
 :root[data-theme="light"] .primary{color:#fff}
 .tone i.mark{background:var(--accent)}
+
+:root:has(#shelf-panel) { scrollbar-gutter: stable; }
+.closet-tabs {
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  align-items: stretch;
+  padding: 4px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+}
+.closet-tab-pill {
+  position: absolute;
+  inset: 4px auto 4px 0;
+  border-radius: inherit;
+  background: var(--white);
+  pointer-events: none;
+}
+.closet-tabs [role="tab"] {
+  position: relative;
+  z-index: 1;
+  min-height: 36px;
+  padding: .5rem 1.12rem;
+  border-radius: inherit;
+  color: var(--soft);
+  background: transparent;
+  font-size: max(14px, 1rem);
+  font-weight: 700;
+  white-space: nowrap;
+  transition: color .25s;
+}
+.closet-tabs [aria-selected="true"] { color: var(--bg); }
+.closet-tabs [role="tab"]:focus-visible { outline-offset: -3px; }
+@media (prefers-reduced-motion: reduce) {
+  .closet-tabs [role="tab"] { transition: none; }
+}
 .fav.active{color:var(--accent)}
 :is(button,input,select,textarea,a):focus-visible{outline-color:var(--accent)}
 
