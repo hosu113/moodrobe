@@ -7,7 +7,7 @@ import {escapeHTML as esc, hairChoices, normalizeSrc, viewNames} from './common.
 import {getViews, photoKey, stockModel, personalModel, fittedStudio} from './fitting.js';
 import {completeFit,ensureFit,needsGarmentFit,pendingReview} from './fit-library.js';
 
-export function createCombinationFitting({state, dialog, showResult, isOpen, persist, addedGarment, localStudio=()=>null, directionInfo=()=>({})}) {
+export function createCombinationFitting({state, dialog, showResult, showPreview, refreshPreview, finishPreview, isOpen, persist, addedGarment, localStudio=()=>null, directionInfo=()=>({})}) {
   let session;
   const generating = new Map();
   const angles = Object.keys(viewNames);
@@ -109,6 +109,13 @@ export function createCombinationFitting({state, dialog, showResult, isOpen, per
     const existing = wornPhotos(items, profile);
     if (!needsGarmentFit(items,existing,i=>addedGarment(i)||recommendation?.picks.some(p=>p.item.id===i.id))) return draw();
     const progress=createImageProgress();
+    let onMain=false;
+    const showReadyView=()=>{
+      if(onMain){refreshPreview(opened);return;}
+      if(isOpen()&&session===opened&&(!recommendation||recommendation.isCurrent())){
+        onMain=true;showPreview(opened);
+      }
+    };
     generating.set(key,progress);
     session.error = '';
     draw();
@@ -124,7 +131,7 @@ export function createCombinationFitting({state, dialog, showResult, isOpen, per
           return {...item,img,photos:[{role:'정면',src:img}]};
         }));
       }
-      await progress.run(()=>ensureFit({items:opened.items,onPhase:progress.report,state:wearer,focusIds:picked.size?[...picked.keys()]:undefined,existing,signal:AbortSignal.timeout(generationTimeout)}));
+      await progress.run(()=>ensureFit({items:opened.items,onPhase:progress.report,onView:showReadyView,state:wearer,focusIds:picked.size?[...picked.keys()]:undefined,existing,signal:AbortSignal.timeout(generationTimeout)}));
       persist();
     } catch (error) {
       if(error.code!=='FIT_REVIEW') opened.error = error.name === 'TimeoutError' ? '생성 시간이 초과됐어요. 다시 시도해 주세요.' : error.message;
@@ -132,7 +139,8 @@ export function createCombinationFitting({state, dialog, showResult, isOpen, per
       progress.dispose();
       generating.delete(key);
     }
-    if(!isOpen()||session!==opened)return;
+    if(onMain){if(!finishPreview(opened))return;}
+    else if(!isOpen()||session!==opened)return;
     if(!opened.error&&(!recommendation||recommendation.isCurrent()))return showResult(key,recommendation);
     draw();
   }

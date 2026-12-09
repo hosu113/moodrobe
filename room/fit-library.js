@@ -12,6 +12,7 @@ import {printReferences,verifyGarmentPrint,verifyOutfit} from './garment-print.j
 
 const angles=Object.keys(viewNames);
 const pending=new Map(), unsavedSheets=new Map(), archived=new WeakSet();
+export const fittingPreview=key=>pending.get(key)?.views;
 let database;
 // Pending reviews are private to the account's local archive. Never expose
 // them as saved looks to recommendations, comparisons, or diary exports.
@@ -273,15 +274,16 @@ export function uploadedFit(items,profile,state,archiveKey,snapshot){
 }
 // The promise covers both entry points in a tab. The Web Lock covers other tabs
 // and is held until the archive transaction commits.
-export function ensureFit({items,state,focusId,focusIds,existing={},replace={},upgrade=false,signal,onPhase}){
+export function ensureFit({items,state,focusId,focusIds,existing={},replace={},upgrade=false,signal,onPhase,onView}){
  state={...state,models:[...(state.models||[])],profile:{...state.profile}};
  const key=photoKey(items,state.profile);
  const shared=pending.get(key);
  if(shared){
   if(onPhase){shared.listeners.add(onPhase);onPhase(shared.phase);}
+  if(onView){shared.viewListeners.add(onView);for(const angle of Object.keys(shared.views))onView(angle);}
   return shared.task;
  }
- const job={listeners:new Set(onPhase?[onPhase]:[]),phase:'preparing'};
+ const job={listeners:new Set(onPhase?[onPhase]:[]),phase:'preparing',views:{},viewListeners:new Set(onView?[onView]:[])};
  const report=phase=>{
   job.phase=phase;
   for(const listener of job.listeners)listener(phase);
@@ -316,7 +318,13 @@ export function ensureFit({items,state,focusId,focusIds,existing={},replace={},u
   }
   // If cropping fails or the page reloads, retry with the saved original.
   report('processing');
-  const limits={issues:[]};
+  const publishView=(angle,photo)=>{
+   const source=current[angle]&&!needsReplace(angle,current)?current[angle]:photo;
+   if(job.views[angle]===source)return;
+   job.views[angle]=source;
+   for(const listener of [...job.viewListeners])listener(angle);
+  };
+  const limits={issues:[],onView:publishView};
   let check,printChecked=false;
   if(hasPrintReference&&(!current.front||needsReplace('front',current))){
    // Start the single print check as soon as the protected front is ready.
@@ -332,7 +340,7 @@ export function ensureFit({items,state,focusId,focusIds,existing={},replace={},u
    };
   }
   const [result,archivedItems]=await Promise.all([splitFitSheet(sheet,state,items,limits),Promise.all(items.map(archiveItem))]);
-  if(check)result.front=await check;
+  if(check){result.front=await check;publishView('front',result.front);}
   const record={...result,origins:{},capFit:{},printChecked,aiFit:true,at:Date.now(),names:items.map(i=>i.name),items:archivedItems};
  const fittedCap=sheet.origin==='wearer-edit'&&items.some(isBallCap);
  const studioHat=sheet.origin==='wearer-edit'&&!personalModel(state.profile)&&items.find(isStudioHat);

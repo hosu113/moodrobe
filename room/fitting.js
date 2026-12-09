@@ -283,13 +283,17 @@ export async function splitFitSheet({photo:sheet,screen,origin,eyeReference,only
    try{
     views[angle]=await registeredFitPhoto(photo||c.toDataURL('image/png'),state.profile,angle,state,items);
     if(realign&&angle==='front')limits.skipPrint=true;
-    continue;
    }catch{
     warn(angle,'원본과 위치가 달라 얼굴과 마스크 경계를 확인해 주세요.');
     realign?.();
    }
   }
-  views[angle]=realign||!photo?c.toDataURL('image/png'):photo;
+  views[angle]??=realign||!photo?c.toDataURL('image/png'):photo;
+  if(limits.onView){
+   limits.onView(angle,views[angle]);
+   // Let a visible tab paint the protected photograph before processing another view.
+   await new Promise(resolve=>setTimeout(resolve,0));
+  }
  }
  return views;
 }
