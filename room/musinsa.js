@@ -1,3 +1,4 @@
+export const minRecommendations=5, maxRecommendations=10;
 const detailBase='https://www.musinsa.com/products/';
 export function productLink(id){
  const key=String(id);

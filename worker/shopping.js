@@ -1,5 +1,5 @@
-import {listingProduct,searchKeywords,matchProducts,catalogProducts} from '../room/musinsa-match.js';
-import {productLink,photoProductId} from '../room/musinsa.js';
+import {listingProduct,searchKeywords,matchProducts,recommendations} from '../room/musinsa-match.js';
+import {productLink,photoProductId,minRecommendations} from '../room/musinsa.js';
 
 const json=(data,status=200)=>Response.json(data,{status,headers:{'Cache-Control':'private, no-store'}});
 export function parseSearch(html){
@@ -44,13 +44,16 @@ export async function shopRequest(req){
  if(!q||q.length>38||!term||term.length>38)return json({error:'검색어를 확인해 주세요.'},400);
  const cat=url.searchParams.get('cat'),gender=url.searchParams.get('gender');
  let listed=false;
+ const live=[];
  for(const keyword of searchKeywords(q,term,cat)){
   try{
    const list=await search(keyword);listed=true;
-   const products=matchProducts(list,q,term,cat,gender);
-   if(products.length)return json({products,source:'live'});
+   live.push(...list);
+   const products=matchProducts(live,q,term,cat,gender);
+   if(products.length>=minRecommendations)return json({products,source:'live'});
   }catch{continue;}
  }
- const products=catalogProducts(q,term,cat,gender);
- return json({products,source:products.length?'catalog':listed?'live':'unavailable'});
+ const result=recommendations(live,q,term,cat,gender);
+ if(!result.products.length&&listed)result.source='live';
+ return json(result);
 }

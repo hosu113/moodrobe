@@ -22,6 +22,7 @@ import {outfitNotes} from './outfit-notes.js';
 import {describeOutfit,scoreLook,conditions} from './styling.js';
 import {composeLocal,localPlan} from './local-fit.js';
 import {studioSelection} from './studio-wardrobe.js';
+import {deferDeckRefresh} from './shop-swipe-deck.js';
 import {createShelfTabs} from './shelf-tabs.js';
 import {createSchedulePrompt} from './schedule-prompt.js';
 import {photoProductId,isPlannerProduct,thumbnail} from './musinsa.js';
@@ -589,7 +590,8 @@ function combosDialog(selected,resume=false){
  updateCombos();
 }
 function refreshPlanner(){
- if(modal==='combos'&&$('#combo-result'))updateCombos();
+ const result=$('#combo-result');
+ if(modal==='combos'&&result&&!deferDeckRefresh(result,refreshPlanner))updateCombos();
 }
 async function searchPlanner(need,gender){
  need.status='loading';
@@ -1151,6 +1153,7 @@ function updateLocation(){
  $('#location-chip').innerHTML=icon('pin',16)+esc(weather.place)+'<i class="'+(weather.live?'':'offline')+'"></i>';
 }
 function render(){
+ if(page==='today'&&deferDeckRefresh($('#main .shopping-panel'),render))return;
  if(page==='today'&&schedulePrompt.composing){renderAfterComposition=true;return;}
  if(page!=='me')albumSelection=null;
  const strip=document.querySelector('.date-strip');if(strip)tabScroll=strip.scrollLeft;
