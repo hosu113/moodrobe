@@ -24,6 +24,7 @@ import {composeLocal,localPlan} from './local-fit.js';
 import {studioSelection} from './studio-wardrobe.js';
 import {deferDeckRefresh} from './shop-swipe-deck.js';
 import {createShelfTabs} from './shelf-tabs.js';
+import {createRubberDock} from './rubber-dock.js';
 import {createSchedulePrompt} from './schedule-prompt.js';
 import {photoProductId,isPlannerProduct,thumbnail} from './musinsa.js';
 import {pendingSearches,needsShoppingSearch,shoppingSearchVersion,useLocalWeather,shoppingPanel,shoppingSection,searchNeed,addProduct,shoppingPicks,toggleShoppingPick,shoppingTryOn,loadProductPhoto,retryProductImage} from './schedule-chat.js';
@@ -49,6 +50,7 @@ let modal=null, focusReturn=null, albumIndex=0, draftPics=[], draftCover='', fil
 let sequence=0, briefBusy=false, savedSnapshot=null;
 let pendingBrief=null,renderAfterComposition=false;
 const mountShelfTabs=createShelfTabs();
+const updateDock=createRubberDock($('.rubber-dock'),view=>{savedSnapshot=null;go(view);},dockSummary);
 const schedulePrompt=createSchedulePrompt({onCompositionEnd(){
  if(renderAfterComposition){renderAfterComposition=false;queueMicrotask(render);}
 }});
@@ -1155,6 +1157,11 @@ function profileView(){
 function updateLocation(){
  $('#location-chip').innerHTML=icon('pin',16)+esc(weather.place)+'<i class="'+(weather.live?'':'offline')+'"></i>';
 }
+function dockSummary(view){
+ if(view==='closet')return {title:'옷장',rows:[['내 옷장',items().length+'개'],['구매 후보',state.candidates.length+'개']]};
+ if(view==='me')return {title:'내 모델',rows:[['피팅 모델',state.models.find(model=>model.id===state.profile.modelId)?.name||'기본 모델'],['상의',state.profile.top],['신발',state.profile.shoe+' mm']]};
+ return {title:longDate(selectedDay)+' 착장',rows:worn().map(item=>[item.cat,item.name])};
+}
 function render(){
  if(page==='today'&&deferDeckRefresh($('#main .shopping-panel'),render))return;
  if(page==='today'&&schedulePrompt.composing){renderAfterComposition=true;return;}
@@ -1189,8 +1196,7 @@ function render(){
    return composeLocal(plan,ref);
   }:null);
  }
- $('nav #nav-count').textContent=items().length;
- for(const n of document.querySelectorAll('nav [data-nav]')){if(n.dataset.nav===(page==='candidates'?'closet':page))n.setAttribute('aria-current','page');else n.removeAttribute('aria-current');}
+ updateDock(page,items().length);
  updateLocation();
  const controls=$('#main .controls');
  if(controls)controls.scrollTop=controlsTop;

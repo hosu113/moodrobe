@@ -7,11 +7,20 @@
 <link rel="stylesheet" href="/room/room.css">
 <link rel="stylesheet" href="/room/moodrobe-upgrade.css">
 <link rel="stylesheet" href="/room/image-progress.css">
+<link rel="stylesheet" href="/room/rubber-dock.css">
 </head>
 <body>
 <header class="navbar">
 <a href="/" class="brand" aria-label="Moodrobe 홈"><svg viewBox="0 0 32 32" fill="none" aria-hidden="true"><path d="M13.6 7a2.5 2.5 0 1 1 3.7 2.2c-1.2.7-1.5 1.1-1.5 2.5v1.2l12 8.6a.9.9 0 0 1-.5 1.6H4.9a.9.9 0 0 1-.5-1.6l11.4-8.6" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 23h8v5h-8z" fill="#979aff"/></svg>Moodrobe</a>
-<nav class="navtabs" aria-label="주 메뉴"><button data-nav="today" aria-current="page">오늘</button><button data-nav="closet">옷장 <small id="nav-count"></small></button><button data-nav="me">나</button></nav>
+<nav class="navtabs rubber-dock" aria-label="주 메뉴">
+  <div class="dock-shell"><section id="dock-details" class="dock-details" aria-labelledby="dock-title" hidden><h2 id="dock-title"></h2><dl></dl></section></div>
+  <div class="dock-rail">
+    <span class="dock-pill" aria-hidden="true"></span>
+    <button type="button" data-nav="today" aria-current="page"><span class="dock-label"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4M17.6 6.4 19 5"/></svg>오늘</span></button>
+    <button type="button" data-nav="closet"><span class="dock-label"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 6a2 2 0 1 1 3 1.7l-1 .6v1.6L2.8 16a1 1 0 0 0 .6 1.8h17.2a1 1 0 0 0 .6-1.8L12 9.9"/></svg>옷장 <small id="nav-count"></small></span></button>
+    <button type="button" data-nav="me"><span class="dock-label"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c.6-3.7 3.4-6 7-6s6.4 2.3 7 6"/></svg>나</span></button>
+  </div>
+</nav>
 <div class="nav-tools">
 <button id="location-chip" class="place" data-action="location" aria-label="날씨 지역 설정"></button>
 <button type="button" class="settings-button" data-action="settings" aria-label="설정" aria-haspopup="dialog" aria-controls="drawer" title="설정">

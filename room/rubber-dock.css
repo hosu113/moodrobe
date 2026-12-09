@@ -1,0 +1,77 @@
+.navbar .rubber-dock {
+  --dock-paper: #272521;
+  --dock-ink: #f1eadd;
+  --dock-on-ink: #28231d;
+  --dock-pad: 4px;
+  isolation: isolate;
+  width: clamp(225px, 17.4vw, 270px);
+  height: clamp(39px, 2.7vw, 48px);
+  padding: var(--dock-pad);
+  background: transparent;
+  border: 0;
+  border-radius: 999px;
+}
+[data-theme="light"] .navbar .rubber-dock {
+  --dock-paper: #e9e5de;
+  --dock-ink: #342f29;
+  --dock-on-ink: #fcf8f0;
+}
+.dock-shell {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 100%;
+  height: 100%;
+  transform: translateX(calc(-50% + var(--dock-nudge, 0px)));
+  overflow: hidden;
+  border-radius: 24px;
+  background: var(--dock-paper);
+  box-shadow: 0 0 0 1px var(--line) inset, 0 8px 24px -18px #0009;
+}
+.dock-rail, .dock-ink {
+  display: grid;
+  grid-template-columns: 1fr 1.2fr .85fr;
+}
+.dock-rail {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  touch-action: pan-y;
+  user-select: none;
+  transform: translateX(var(--dock-nudge, 0px));
+}
+.navbar .dock-rail button, .dock-ink > span {
+  display: grid;
+  place-items: center;
+  min-width: 0;
+  padding: 0;
+  border-radius: 999px;
+  font: inherit;
+  font-weight: 700;
+  cursor: grab;
+}
+.navbar .rubber-dock .dock-rail button[aria-current="page"] {
+  background: var(--dock-ink);
+  color: var(--dock-on-ink);
+  box-shadow: none;
+}
+.navbar .rubber-dock.is-ready .dock-rail button {
+  background: transparent;
+  color: var(--soft);
+  box-shadow: none;
+}
+.rubber-dock.is-dragging .dock-rail button {cursor: grabbing}
+.navbar .dock-rail button:focus-visible {outline: 2px solid var(--accent); outline-offset: -2px}
+.dock-label {display: inline-flex; align-items: center; justify-content: center; gap: .35em; white-space: nowrap}
+.dock-label svg {width: 1.12em; height: 1.12em; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.7}
+.dock-label small {font-variant-numeric: tabular-nums}
+.dock-pill, .dock-ink {position: absolute; inset: 0; pointer-events: none; visibility: hidden}
+.is-ready .dock-pill, .is-ready .dock-ink {visibility: visible}
+.dock-pill {inset: 0 auto auto 0; background: var(--dock-ink); border-radius: 999px; z-index: -1}
+.dock-ink {color: var(--dock-on-ink)}
+.dock-details {position: absolute; top: var(--dock-bar); left: 50%; transform: translateX(-50%); width: var(--dock-panel-width); padding: 12px 18px 16px; text-align: left}
+.dock-details h2 {margin: 0 0 8px; color: var(--white); font-size: 1.03rem}
+.dock-details dl {margin: 0}
+.dock-details dl > div {display: grid; grid-template-columns: max-content 1fr; gap: 12px; padding: 5px 0; border-top: 1px solid var(--line); line-height: 1.35}
+.dock-details dt {color: var(--soft)}
+.dock-details dd {margin: 0; color: var(--white); text-align: right; overflow-wrap: anywhere}
