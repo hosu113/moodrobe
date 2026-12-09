@@ -495,7 +495,8 @@ let comboResults=[];
 let exampleCategory='', comboBasis='', comboGender='';
 const pickedExamples=new Map();
 const exampleLimits=new Map();
-let manualSelection=null;
+// An empty map means no wardrobe items selected. Only the Auto button opts into ranking.
+let manualSelection=new Map();
 let offeredExamples=[], fittingLooks=[];
 const reviewUI=fitReviewUI({state,dialog,directionInfo,finish(key,record){
  fitErrors.delete(key);
@@ -515,7 +516,7 @@ function resetComboChoices(){
  exampleCategory='';
  pickedExamples.clear();
  exampleLimits.clear();
- manualSelection=null;
+ manualSelection=new Map();
 }
 function combosDialog(selected,resume=false){
  if(!resume)resetComboChoices();
@@ -587,7 +588,7 @@ function wardrobePicker(wardrobe,candidate){
    group('등록한 내 옷',choices.filter(i=>owned.has(i.id)))+group('기본 옷장',choices.filter(i=>!owned.has(i.id)))+'</div>'+
    '<figure class="fixed-thumb garment-preview" hidden><img hidden alt=""><figcaption></figcaption></figure></div></details>';
  }).join('');
- return '<section class="combo-picker"><div class="example-heading"><h2>내 옷에서 선택</h2>'+mk('auto-combos','자동 조합으로 돌아가기','자동 조합','btn')+'</div><div class="combo-slots">'+fields+'</div></section>';
+ return '<section class="combo-picker"><div class="example-heading"><h2>내 옷에서 선택</h2>'+mk('auto-combos','자동 조합','자동 조합','btn')+'</div><div class="combo-slots">'+fields+'</div></section>';
 }
 function updateCombos(){
  const useCandidate=!$('#combo-candidate-field').hidden;
