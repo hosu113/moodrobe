@@ -1,5 +1,6 @@
 import {fitReviewUI,reviewList} from './fit-review.js';
-import {accountKey,canUsePaidAI,signOutPath} from './account.js';
+import {accountKey,canUsePaidAI,signOutPath,wardrobeAccount} from './account.js';
+import {createWardrobeSync} from './wardrobe-sync.js';
 import {paintPortraits,portraitImage,portraitSource,personalReference,setPortraitCatalog} from './portrait.js';
 import {modelEditorForm,mountModelEditor} from './model-editor.js';
 import {modelModePicker,mountModelModes} from './model-mode.js';
@@ -15,7 +16,7 @@ import {styledLooks} from './mood-looks.js';
 import {createComparison} from './compare.js';
 import {activities,otherActivity,activityTextLimit,makePlan,planLabel,scorePlan} from './day-plan.js';
 import {$,escapeHTML as esc,icon,dayKey,dateAt,weekday,longDate,categories,moods,events,viewNames,looksFor,hairChoices,defaultProfile,thermalOffset,findPreset,signature,notify,swatch,normalizeSrc} from './common.js';
-import {state,load,persist,getDay,readDay,registrationDraft} from './store.js';
+import {state,load,persist as persistLocal,getDay,readDay,registrationDraft} from './store.js';
 import {outfitNotes} from './outfit-notes.js';
 import {describeOutfit,scoreLook,conditions} from './styling.js';
 import {composeLocal,localPlan} from './local-fit.js';
@@ -27,7 +28,7 @@ import {weather,regions,briefWeather,season,startWeather,refreshWeather} from '.
 import {getViews,selectedFitViews,fittedStudio,stockModel,photoKey,imageUpload,referenceSheet,personalModel,modelPhoto,appearanceOf} from './fitting.js';
 import {printReferences} from './garment-print.js';
 
-import {pendingReview,uploadedFit,completeFit,deleteFits,forgetFits,ensureFit,earlierFitView,fitPieces,fitProfile,loadFitLibrary,needsGarmentFit,reusableOutfit,savedFits} from './fit-library.js';
+import {storeSyncedFit,fitArchiveReady,pendingReview,uploadedFit,completeFit,deleteFits,forgetFits,ensureFit,earlierFitView,fitPieces,fitProfile,loadFitLibrary,needsGarmentFit,reusableOutfit,savedFits} from './fit-library.js';
 
 const today=dayKey(new Date()), orderedViews=Object.keys(viewNames);
 const pageFromHash=()=>({'#closet':'closet','#candidates':'candidates','#me':'me'}[location.hash]||'today');
@@ -682,7 +683,7 @@ function speedOption(){
 }
 function fittingStatus(list,busy,error,canGenerate){
  const title=busy?'앞·옆·뒤 사진 생성 중':error?'착장 사진을 만들지 못했어요':'저장된 착장이 없어요';
- const note=busy?'':error||(canGenerate?'브라우저 저장 · 생성·무늬 검사에 크레딧 사용':'AI 피팅은 소유자만 가능해요.');
+ const note=busy?'':error||(canGenerate?'계정에 저장 · 생성·무늬 검사에 크레딧 사용':'AI 피팅은 소유자만 가능해요.');
  const action=error?'AI 피팅 다시 시도':'이 옷으로 AI 피팅 만들기';
  const products=list.filter(i=>coverPhoto(i)).map(i=>'<img src="'+esc(coverPhoto(i))+'" alt="'+esc(i.name)+'">').join('');
  const button=busy||!canGenerate?'':mk('generate',action,action,'btn primary');
@@ -825,6 +826,44 @@ function gridContents(){
  const adding=page==='candidates'?'구매 후보 추가':'옷 추가';
  return '<div class="grid">'+mk('add',adding,icon('plus',24)+adding,'add-tile')+list.map(product).join('')+'</div>'+(!list.length?'<p class="empty">'+(page==='candidates'&&!state.candidates.length?'상품 사진을 추가해 보세요.':'조건에 맞는 옷이 없어요.')+'</p>':'');
 }
+const syncLabels={pending:'동기화 대기 중',syncing:'계정 동기화 중',synced:'동기화 완료',auth:'다시 로그인해 주세요',retry:'동기화 재시도',large:'사진 용량 확인',local:'기기 저장 공간 확인',conflict:'다른 PC의 변경을 반영했어요'};
+let syncStatus='pending';
+function showSyncStatus(value){
+ syncStatus=value;
+ const button=$('#wardrobe-sync');
+ if(!button)return;
+ button.disabled=value==='syncing';
+ button.dataset.status=value;
+ button.querySelector('span').textContent=syncLabels[value];
+}
+function persist(){
+ wardrobeSync.schedule();
+ return persistLocal();
+}
+const wardrobeSync=createWardrobeSync({state,account:wardrobeAccount,persist:persistLocal,status:showSyncStatus,
+ archive:storeSyncedFit,canDeletePhoto:()=>fitArchiveReady,
+ refresh(changes){
+  const removed=changes.filter(r=>r.section==='photos'&&!r.value).map(r=>r.key);
+  if(removed.length){
+   forgetFits(state,removed);
+   if(modal==='fit-photo'&&removed.includes($('#drawer [data-action="view-fit"]')?.dataset.id))closeDialog();
+  }
+  if(changes.some(r=>r.section==='settings'&&r.key==='appearance'))applyTheme();
+  if(changes.some(r=>r.section==='settings'&&r.key==='location')){
+   weather.place=state.location;
+   void refreshWeather(state.location,state.autoLocation,weatherChanged);
+  }
+  if(changes.some(r=>r.section==='models'&&r.key===state.profile.modelId&&!r.value))selectModel(null);
+  if(savedSnapshot)savedSnapshot=[...state.saved,...Object.values(state.history)].find(r=>r.id===savedSnapshot.id)||null;
+  repairIds();
+  if(day().automatic&&!day().ids.length&&!day().archiveKey)suggest();
+  render();
+  if(modal==='combos'&&$('#combo-result'))combosDialog(comboBasis,true);
+ }
+});
+function applyTheme(){
+ if(state.appearance)window.dispatchEvent(new CustomEvent('moodrobe-theme',{detail:state.appearance}));
+}
 function closetView(){
  const shelves=[['closet','내 옷장'],['candidates','구매 후보']];
  const tabs='<div class="shelf-tabs" aria-label="옷장 구분">'+shelves.map(([route,label])=>'<button type="button" data-nav="'+route+'" aria-pressed="'+(page===route)+'">'+label+'</button>').join('')+'</div>';
@@ -955,6 +994,11 @@ function render(){
  const controlsTop=$('#main .controls')?.scrollTop||0;
  const focusedEvent=focused?.dataset.action==='event'?focused.dataset.value:null;
  $('#main').innerHTML=page==='today'?todayView():['closet','candidates'].includes(page)?closetView():profileView();
+ const entry=$('#main .planner-entry');
+ if(entry&&wardrobeAccount){
+  entry.insertAdjacentHTML('beforeend',mk('sync-wardrobe','옷장 동기화',icon('cloud',16)+'<span aria-live="polite"></span>','wardrobe-sync','id="wardrobe-sync" title="옷장, 모델 사진, 피팅 결과, 기록과 설정을 계정에 동기화"'));
+  showSyncStatus(syncStatus);
+ }
  migrateActiveModel();paintPortraits($('#main'));paintGarmentDetails($('#main'));
  let figure=$('#main .body-display');
  if(prior&&figure&&prior.dataset.source===figure.dataset.source&&prior.dataset.previewKey===figure.dataset.previewKey){
@@ -1053,13 +1097,14 @@ function settingsDialog(){
  const theme='<fieldset class="theme-options"><legend>화면 테마</legend><div>'+options.join('')+'</div></fieldset>';
  const account='<div class="settings-account"><dl><dt>현재 계정</dt><dd>'+(canUsePaidAI?'소유자':'일반 회원')+
   '</dd></dl><a class="btn settings-signout" href="'+signOutPath+'" target="_top">로그아웃</a></div>';
- dialog('settings','설정',theme+speedOption()+account);
+ const sync=wardrobeAccount?'<p class="muted">옷장, 모델 사진, AI 피팅, 코디 기록과 설정을 같은 계정의 모든 PC에서 동기화해요.</p>':'';
+ dialog('settings','설정',theme+speedOption()+sync+account);
 }
 function locationDialog(){
  const d=day().manualWeather||{};dialog('location','지역 및 날씨','<form id="loc-form"><label class="field">지역<select name="city"><option value="auto" '+(state.autoLocation?'selected':'')+'>현재 위치 사용</option>'+Object.keys(regions).map(c=>'<option '+(!state.autoLocation&&state.location===c?'selected':'')+'>'+c+'</option>').join('')+'</select></label><label class="row"><input type="checkbox" name="manual" '+(day().manualWeather?'checked':'')+'> 선택한 날짜의 날씨 직접 설정</label><div class="form-grid">'+fields('체감 기온 (°C)','<input type="number" name="feel" min="-55" max="60" value="'+esc(d.feel??weatherNow().feel??8)+'">')+fields('습도 (%)','<input type="number" name="humidity" min="0" max="100" value="'+esc(d.humidity??weatherNow().humidity??50)+'">')+fields('날씨','<select name="label">'+opt(['맑음','구름 조금','흐림','비','눈'],d.label||weatherNow().label)+'</select>')+'</div></form>',footerClose()+'<button class="btn primary" form="loc-form">적용</button>');
 }
 function photoDialog(){
- dialog('photos','착장 사진 등록','<p class="muted">방향별 전신 사진 · 이 기기에 저장</p>'+orderedViews.map(a=>'<label class="field">'+viewNames[a]+'모습<input type="file" data-import-angle="'+a+'" accept="image/jpeg,image/webp,image/png"></label>').join('')+mk('ref-sheet','참고 시트 저장',icon('download')+'참고 시트 저장','btn')+'<p class="error" id="form-error"></p>',footerClose());
+ dialog('photos','착장 사진 등록','<p class="muted">방향별 전신 사진 · 계정에 동기화</p>'+orderedViews.map(a=>'<label class="field">'+viewNames[a]+'모습<input type="file" data-import-angle="'+a+'" accept="image/jpeg,image/webp,image/png"></label>').join('')+mk('ref-sheet','참고 시트 저장',icon('download')+'참고 시트 저장','btn')+'<p class="error" id="form-error"></p>',footerClose());
 }
 let finishModel;
 function modelDialog(model,showDirections=false){
@@ -1210,6 +1255,7 @@ async function act(b){
  case 'date':return setDate(value);
  case 'mood':return setMood(value);
  case 'open-day-plan':go('today');return planDialog();
+ case 'sync-wardrobe':return wardrobeSync.run();
  case 'combos':return combosDialog();
  case 'candidate-combos':return combosDialog(detailId);
  case 'register-candidate':go('candidates');return addForm();
@@ -1386,6 +1432,7 @@ document.addEventListener('input',e=>{const el=e.target;if(el.form?.id==='item-f
  if(el.dataset.slider==='profile'&&['height','weight'].includes(el.dataset.field))paintModel($('.profile-stage .body-display'),previewProfile({...state.profile,[el.dataset.field]:Number(el.value)}));});
 document.addEventListener('change',async e=>{
  const el=e.target;try{
+ if(el.name==='appearance'){state.appearance=el.value;persist();return;}
  if(el.matches('[data-fit-speed]')){
   state.fastFit=el.checked;
   document.querySelectorAll('[data-fit-speed]').forEach(input=>{input.checked=state.fastFit;});
@@ -1513,10 +1560,20 @@ async function init(){
  catalog=rows.map(i=>{const dir='/room/closet/';return {...i,img:dir+i.img,coverId:i.id+'-front',photos:[{id:i.id+'-front',role:'정면',src:dir+i.img},{id:i.id+'-detail',role:i.detailRole||'디테일',src:dir+i.detail}]};});
  stockItems=new Map(catalog.map(i=>[i.id,i]));
  setPortraitCatalog(stockItems);
+ state.appearance??=document.documentElement.dataset.theme||'dark';
+ applyTheme();
  await loadFitLibrary(state);
  migrateGarmentSlots();
  for(const i of state.userItems){i.photos=i.photos?.length?i.photos:[{id:i.id+'-front',src:i.img,role:'정면'}];}
  weather.place=state.location;startWeather(today);getDay(today);repairIds();if(day().automatic||(!day().ids.length&&!day().archiveKey))suggest();render();
+ if(wardrobeAccount){
+  const refresh=()=>{if(!document.hidden&&!['item','detail','model','fit-review'].includes(modal))void wardrobeSync.run()};
+  window.addEventListener('online',refresh);
+  window.addEventListener('focus',refresh);
+  document.addEventListener('visibilitychange',refresh);
+  setInterval(refresh,60000);
+  void wardrobeSync.run();
+ }
  void refreshWeather(state.location,state.autoLocation,weatherChanged);
  fetch('/api/status',{cache:'no-store'}).then(r=>r.json()).then(d=>apiReady=d.configured===true).catch(()=>false);
 }

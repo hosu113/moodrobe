@@ -1,4 +1,5 @@
 import * as naverAuth from './naver.js';
+import * as wardrobeApi from './wardrobe.js';
 const loginPage = /* LOGIN_HTML */ "";
 const page = /* STUDIO_HTML */ "";
 const roomAssets = /* ROOM_ASSETS */ {};
@@ -200,8 +201,7 @@ async function identity(req, env) {
  const subject=await naverAuth.subject(req,env);
  return subject?{id:subject,provider:'naver',owner:false}:null;
 }
-async function storageScope(user) {
- if(user.owner)return 'owner';
+async function wardrobeAccount(user) {
  const bytes=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(user.provider+':'+user.id));
  return Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('');
 }
@@ -258,7 +258,11 @@ export default {async fetch(req,env){
  }
  if(req.method==='GET'&&Object.hasOwn(designPages,path))return html(designPages[path],req.method);
  if(path==='/api/status'&&req.method==='GET')return json({configured:user.owner&&Boolean(env.OPENAI_API_KEY),role:user.owner?'owner':'member'});
- if(path==='/api/session'&&req.method==='GET')return json({scope:await storageScope(user),provider:user.provider});
+ if(path==='/api/session'&&req.method==='GET'){
+  const wardrobeId=await wardrobeAccount(user);
+  return json({scope:user.owner?'owner':wardrobeId,provider:user.provider,wardrobeId});
+ }
+ if(path==='/api/wardrobe')return wardrobeApi.wardrobe(req,env.WARDROBE,await wardrobeAccount(user),bounded);
  if(!['/api/try-on','/api/fit-print','/api/advice','/api/garment','/api/model-portrait'].includes(path))return error('페이지를 찾을 수 없어요.',404);
  if(req.method!=='POST')return error('POST 요청을 사용해 주세요.',405);
  if(req.headers.get('origin')!==url.origin)return error('사이트에서 요청해 주세요.',403);

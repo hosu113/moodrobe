@@ -155,6 +155,12 @@ export async function deleteFits(state,selection){
  else{await Promise.allSettled(keys.map(k=>pending.get(k)));await remove();}
  return keys;
 }
+export let fitArchiveReady=false;
+export async function storeSyncedFit(key,record){
+ if(!fitArchiveReady)return; // store.js includes unarchived photos in its local snapshot.
+ await write(['views'],tx=>tx.objectStore('views').put(record||{deleted:true,at:Date.now()},key));
+ if(record)archived.add(record);
+}
 export async function loadFitLibrary(state){
  // Previously the comparison screen saved a candidate under the pair's key.
  const originals=Object.entries(state.photos);
@@ -186,6 +192,7 @@ export async function loadFitLibrary(state){
     cursor.continue();
    };
   });
+  fitArchiveReady=true;
   // Import old paid results without duplicating their photos in future wardrobe saves.
   const old=Object.entries(state.photos).filter(([key,r])=>!key.startsWith('compare::')&&!isArchived(r)&&generated(r)&&completeFit(r));
   if(old.length){

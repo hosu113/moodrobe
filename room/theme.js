@@ -14,6 +14,10 @@
     apply(event.target.value);
     try { localStorage.setItem(key, event.target.value); } catch {}
   });
+  window.addEventListener('moodrobe-theme', event => {
+    apply(event.detail);
+    try { localStorage.setItem(key, event.detail); } catch {}
+  });
   window.addEventListener('storage', event => {
     if (event.key === key || event.key === null) apply(event.newValue);
   });

@@ -18,7 +18,8 @@ async function loadSession() {
   document.body.replaceChildren(message);
   throw Error('로그인 정보를 확인할 수 없어요.');
 }
-const {scope,provider} = await loadSession();
+const {scope,provider,wardrobeId} = await loadSession();
+export const wardrobeAccount=scope==='preview'?null:wardrobeId;
 export const canUsePaidAI = scope === 'owner';
 export const signOutPath = provider === 'naver'
   ? '/auth/signout' : '/signout-with-chatgpt?return_to=%2F';
@@ -36,7 +37,8 @@ if (scope !== 'preview' && typeof window !== 'undefined') {
     if (document.hidden) return conceal();
     try {
       const response = await fetch('/api/session', {cache:'no-store'});
-      if (response.ok && (await response.json()).scope === scope) {
+      const session=response.ok?await response.json():null;
+      if (session?.scope === scope && session.wardrobeId===wardrobeAccount) {
         if (!document.hidden) document.documentElement.style.visibility = '';
         return;
       }
