@@ -1,4 +1,5 @@
 {
   "project_id": "appgprj_6b06474028c881918e43ffa7dd8884e1",
-  "r2": "WARDROBE"
+  "r2": "WARDROBE",
+  "capabilities": ["mcp"]
 }

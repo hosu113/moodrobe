@@ -240,6 +240,7 @@ export default {async fetch(req,env,ctx){
  if(path.startsWith('/api/pc-device/'))return pcJobs.handle(req,env,null,bounded,projectPhotos.completeImage);
  if(read && (path==='/'||path==='/index.html'))return html(homePage,req.method);
  const user=await identity(req,env);
+ if(path==='/mcp')return pcJobs.handleWorkMcp(req,env,user?.owner?await wardrobeAccount(user):null,bounded,projectPhotos.completeImage);
  if(path.startsWith('/api/pc-jobs/'))return pcJobs.handle(req,env,user?.owner?await wardrobeAccount(user):null,bounded,projectPhotos.completeImage);
  if(path.startsWith('/api/project-photos/')){
   return projectPhotos.handle(req,env.WARDROBE,user?.owner?await wardrobeAccount(user):null,bounded);
@@ -260,7 +261,7 @@ export default {async fetch(req,env,ctx){
   }
   const ownerPage=page.replace('<html lang="ko"','<html data-personal-studio="hosted" lang="ko"')
    .replace('</head>','<link rel="stylesheet" href="/room/personal-studio.css"></head>')
-   .replace('<div class="nav-tools">','<div class="nav-tools"><span class="subtle">ChatGPT Work · v141</span>');
+   .replace('<div class="nav-tools">','<div class="nav-tools"><span class="subtle">ChatGPT Work · v142</span>');
   const response=html(ownerPage,req.method);
   if(user.provider==='sites' && req.headers.get('cookie')?.includes('__Host-moodrobe-naver='))
    response.headers.append('Set-Cookie','__Host-moodrobe-naver=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0');
@@ -288,7 +289,7 @@ export default {async fetch(req,env,ctx){
   return html(designTemplate.replace('__EDITION__',edition).replace('__TITLE__',title),req.method);
  }
  if(req.method==='GET'&&Object.hasOwn(designPages,path))return html(designPages[path],req.method);
- if(path==='/api/status'&&req.method==='GET')return json({configured:Boolean(user.owner&&env.MOODROBE_DEVICE_SHA256),imageProvider:user.owner?'chatgpt-work':null,role:user.owner?'owner':'member'});
+ if(path==='/api/status'&&req.method==='GET')return json({configured:Boolean(user.owner&&(env.MOODROBE_DEVICE_SHA256||pcJobs.workChatUrl(env))),imageProvider:user.owner?'chatgpt-work':null,role:user.owner?'owner':'member'});
  if(path==='/api/session'&&req.method==='GET'){
   if(user.owner && env.WARDROBE && ctx)ctx.waitUntil(projectPhotos.removeExpired(env.WARDROBE));
   if(user.owner && env.WARDROBE && ctx)ctx.waitUntil(pcJobs.cleanup(env.WARDROBE));
@@ -303,11 +304,12 @@ export default {async fetch(req,env,ctx){
  if(!user.owner)return error('유료 AI는 사이트 소유자만 사용할 수 있어요.',403);
  const prepare=path==='/api/try-on'?tryOn:path==='/api/model-portrait'?modelPortrait:null;
  if(req.headers.get('X-Moodrobe-Workspace')==='personal-pc'){
-  if(!env.MOODROBE_DEVICE_SHA256||!env.WARDROBE)return error('개인 PC 연결을 확인해 주세요.',503);
+  const chat=pcJobs.workChatUrl(env);
+  if(!(env.MOODROBE_DEVICE_SHA256||chat)||!env.WARDROBE)return error('무드로브 Work 연결을 확인해 주세요.',503);
   try{
    const owner=await wardrobeAccount(user),kind=path.slice(5);
    // Installed PC workers already handle schema-driven vision checks as fit-print jobs.
-   const enqueue=(form,rules)=>pcJobs.create(env.WARDROBE,owner,kind==='fit-outfit'?'fit-print':kind,form,rules);
+   const enqueue=(form,rules)=>pcJobs.create(env.WARDROBE,owner,kind==='fit-outfit'?'fit-print':kind,form,rules,chat);
    if(prepare)return await prepare(req,env,(_request,_env,body)=>enqueue(body));
    const task={'advice':advice,'garment':garment,'fit-print':verifyPrint,'fit-outfit':verifyOutfit}[kind];
    return await task(req,env,enqueue);

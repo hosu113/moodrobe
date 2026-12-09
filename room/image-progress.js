@@ -107,7 +107,7 @@ if (globalThis.customElements && !customElements.get('moodrobe-image-progress'))
         track.style.transform = 'scale(' + scale + ')';
         const offline = !done && job.phase === 'offline';
         const waiting = !done && ['queued','work-setup'].includes(job.phase);
-        const text = done ? '이미지 생성 완료' : job.phase === 'work-setup' ? '이 PC의 ChatGPT Work에서 무드로브 예약 작업을 시작해 주세요.' : waiting ? 'ChatGPT Work에서 요청을 받을 차례예요.' : offline ? '연결된 PC가 오프라인이에요. 켜면 생성을 이어갑니다.' : '이미지 생성중';
+        const text = done ? '이미지 생성 완료' : waiting ? 'Work에서 이미지 요청을 기다리고 있어요.' : offline ? '연결된 PC가 오프라인이에요. 켜면 생성을 이어갑니다.' : '이미지 생성중';
         if (status.textContent !== text) status.textContent = text;
         status.classList.toggle('is-visible', offline || waiting);
         const stationary = done || offline || waiting;

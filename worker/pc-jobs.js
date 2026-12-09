@@ -1,5 +1,6 @@
 // The device credential belongs only to Moodrobe. ChatGPT sign-in stays on the owner's PC.
 import {validPhoto,validSchedule} from './stylist.js';
+import {serveWorkTools} from './work-tools.js';
 const prefix='personal-pc/v1/';
 const ttl=2*60*60*1000;
 const queueFor=kind=>['try-on','model-portrait'].includes(kind)?'image':'analysis';
@@ -28,13 +29,17 @@ export function textForm(body) {
  form.set('schema',JSON.stringify(body.text.format.schema));
  return form;
 }
-export async function create(bucket, owner, kind, form, constraints) {
+export function workChatUrl(env) {
+ const url=env.MOODROBE_WORK_CHAT_URL||'';
+ return /^https:\/\/chatgpt\.com\/c\/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/.test(url)?url:null;
+}
+export async function create(bucket, owner, kind, form, constraints, chat) {
  const id=Date.now()+'-'+crypto.randomUUID(), packet=new Response(form);
  // Advice IDs can be long; keep the allowlist out of R2's size-limited custom metadata.
  if(constraints)await bucket.put(key('rules',id),JSON.stringify(constraints));
- try{await bucket.put(key('pending',id),await packet.arrayBuffer(),{httpMetadata:{contentType:packet.headers.get('content-type')},customMetadata:{owner,kind}});}
+ try{await bucket.put(key('pending',id),await packet.arrayBuffer(),{httpMetadata:{contentType:packet.headers.get('content-type')},customMetadata:{owner,kind,...(chat?{runner:'work-chat'}:{})}});}
  catch(e){if(constraints)await bucket.delete(key('rules',id));throw e;}
- return json({id,expiresAt:Number(id.slice(0,13))+ttl},201);
+ return json({id,expiresAt:Number(id.slice(0,13))+ttl,...(chat?{chatUrl:chat}:{})},201);
 }
 async function authenticated(req,digest) {
  const token=req.headers.get('X-Moodrobe-Device')||'';
@@ -56,7 +61,7 @@ async function next(bucket,lane,ready) {
    if(!fresh(id)){await purge(bucket,id);continue;}
    if(await bucket.head(key('result',id))){await bucket.delete(obj.key);continue;}
    const meta=obj.customMetadata||(await bucket.head(obj.key))?.customMetadata;
-   if(!meta||queueFor(meta.kind)!==lane)continue;
+   if(!meta||meta.runner==='work-chat'||queueFor(meta.kind)!==lane)continue;
    const lease=await bucket.head(key('lease',id));
    if(lease?.customMetadata?.lane===lane)return json({id});
    if(lease){
@@ -121,6 +126,10 @@ export async function handle(req,env,owner,bounded,completeImage){
   const job=await bucket.head(key('pending',id)),result=await bucket.get(key('result',id));
   if((result||job)?.customMetadata.owner!==owner)return missing();
   if(!result){
+   if(job.customMetadata.runner==='work-chat'){
+    const lease=await bucket.head(key('lease',id));
+    return json({status:lease?.customMetadata?.started==='true'?'working':'queued',chatUrl:workChatUrl(env)},202);
+   }
    const [lease,beat]=await Promise.all([bucket.head(key('lease',id)),bucket.head(prefix+'device-online/'+queueFor(job.customMetadata.kind))]);
    const online=Number(beat?.customMetadata.at)>Date.now()-150000;
    return json({status:lease?.customMetadata?.started==='true'?'working':!online?'offline':beat.customMetadata.ready==='yes'?'queued':'work-setup'},202);
@@ -161,4 +170,54 @@ export async function handle(req,env,owner,bounded,completeImage){
   }
  }else return missing();
  return new Response(null,{status:204,headers:privateHeaders});
+}
+
+export async function handleWorkMcp(req,env,owner,bounded,completeImage){
+ return serveWorkTools(req,bounded,async(name,args)=>{
+  const id=args.job_id,bucket=env.WARDROBE;
+  const unavailable=()=>{throw Error('요청을 찾을 수 없거나 만료됐어요.');};
+  if(!owner||!bucket||!fresh(id))return unavailable();
+  const reading=name==='read_request'||name==='read_reference';
+  const job=await (reading?bucket.get(key('pending',id)):bucket.head(key('pending',id)));
+  if(!job){
+   const saved=await bucket.head(key('result',id));
+   if(!reading&&saved?.customMetadata.owner===owner&&saved.customMetadata.runner==='work-chat')return '이미 전달됐어요.';
+   return unavailable();
+  }
+  if(job.customMetadata.owner!==owner||job.customMetadata.runner!=='work-chat')return unavailable();
+  const image=queueFor(job.customMetadata.kind)==='image';
+  if(reading){
+   const form=await new Response(job.body,{headers:{'Content-Type':job.httpMetadata.contentType}}).formData();
+   const refs=form.getAll('image[]'),mask=form.get('mask');
+   if(name==='read_reference'){
+    const file=args.index===0?mask:refs[args.index-1];
+    if(!(file instanceof Blob))throw Error('해당 참고 사진이 없어요.');
+    const bytes=new Uint8Array(await file.arrayBuffer());
+    const chunks=[];
+    for(let i=0;i<bytes.length;i+=24576)chunks.push(String.fromCharCode(...bytes.subarray(i,i+24576)));
+    return [{type:'image',mimeType:file.type,data:btoa(chunks.join(''))}];
+   }
+   await bucket.put(key('lease',id),'',{onlyIf:once(),customMetadata:{lane:'work-chat',started:'true'}});
+   return {kind:job.customMetadata.kind,model:'GPT-6.2 Astra',effort:image?'High':'Extra High',prompt:form.get('prompt'),
+    reference_count:refs.length,has_mask:Boolean(mask),size:form.get('size'),schema:image?null:JSON.parse(form.get('schema'))};
+  }
+  if(name==='save_analysis'&&!image){
+   const rules=await bucket.get(key('rules',id));
+   const data=args.analysis,body=JSON.stringify(data);
+   if(!body||new TextEncoder().encode(body).length>32768||!validText(job.customMetadata.kind,data,rules?await new Response(rules.body).json():null))throw Error('요청된 분석 형식과 값을 확인해 주세요.');
+   await finish(bucket,id,job,'ready',body,'application/json');
+  }else if(name==='save_image'&&image){
+   const file=args.image;
+   if(!file?.file_id)throw Error('완성된 이미지 파일을 선택해 주세요.');
+   const url=new URL(file.download_url);
+   if(url.protocol!=='https:'||url.username||url.password||url.port||!(url.hostname.endsWith('.oaiusercontent.com')||url.hostname==='files.openai.com'||(url.hostname==='chatgpt.com'&&url.pathname.startsWith('/backend-api/estuary/content'))))throw Error('ChatGPT에서 생성한 이미지 파일을 전달해 주세요.');
+   const res=await fetch(url.href,{redirect:'error',signal:AbortSignal.timeout(30000)});
+   if(!res.ok)throw Error('완성 파일을 다시 선택해 주세요.');
+   const bytes=await(await bounded(res,24*1024*1024)).arrayBuffer();
+   const type=['image/png','image/jpeg','image/webp'].find(mime=>completeImage(bytes,mime));
+   if(!type)throw Error('완성된 PNG, JPG 또는 WebP 파일이 필요해요.');
+   await finish(bucket,id,job,'ready',bytes,type);
+  }else throw Error('이 요청과 결과의 종류가 달라요.');
+  return '무드로브에 전달했어요.';
+ });
 }
