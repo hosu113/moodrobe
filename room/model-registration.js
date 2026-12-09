@@ -1,3 +1,4 @@
+import {createImageProgress} from './image-progress.js';
 import {requestGeneration} from './generation.js';
 import {escapeHTML as esc} from './common.js';
 import {appearanceOf,imageUpload,splitModelPortrait} from './fitting.js';
@@ -29,12 +30,12 @@ export function registrationForm(model){
   '<details class="model-directions" data-import-views><summary>이미 생성한 사진 불러오기</summary>'+
   angles.map(a=>'<label class="field">'+direction[a]+' 생성 결과<input type="file" data-result="'+a+'" accept="image/png,image/webp,image/jpeg"></label>').join('')+
   '<button class="btn" type="button" data-read-views disabled>세 장 불러오기</button></details>'+
-  '<p class="model-progress" data-generation-status role="status" aria-live="polite"></p>'+
+  '<div class="model-progress" data-generation-status aria-live="polite"></div>'+
   '<div class="registration-views" data-generated hidden></div>'+
   '<button class="btn" type="button" data-regenerate hidden>다시 생성</button><p class="error" id="form-error" role="alert"></p></form>';
 }
 
-export async function requestPortrait(references,wearMask,signal,onlyAngles){
+export async function requestPortrait(references,wearMask,signal,onlyAngles,onPhase){
  const data=new FormData();
  data.set('wearMask',String(wearMask));
  for(const angle of angles.filter(a=>references[a])){
@@ -44,10 +45,11 @@ export async function requestPortrait(references,wearMask,signal,onlyAngles){
  }
  const source=await portraitReference(references.front).catch(()=>null);
  if(source?.blob)data.set('faceDetail',source.blob,'front-detail.png');
- const response=await requestGeneration('/api/model-portrait',data,signal);
+ const response=await requestGeneration('/api/model-portrait',data,signal,onPhase);
  const result=await response.json().catch(()=>({}));
  if(!response.ok)throw Error(result.error||'모델을 생성하지 못했어요. 다시 시도해 주세요.');
  if(typeof result.photo!=='string'||!/^data:image\/(?:webp|png|jpeg);base64,/.test(result.photo))throw Error('생성된 사진을 받지 못했어요. 다시 시도해 주세요.');
+ onPhase?.('processing');
  return splitModelPortrait(result.photo,source,onlyAngles);
 }
 
@@ -147,7 +149,8 @@ export function mountRegistration(form,model,profile,draftTarget){
  }
  async function generate(){
   if(controller||checking||!active())return;
-  const request=new AbortController();controller=request;error.textContent='';update();
+  const request=new AbortController(),progress=createImageProgress();controller=request;error.textContent='';update();
+  status.innerHTML=progress.markup;
   try{
    const inputs={...references};
    for(const angle of angles){
@@ -161,8 +164,7 @@ export function mountRegistration(form,model,profile,draftTarget){
    }
    if(!inputs.front)throw Error('정면 전신 사진을 선택해 주세요.');
    if(!active()||request.signal.aborted)return;
-   status.textContent='같은 옷과 자세로 정면·옆면·뒷면을 생성하고 있어요…';
-   const result=await requestPortrait(inputs,form.elements.wearMask.checked,request.signal);
+   const result=await progress.run(()=>requestPortrait(inputs,form.elements.wearMask.checked,request.signal,undefined,progress.report));
    if(!active()||request.signal.aborted)return;
    Object.assign(references,inputs);views=result;prepared=null;imported=false;revision=crypto.randomUUID();
    const kept=await remember();if(!active())return;
@@ -173,7 +175,7 @@ export function mountRegistration(form,model,profile,draftTarget){
    preview();gallery.scrollIntoView({block:'nearest'});
   }catch(e){
    if(active()&&!request.signal.aborted){status.textContent='';error.textContent=e.message||'기본 모델을 생성하지 못했어요.';}
-  }finally{controller=null;if(active())update();}
+  }finally{progress.dispose();controller=null;if(active())update();}
  }
  retry.onclick=generate;preview();
  const finish=async name=>{

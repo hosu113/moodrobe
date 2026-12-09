@@ -1,0 +1,76 @@
+moodrobe-image-progress {
+  display: grid;
+  justify-items: center;
+  align-content: center;
+  gap: .65rem;
+  padding: 1.5rem 0;
+  font: inherit;
+}
+:root[data-theme="light"] moodrobe-image-progress { --accent-ink: #fff; }
+.image-progress-slot {
+  display: grid;
+  place-items: center;
+  width: min(220px, 100%);
+  height: 56px;
+}
+.image-progress-track {
+  position: relative;
+  display: grid;
+  place-items: center;
+  isolation: isolate;
+  overflow: hidden;
+  width: calc(100% - (100% - 56px) * var(--morph, 0));
+  height: 56px;
+  border-radius: calc(12px + 16px * var(--morph, 0));
+  background: var(--surface);
+  box-shadow: inset 0 0 0 1px var(--line);
+  color: var(--white);
+}
+.image-progress-label {
+  grid-area: 1/1;
+  white-space: nowrap;
+  font: inherit;
+  font-weight: 700;
+  transition: opacity .2s, filter .2s;
+}
+.image-progress-fill {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  background: var(--accent);
+  color: var(--accent-ink, #18150f);
+  clip-path: inset(0 calc(100% - var(--fill, 0%)) 0 0);
+}
+.image-progress-check {
+  position: absolute;
+  width: 26px;
+  height: 26px;
+  color: var(--accent-ink, #18150f);
+  stroke: currentColor;
+  stroke-width: 2.5;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  opacity: 0;
+}
+moodrobe-image-progress[data-complete] .image-progress-label { opacity: 0; filter: blur(3px); }
+moodrobe-image-progress[data-complete] .image-progress-check {
+  opacity: 1;
+  stroke-dashoffset: 0;
+  transition: stroke-dashoffset .45s cubic-bezier(.65, 0, .35, 1) .16s;
+}
+.image-progress-status:not(.is-visible) {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+.image-progress-status.is-visible { color: var(--soft); font-size: .9rem; text-align: center; }
+.model-space > moodrobe-image-progress { position: absolute; inset: 0; }
+@media (prefers-reduced-motion: reduce) {
+  moodrobe-image-progress .image-progress-label,
+  moodrobe-image-progress[data-complete] .image-progress-check { transition: none; }
+}

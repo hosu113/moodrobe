@@ -192,7 +192,7 @@ async function prepareInputs(refs,wearer,comparisonPose,printCovers,votes){
  await Promise.all([encode(),encode(),encode()]);
  return photos;
 }
-export async function requestFitSheet(items,state,signal,focusId,comparisonPose){
+export async function requestFitSheet(items,state,signal,focusId,comparisonPose,onPhase){
  const personal=personalModel(state.profile);
  // Each selected item already has product references. A comparison picture
  // can contain a different wearer and is unnecessary for a registered body.
@@ -220,7 +220,7 @@ export async function requestFitSheet(items,state,signal,focusId,comparisonPose)
  form.set('references',JSON.stringify([{kind:'wearer-sheet',angles:base.angles},...refs.map(({src,...meta})=>meta)]));
  form.append('photo',base.image,'wearer.png');form.set('mask',base.mask,'protected.png');
  for(const photo of photos)form.append('photo',photo,'ref.jpg');
- const res=await requestGeneration('/api/try-on',form,signal);const data=await res.json().catch(()=>({}));
+ const res=await requestGeneration('/api/try-on',form,signal,onPhase);const data=await res.json().catch(()=>({}));
  if(!res.ok)throw Error(data.error||'착장 사진을 만들 수 없어요. 다시 시도해 주세요.');
  if(!normalizeSrc(data.photo))throw Error('착장 사진을 받지 못했어요.');
  return {photo:data.photo,screen,origin:personal?'registered-body':'wearer-edit'};

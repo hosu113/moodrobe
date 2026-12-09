@@ -76,11 +76,12 @@ async function waitForPhoto({id,chatUrl},upstream) {
   }
 }
 
-export async function requestGeneration(url,form,signal) {
+export async function requestGeneration(url,form,signal,onPhase) {
   if(hostedStudio){
     const {hostedPhoto}=await import('./hosted-photo.js');
-    return hostedPhoto(url,form,signal);
+    return hostedPhoto(url,form,signal,onPhase);
   }
+  onPhase?.('working');
   const response=await fetch(url,{method:'POST',body:form,signal});
   if(!personalStudio || response.status!==202)return response;
   const job=await response.json();

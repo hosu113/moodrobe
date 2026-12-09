@@ -1,3 +1,4 @@
+import {createImageProgress} from './image-progress.js';
 import {generationTimeout,personalStudio} from './generation.js';
 import {canUsePaidAI} from './account.js';
 import {portraitImage} from './portrait.js';
@@ -13,7 +14,7 @@ export function comparisonOutfits(candidate,base,common){
 }
 export function createComparison({state,review,items,candidateById,stockItems,worn,dialog,persist,isOpen,notify,directionInfo=()=>({})}){
  let session=null;
- const generating=new Set();
+ const generating=new Map();
  function start(id){
   const candidate=candidateById(id);if(!candidate)return;
   const all=items();
@@ -57,7 +58,7 @@ export function createComparison({state,review,items,candidateById,stockItems,wo
   };
   if(!p){dialog('compare','내 옷과 비교',body+'<p class="empty">같은 종류의 옷을 추가하세요.</p>');return;}
   const [left,right]=existing(p);
-  const pairReady=complete(left)&&complete(right),showModels=pairReady&&s.mode==='model';
+  const pairReady=!busy&&complete(left)&&complete(right),showModels=pairReady&&s.mode==='model';
   if(pairReady)body+='<div class="compare-angles compare-modes">'+[['product','상품 사진'],['model','모델 착장']].map(([v,label])=>'<button data-action="compare-mode" data-value="'+v+'" aria-pressed="'+(s.mode===v)+'">'+label+'</button>').join('')+'</div>';
   const studio=(views,parts)=>views[s.angle]&&state.photos[photoKey(parts,p.profile)]?.[s.angle]===views[s.angle]?
    fittedStudio(parts,p.profile,state,views[s.angle],s.angle):null;
@@ -75,8 +76,9 @@ export function createComparison({state,review,items,candidateById,stockItems,wo
   body+='<details class="compare-fixed"><summary>두 착장에 고정한 옷</summary><p>'+esc(fixed.map(i=>i.name).join(' · '))+'</p><div>'+categories.filter(k=>k!==c.cat&&all.some(i=>i.cat===k)).map(fixedPicker).join('')+'</div></details>';
   const needed=Number(!complete(left))+Number(!complete(right));
   const waiting=[p.leftKey,p.rightKey].find(key=>pendingReview(key));
-  if(waiting)body+='<button class="btn primary" data-action="review-open" data-id="'+esc(waiting)+'">피팅 사진 확인</button>';
-  else if(canUsePaidAI&&needed)body+='<div class="compare-fit"><p>'+(personalStudio?'내 ChatGPT로 착장 사진을 만들어요.':'모델·옷 사진을 OpenAI에 전송 · 생성·무늬 검사에 크레딧 사용')+'</p><button type="button" data-action="compare-fit" class="btn primary" '+(busy?'disabled':'')+'>'+(busy?'착장 생성 중…':'AI 착장 '+needed+'건 만들기')+'</button></div>';
+  if(busy)body+=generating.get(p.rightKey).markup;
+  else if(waiting)body+='<button class="btn primary" data-action="review-open" data-id="'+esc(waiting)+'">피팅 사진 확인</button>';
+  else if(canUsePaidAI&&needed)body+='<div class="compare-fit"><p>'+(personalStudio?'내 ChatGPT로 착장 사진을 만들어요.':'모델·옷 사진을 OpenAI에 전송 · 생성·무늬 검사에 크레딧 사용')+'</p><button type="button" data-action="compare-fit" class="btn primary">AI 착장 '+needed+'건 만들기</button></div>';
   if(s.error)body+='<p class="error" role="alert">'+esc(s.error)+'</p>';
   if(c.decision)body+='<p class="muted">저장한 선택 · '+esc(c.decision)+'</p>';
   const footer='<button class="btn" data-action="compare-decision" data-value="기존 옷 입기">기존 옷 입기</button><button class="btn" data-action="compare-decision" data-value="후보 보관">후보 보관</button><button class="btn primary" data-action="purchased">구매했어요</button>';
@@ -86,23 +88,28 @@ export function createComparison({state,review,items,candidateById,stockItems,wo
   if(!canUsePaidAI)return;
   const p=pair();if(!p||generating.has(p.rightKey))return;
   const s=session,focus=s.candidate.id,referenceId=s.base;
-  generating.add(p.rightKey);s.error='';draw();
+  const progress=createImageProgress();
+  generating.set(p.rightKey,progress);s.error='';draw();
   try{
-   const snapshot={...state,profile:p.profile};
-   let [left,right]=existing(p);
-   if(!complete(left)){
-    left=await ensureFit({items:p.left,state:snapshot,focusId:referenceId,existing:left,signal:AbortSignal.timeout(generationTimeout)});persist();
-   }
-   if(!complete(right)){
-    await ensureFit({items:p.right,state:snapshot,focusId:focus,comparisonPose:left,existing:right,signal:AbortSignal.timeout(generationTimeout)});persist();
-   }
+   await progress.run(async()=>{
+    const snapshot={...state,profile:p.profile};
+    let [left,right]=existing(p);
+    const count=Number(!complete(left))+Number(!complete(right));
+    let step=0;
+    if(!complete(left)){
+     left=await ensureFit({items:p.left,state:snapshot,focusId:referenceId,existing:left,onPhase:progress.segment(step++,count),signal:AbortSignal.timeout(generationTimeout)});persist();
+    }
+    if(!complete(right)){
+     await ensureFit({items:p.right,state:snapshot,focusId:focus,comparisonPose:left,existing:right,onPhase:progress.segment(step,count),signal:AbortSignal.timeout(generationTimeout)});persist();
+    }
+   });
   }catch(error){
    if(error.code==='FIT_REVIEW'){
     if(isOpen()&&session===s)review(error.key);
     return;
    }
    s.error=error.name==='TimeoutError'?'생성 시간이 초과됐어요. 저장된 사진은 다시 사용할 수 있어요.':(error.message||'생성하지 못했어요. 다시 시도해 주세요.');}
-  finally{generating.delete(p.rightKey);if(isOpen()&&session)draw();}
+  finally{progress.dispose();generating.delete(p.rightKey);if(isOpen()&&session)draw();}
  }
  function select(slot,id){
   if(!session||generating.has(pair()?.rightKey))return;

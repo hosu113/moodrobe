@@ -1,3 +1,4 @@
+import {createImageProgress} from './image-progress.js';
 import {thumbnail} from './musinsa.js';
 import {generationTimeout,generationCost,personalStudio} from './generation.js';
 import {personalReference,portraitImage} from './portrait.js';
@@ -7,7 +8,7 @@ import {completeFit,ensureFit,needsGarmentFit,pendingReview} from './fit-library
 
 export function createCombinationFitting({state, dialog, showResult, isOpen, persist, addedGarment, localStudio=()=>null, directionInfo=()=>({})}) {
   let session;
-  const generating = new Set();
+  const generating = new Map();
   const angles = Object.keys(viewNames);
 
   function profileFor(gender) {
@@ -49,7 +50,7 @@ export function createCombinationFitting({state, dialog, showResult, isOpen, per
     const photos = wornPhotos(items, profile);
     const angle = angles.find(a => photos[a]);
     session = {items, profile, angle:angle || 'front', key:photoKey(items, profile), error:'', recommendation};
-    if (pendingReview(session.key) || (recommendation && completeFit(state.photos[session.key]))) {
+    if (!generating.has(session.key) && (pendingReview(session.key) || (recommendation && completeFit(state.photos[session.key])))) {
       return showResult(session.key, recommendation);
     }
     if (allowGeneration && needsGarmentFit(items,photos,addedGarment) && !generating.has(session.key)) return generate();
@@ -80,9 +81,9 @@ export function createCombinationFitting({state, dialog, showResult, isOpen, per
     const direction=angle?directionInfo(profile,angle,fit):{};
     const caption = direction.note||(generated?'AI로 만든 ':'')+viewNames[angle]+'모습';
     const photo = angle&&!busy ? direction.gate||'<figure class="combo-fit-stage">'+portraitImage(saved[angle]||'',profile,angle,state,{studio:fit,ids:items.map(i=>i.id),cls:'combo-fit-photo',alt:names+' 착장 '+caption})+'<figcaption>'+esc(caption)+'</figcaption></figure>' : '';
-    const tabs = available.length > 1 ? '<div class="gallery-tabs">'+available.map(a =>
+    const tabs = !busy && available.length > 1 ? '<div class="gallery-tabs">'+available.map(a =>
       '<button type="button" class="chip" data-action="combo-fit-angle" data-value="'+a+'" aria-pressed="'+(angle===a)+'">'+viewNames[a]+'</button>').join('')+'</div>' : '';
-    const progress = busy ? '<div class="combo-fit-status" role="status"><span class="combo-fit-spinner" aria-hidden="true"></span><strong>앞·옆·뒤 사진 생성 중…</strong></div>' : '';
+    const progress = generating.get(key)?.markup || '';
     const needsFit=needsGarmentFit(items,saved,i=>addedGarment(i)||recommendation?.picks.some(p=>p.item.id===i.id));
     const generateButton = !busy&&needsFit ? '<button type="button" class="btn primary" data-action="combo-fit-ai">'+(error?'다시 생성하기':'AI 피팅 만들기')+' · '+generationCost+'</button>' : '';
     const products=!angle&&!busy&&!needsFit?'<div class="combo-look">'+items.map(i=>'<img width="72" height="72" src="'+esc(normalizeSrc(i.img))+'" alt="'+esc(i.name)+'">').join('')+'</div>':'';
@@ -106,7 +107,8 @@ export function createCombinationFitting({state, dialog, showResult, isOpen, per
     const {items, profile, key, recommendation} = opened;
     const existing = wornPhotos(items, profile);
     if (!needsGarmentFit(items,existing,i=>addedGarment(i)||recommendation?.picks.some(p=>p.item.id===i.id))) return draw();
-    generating.add(key);
+    const progress=createImageProgress();
+    generating.set(key,progress);
     session.error = '';
     draw();
     try {
@@ -120,11 +122,12 @@ export function createCombinationFitting({state, dialog, showResult, isOpen, per
           return {...item,img,photos:[{role:'정면',src:img}]};
         }));
       }
-      await ensureFit({items:opened.items,state:wearer,focusIds:recommendation?.picks.map(p=>p.item.id),existing,signal:AbortSignal.timeout(generationTimeout)});
+      await progress.run(()=>ensureFit({items:opened.items,onPhase:progress.report,state:wearer,focusIds:recommendation?.picks.map(p=>p.item.id),existing,signal:AbortSignal.timeout(generationTimeout)}));
       persist();
     } catch (error) {
       if(error.code!=='FIT_REVIEW') opened.error = error.name === 'TimeoutError' ? '생성 시간이 초과됐어요. 다시 시도해 주세요.' : error.message;
     } finally {
+      progress.dispose();
       generating.delete(key);
     }
     if(!isOpen()||session!==opened)return;

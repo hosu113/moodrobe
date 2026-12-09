@@ -34,6 +34,7 @@ import {weather,regions,briefWeather,season,startWeather,refreshWeather} from '.
 import {getViews,selectedFitViews,fittedStudio,stockModel,photoKey,imageUpload,referenceSheet,personalModel,modelPhoto,appearanceOf} from './fitting.js';
 import {printReferences} from './garment-print.js';
 
+import {createImageProgress} from './image-progress.js';
 import {storeSyncedFit,fitArchiveReady,pendingReview,decideReview,uploadedFit,completeFit,deleteFits,forgetFits,ensureFit,earlierFitView,fitPieces,fitProfile,loadFitLibrary,needsGarmentFit,reusableOutfit,savedFits} from './fit-library.js';
 
 const today=dayKey(new Date()), orderedViews=Object.keys(viewNames);
@@ -47,7 +48,7 @@ const schedulePrompt=createSchedulePrompt({onCompositionEnd(){
 }});
 const briefDrafts=new Map();
 const draftKey=()=>state.profile.gender+'/'+selectedDay;
-const activeFits=new Set(), fitErrors=new Map();
+const activeFits=new Map(), fitErrors=new Map();
 function estimateLabel(model,view){
  if(view==='front')return '';
  const generated=model?.registration?.version===1&&!model.registration.imported&&!model.registration.references?.[view];
@@ -720,14 +721,14 @@ function availableAngles(){
 function speedOption(){
  return canUsePaidAI&&!personalStudio?'<label class="fit-speed"><input type="checkbox" data-fit-speed'+(state.fastFit===true?' checked':'')+'>빠른 AI 피팅 <small>낮은 화질</small></label>':'';
 }
-function fittingStatus(list,busy,error,canGenerate){
- const title=busy?'앞·옆·뒤 사진 생성 중':error?'착장 사진을 만들지 못했어요':'저장된 착장이 없어요';
- const note=busy?'':error||(canGenerate?(personalStudio?'내 ChatGPT로 생성':'계정에 저장 · 생성·무늬 검사에 크레딧 사용'):'AI 피팅은 소유자만 가능해요.');
+function fittingStatus(list,error,canGenerate){
+ const title=error?'착장 사진을 만들지 못했어요':'저장된 착장이 없어요';
+ const note=error||(canGenerate?(personalStudio?'내 ChatGPT로 생성':'계정에 저장 · 생성·무늬 검사에 크레딧 사용'):'AI 피팅은 소유자만 가능해요.');
  const action=error?'AI 피팅 다시 시도':'이 옷으로 AI 피팅 만들기';
  const products=list.filter(i=>coverPhoto(i)).map(i=>'<img src="'+esc(coverPhoto(i))+'" alt="'+esc(i.name)+'">').join('');
- const button=busy||!canGenerate?'':mk('generate',action,action,'btn primary');
+ const button=!canGenerate?'':mk('generate',action,action,'btn primary');
  const controls=button?speedOption()+'<div class="actions">'+button+'</div>':'';
- return '<div class="stage-empty fit-status"><div class="sample-products">'+products+'</div><div role="status">'+(busy?'<span class="fit-spinner" aria-hidden="true"></span>':'')+'<h2>'+esc(title)+'</h2>'+(note?'<p>'+esc(note)+'</p>':'')+'</div>'+controls+'</div>';
+ return '<div class="stage-empty fit-status"><div class="sample-products">'+products+'</div><div role="status"><h2>'+esc(title)+'</h2>'+(note?'<p>'+esc(note)+'</p>':'')+'</div>'+controls+'</div>';
 }
 function canEstimateDirection(profile,view){
  const model=chosenModel(profile);
@@ -749,7 +750,8 @@ function modelStage(){
  const list=worn(),available=availableAngles();
  if(!available.includes(angle))angle=available[0]||'front';
  const uploaded=hasUploadedItem(list);
- const key=dayItemsKey(),busy=activeFits.has(key),fitError=fitErrors.get(key);
+ const key=dayItemsKey(),progress=activeFits.get(key),fitError=fitErrors.get(key);
+ if(progress)return '<section class="stage" aria-label="착장 사진"><div class="model-space">'+progress.markup+'</div></section>';
  const p=viewingProfile(usedProfile()),personal=personalModel(p);
  const pictures=views(),supported=uploaded?null:personal?{items:innerPreview?list.filter(i=>i.cat!=='아우터'):list}:studioSelection(list,p,stockItems,innerPreview);
  const needsFit=canUsePaidAI&&needsGarmentFit(list,pictures,addedGarment);
@@ -759,7 +761,7 @@ function modelStage(){
    mk('stage-review-resume','착장 다시 보기','착장 다시 보기','btn primary','data-id="'+esc(key)+'"')+'</div></div></section>';
  }
  if(uploaded&&!available.length){
-  return '<section class="stage" aria-label="착장 사진"><div class="model-space">'+fittingStatus(list,busy,fitError,needsFit)+'</div></section>';
+  return '<section class="stage" aria-label="착장 사진"><div class="model-space">'+fittingStatus(list,fitError,needsFit)+'</div></section>';
  }
  const exact=!innerPreview&&state.photos[photoKey(list,p)];
  const fittedView=uploaded?pictures[angle]:exact?.[angle]&&['pose','full-body','wearer-edit','wearer-aligned','registered-body','registered-photo','upload'].includes(exact.origins?.[angle])&&exact[angle];
@@ -782,8 +784,8 @@ function modelStage(){
    visual+='<div class="studio-layer-toggle">'+mk('layer-view',toggle,toggle,'btn')+'</div>';
   }
   if(needsFit){
-   const status=busy?'나머지 사진 생성 중…':fitError||('추가 생성 · '+generationCost);
-   visual+='<div class="fit-callout"><p role="status">'+esc(status)+'</p>'+(busy?'':mk('generate','나머지 방향 생성','나머지 방향 생성','btn'))+'</div>';
+   const status=fitError||('추가 생성 · '+generationCost);
+   visual+='<div class="fit-callout"><p role="status">'+esc(status)+'</p>'+mk('generate','나머지 방향 생성','나머지 방향 생성','btn')+'</div>';
   }else if(personal&&!direction.gate&&(generated||orderedViews.some(a=>!personalReference(p,a,state)))){
    visual+='<div class="studio-camera-link">'+mk('model-directions','모델 방향 사진 설정',canUsePaidAI&&!model?.registration?'옆·뒤 사진 설정':'옆·뒤 사진 추가','btn')+'</div>';
   }
@@ -798,8 +800,8 @@ function modelStage(){
   visual+='<div class="fit-callout"><h2>'+(innerPreview?'안쪽 상의 미리보기':'상품 사진 미리보기')+'</h2><p data-preview-message role="status">'+esc(info)+'</p><div class="actions">'+controls+'</div></div>';
  }else visual='<div class="stage-empty"><h2>옷장에서 입어볼 옷을 선택하세요.</h2></div>';
  if(canUsePaidAI&&earlierOutfit(list,state.photos[key])){
-  const button=busy?'':mk('upgrade-fit','전신 피팅 다시 생성 · '+generationCost,'전신 피팅 다시 생성 · '+generationCost,'btn');
-  visual+='<div class="fit-callout"><p role="status">'+esc(busy?'전신 사진 생성 중…':fitError||'이전 버전의 피팅 사진이에요.')+'</p>'+button+'</div>';
+  const button=mk('upgrade-fit','전신 피팅 다시 생성 · '+generationCost,'전신 피팅 다시 생성 · '+generationCost,'btn');
+  visual+='<div class="fit-callout"><p role="status">'+esc(fitError||'이전 버전의 피팅 사진이에요.')+'</p>'+button+'</div>';
  }
  return stageFrame(visual,available);
 }
@@ -956,7 +958,7 @@ function todayView(){
    queueMicrotask(()=>{if(activeChat()===chat&&!pendingSearches.has(need)&&needsShoppingSearch(need))void resolveShopping(chat,need,state.profile.gender);});
   }
  }
- const reviewKey=stageReviewKey(),draft=pendingReview(reviewKey);
+ const reviewKey=stageReviewKey(),draft=!activeFits.has(reviewKey)&&pendingReview(reviewKey);
  if(draft){
   if(reviewOptions.id!==draft.id)reviewOptions={id:draft.id,zoom:false,confirm:false};
   const stage=stageFrame(stageReviewPhoto(reviewKey,state,angle,directionInfo),orderedViews,reviewOptions.zoom);
@@ -1328,11 +1330,12 @@ async function runFit(focusId,upgrade=false){
  if(activeFits.has(key)||!(upgrade?earlierOutfit(list,state.photos[key]):needsGarmentFit(list,existing,addedGarment)))return;
  const snapshot={...photoState(),profile:{...usedProfile()}},controller=new AbortController();
  const focus=list.find(i=>i.id===focusId)||list.find(i=>!stockItems.has(i.id));
- innerPreview=false;activeFits.add(key);fitErrors.delete(key);render();
+ const progress=createImageProgress();
+ innerPreview=false;activeFits.set(key,progress);fitErrors.delete(key);render();
  const timer=setTimeout(()=>controller.abort(),generationTimeout);
  try{
-  const data=await ensureFit({items:list,state:snapshot,focusId:focus?.id,signal:controller.signal,upgrade,
-   existing:{...existing,origins:originalOrigins}});
+  const data=await progress.run(()=>ensureFit({items:list,state:snapshot,onPhase:progress.report,focusId:focus?.id,signal:controller.signal,upgrade,
+   existing:{...existing,origins:originalOrigins}}));
   for(const rec of [...state.saved,...Object.values(state.history)])if(photoKey(rec.items,rec.profile)===key)rec.photos={...data};
   if(savedSnapshot&&dayItemsKey()===key)savedSnapshot.photos={...data};
   persist();if(page==='today'&&dayItemsKey()===key){angle='front';notify('AI 피팅 사진을 저장했어요.');}
@@ -1343,7 +1346,7 @@ async function runFit(focusId,upgrade=false){
    return;
   }
   fitErrors.set(key,e.name==='AbortError'?'사진 생성 시간이 초과됐어요. 다시 시도해 주세요.':e.message||'AI 피팅을 완료하지 못했어요.');}
- finally{clearTimeout(timer);activeFits.delete(key);if(page==='me'||(page==='today'&&dayItemsKey()===key))render();}
+ finally{clearTimeout(timer);progress.dispose();activeFits.delete(key);if(page==='me'||(page==='today'&&dayItemsKey()===key))render();}
 }
 function openRecord(source,id){
  const rec=(source==='saved'?state.saved:Object.values(state.history)).find(r=>r.id===id);if(!rec)return;prepareChange();selectedDay=rec.date;angle='front';savedSnapshot=rec;go('today');

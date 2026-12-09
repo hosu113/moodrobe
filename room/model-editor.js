@@ -1,6 +1,7 @@
 import {localStudio,generationCost} from './generation.js';
 import {escapeHTML as esc} from './common.js';
 import {appearanceOf,imageUpload} from './fitting.js';
+import {createImageProgress} from './image-progress.js';
 import {requestPortrait} from './model-registration.js';
 import {prepareFigure,registeredFigure} from './personal-body.js';
 import {personalBasePhoto} from './portrait.js';
@@ -26,7 +27,7 @@ export function modelEditorForm(model,canEstimate=false){
   photoField('front')+'<details class="model-directions"><summary>옆·뒤 사진 추가 (선택)</summary><p class="subtle">'+(inferred?'직접 올린 사진을 AI 사진보다 우선해요. ':'')+'옆모습은 왼쪽을 향해 주세요.</p>'+
   photoField('side')+photoField('back')+'</details>'+
   (canEstimate?'<div data-direction-estimates><button type="button" class="btn" data-estimate>옆·뒤 AI 예상 이미지 만들기</button> <span class="subtle">없는 방향만 생성 · '+generationCost+'</span></div>':'')+
-  '<p class="model-progress" data-estimate-status role="status" aria-live="polite"></p><div class="registration-views" data-estimate-views hidden></div><p class="error" id="form-error" role="alert"></p></form>';
+  '<div class="model-progress" data-estimate-status aria-live="polite"></div><div class="registration-views" data-estimate-views hidden></div><p class="error" id="form-error" role="alert"></p></form>';
 }
 
 // Keep draft photos separate from the saved model, including while the user
@@ -67,7 +68,7 @@ export function mountModelEditor(form,model,profile){
  }
  if(generate)generate.onclick=async()=>{
   if(request||disposed)return;
-  const controller=new AbortController();request=controller;update();
+  const controller=new AbortController(),progress=createImageProgress();request=controller;update();
   const error=form.querySelector('.error');error.textContent='';
   const inputs=form.querySelectorAll('input[type=file], [data-drop-photo], [data-use-box]');
   for(const input of inputs)input.disabled=true;
@@ -75,13 +76,13 @@ export function mountModelEditor(form,model,profile){
    await Promise.all(slots.map(s=>s.wait()));
    const needed=missing();
    if(disposed||!needed.length||!draft.views.front)return;
-   status.textContent=needed.map(a=>titles[a]).join('·')+'을 예상하고 있어요…';
-   const views=await requestPortrait(draft.views,'preserve',controller.signal,needed);
+   status.innerHTML=progress.markup;
+   const views=await progress.run(()=>requestPortrait(draft.views,'preserve',controller.signal,needed,progress.report));
    if(disposed)return;
    Object.assign(draft.estimatedViews,views);
    status.textContent='확인 후 저장하세요.';showEstimates();
   }catch(e){if(!disposed){status.textContent='';error.textContent=e.message;}}
-  finally{request=null;if(!disposed){for(const input of inputs)input.disabled=false;update();}}
+  finally{progress.dispose();request=null;if(!disposed){for(const input of inputs)input.disabled=false;update();}}
  };
  showEstimates();
  for(const section of form.querySelectorAll('[data-camera]')){

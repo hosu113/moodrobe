@@ -153,7 +153,7 @@ export async function deleteFits(state,selection){
   return navigator.locks.request(accountKey('moodrobe-fit')+':'+keys[i],()=>lock(i+1));
  };
  if(globalThis.navigator?.locks)await lock(0);
- else{await Promise.allSettled(keys.map(k=>pending.get(k)));await remove();}
+ else{await Promise.allSettled(keys.map(k=>pending.get(k)?.task));await remove();}
  return keys;
 }
 export let fitArchiveReady=false;
@@ -276,10 +276,19 @@ export function reusableOutfit(photos,profile,item,wardrobe,locks){
 }
 // The promise covers both entry points in a tab. The Web Lock covers other tabs
 // and is held until the archive transaction commits.
-export function ensureFit({items,state,focusId,focusIds,comparisonPose,existing={},replace={},upgrade=false,signal}){
+export function ensureFit({items,state,focusId,focusIds,comparisonPose,existing={},replace={},upgrade=false,signal,onPhase}){
  state={...state,models:[...(state.models||[])],profile:{...state.profile}};
  const key=photoKey(items,state.profile);
- if(pending.has(key))return pending.get(key);
+ const shared=pending.get(key);
+ if(shared){
+  if(onPhase){shared.listeners.add(onPhase);onPhase(shared.phase);}
+  return shared.task;
+ }
+ const job={listeners:new Set(onPhase?[onPhase]:[]),phase:'preparing'};
+ const report=phase=>{
+  job.phase=phase;
+  for(const listener of job.listeners)listener(phase);
+ };
  const work=async()=>{
   const waiting=reviews.get(key);
   if(waiting)throw needsReview(key,waiting);
@@ -301,13 +310,14 @@ export function ensureFit({items,state,focusId,focusIds,comparisonPose,existing=
   if(!sheet){
    // Check that storage accepts writes before the paid request.
    await write(['sheets'],tx=>tx.objectStore('sheets').put(null,key)).catch(()=>{throw Error(storageError);});
-   sheet=await requestFitSheet(items,state,signal,focusIds??focusId,comparisonPose);
+   sheet=await requestFitSheet(items,state,signal,focusIds??focusId,comparisonPose,report);
    sheet.requestId=crypto.randomUUID();
    unsavedSheets.set(key,sheet);
    // A cropped WebP can still fit when there is no room for the original.
    await write(['sheets'],tx=>tx.objectStore('sheets').put(sheet,key)).then(()=>unsavedSheets.delete(key),()=>{});
   }
   // If cropping fails or the page reloads, retry with the saved original.
+  report('processing');
   const limits={issues:[]};
   let check,printChecked=false;
   if(hasPrintReference&&(!current.front||needsReplace('front',current))){
@@ -325,6 +335,7 @@ export function ensureFit({items,state,focusId,focusIds,comparisonPose,existing=
   }
   const [result,archivedItems]=await Promise.all([splitFitSheet(sheet,state,items,limits),Promise.all(items.map(archiveItem))]);
   if(check)result.front=await check;
+  report('saving');
   const record={...result,origins:{},capFit:{},printChecked,aiFit:true,at:Date.now(),names:items.map(i=>i.name),items:archivedItems};
  const fittedCap=sheet.origin==='wearer-edit'&&items.some(isBallCap);
  const studioHat=sheet.origin==='wearer-edit'&&!personalModel(state.profile)&&items.find(isStudioHat);
@@ -364,5 +375,5 @@ export function ensureFit({items,state,focusId,focusIds,comparisonPose,existing=
   unsavedSheets.delete(key);state.photos[key]=record;archived.add(record);return record;
  };
  const task=(globalThis.navigator?.locks?navigator.locks.request(accountKey('moodrobe-fit')+':'+key,work):work()).finally(()=>pending.delete(key));
- pending.set(key,task);return task;
+ job.task=task;pending.set(key,job);return task;
 }
