@@ -34,10 +34,7 @@ a:focus-visible{outline:3px solid #c58e4e;outline-offset:4px}
 .studio-name svg{width:29px;height:29px;fill:none;stroke:currentColor;stroke-width:1.4}
 time{color:var(--soft);font-size:14px;font-variant-numeric:tabular-nums}
 .cover{position:relative;isolation:isolate;overflow:hidden;display:grid;place-items:center;min-height:340px;height:clamp(375px,65vh,830px);margin-top:16px;background:#292723;color:#fff8e8;text-align:center}
-.textiles{position:absolute;inset:0;display:grid;grid-template-columns:32fr 37fr 31fr;z-index:-2}
-.textiles img{display:block;width:100%;height:100%;min-width:0;min-height:0;object-fit:cover}
-.textiles img:first-child{object-position:54% 48%}.textiles img:nth-child(2){object-position:54% 46%}.textiles img:last-child{object-position:56% 53%}
-.cover::before{content:"";position:absolute;inset:0;z-index:-1;background:linear-gradient(90deg,rgba(11,15,17,.22),rgba(19,15,11,.35) 38%,rgba(19,15,11,.35) 68%,rgba(25,19,14,.39)),linear-gradient(0deg,rgba(12,12,10,.39),transparent 58%)}
+.cover-photo{position:absolute;inset:0;z-index:-1;width:100%;height:100%;object-fit:cover;object-position:center}
 .cover-copy{padding:28px 16px}
 h1{margin:0 0 16px;font:normal clamp(80px,12vw,220px)/.95 Georgia,"Times New Roman",serif;letter-spacing:-.066em;text-shadow:0 2px 20px #100e0b33}
 h1 i{font-weight:normal;letter-spacing:-.065em}
@@ -63,7 +60,8 @@ h1 i{font-weight:normal;letter-spacing:-.065em}
 <main>
   <!-- ACCOUNT_STATUS -->
   <section class="cover" aria-labelledby="wordmark">
-    <div class="textiles" aria-hidden="true"><img alt="" src="/room/closet/g06-detail.webp"><img alt="" src="/room/closet/g09-detail.webp"><img alt="" src="/room/closet/g13-detail.webp"></div>
+    <img class="cover-photo" src="/room/home/styling-table.webp" alt="" width="2021" height="778" fetchpriority="high" referrerpolicy="no-referrer"
+      onerror="this.onerror=null;const hosted='https://moodrobe-style-studio-hs.hosu895.chatgpt.site';if(location.origin!==hosted)this.src=hosted+'/room/home/styling-table.webp'">
     <div class="cover-copy">
       <h1 id="wordmark" aria-label="Moodrobe">Mood<i>robe</i></h1>
       <p>날씨와 일정에 맞춰, 내 옷장에서 고르는 오늘의 한 벌.</p>
