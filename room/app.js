@@ -22,7 +22,8 @@ import {outfitNotes} from './outfit-notes.js';
 import {describeOutfit,scoreLook,conditions} from './styling.js';
 import {composeLocal,localPlan} from './local-fit.js';
 import {studioSelection} from './studio-wardrobe.js';
-import {pendingSearches,needsShoppingSearch,shoppingSearchVersion,threadMarkup,useLocalWeather,shoppingPanel,searchNeed,addProduct,shoppingTryOn,loadProductPhoto,retryProductImage} from './schedule-chat.js';
+import {photoProductId} from './musinsa.js';
+import {pendingSearches,needsShoppingSearch,shoppingSearchVersion,threadMarkup,useLocalWeather,shoppingPanel,searchNeed,addProduct,shoppingPicks,toggleShoppingPick,shoppingTryOn,loadProductPhoto,retryProductImage} from './schedule-chat.js';
 document.addEventListener('error',retryProductImage,true);
 import {colorSwatches} from './garment-palette.js';
 import {classifyGarment,classifyPhoto,suggestedSlot,hoodState} from './garment.js';
@@ -1305,11 +1306,26 @@ async function act(b){
  switch(action){
  case 'clear-chat':return submitBrief('');
  case 'shop-retry':{const chat=activeChat(),n=chat?.needs?.[Number(b.dataset.need)];if(n)return resolveShopping(chat,n,state.profile.gender);return;}
- case 'shop-try':{
+ case 'shop-pick':
+ case 'shop-remove':{
+  const chat=activeChat();if(!chat||!canUsePaidAI)return;
+  const wardrobe=[...state.candidates,...state.userItems];
+  if(action==='shop-pick'){
+   const need=chat.needs?.[Number(b.dataset.need)],p=need?.products?.[Number(b.dataset.position)];
+   toggleShoppingPick(chat,p,need?.cat,wardrobe);
+  }else{
+   chat.picks=shoppingPicks(chat,wardrobe).filter(p=>photoProductId(p.product.photo)!==value).map(({cat,product})=>({cat,product}));
+  }
+  persist();render();
+  const next=action==='shop-pick'?document.querySelector('[data-action="shop-pick"][data-need="'+Number(b.dataset.need)+'"][data-position="'+Number(b.dataset.position)+'"]'):
+   document.querySelector('.shop-chip, [data-action="shop-pick"][aria-pressed="true"]')||document.querySelector('[data-action="shop-pick"]');
+  next?.focus({preventScroll:true});return;
+ }
+ case 'shop-fit':{
   if(!canUsePaidAI)return;
-  const need=activeChat()?.needs?.[Number(b.dataset.need)],p=need?.products?.[Number(b.dataset.position)];
-  const choice=shoppingTryOn(p,need?.cat,worn(),[...state.candidates,...state.userItems]);
-  if(choice)return comboFitting.open(choice.items,usedProfile().gender,false,{focusId:choice.focusId,product:p,readPhoto:()=>loadProductPhoto(p)});
+  const picks=shoppingPicks(activeChat(),[...state.candidates,...state.userItems]);
+  const choice=shoppingTryOn(picks,worn());
+  if(choice)return comboFitting.open(choice.items,usedProfile().gender,false,{picks,readPhoto:loadProductPhoto});
   return;
  }
  case 'shop-add':{

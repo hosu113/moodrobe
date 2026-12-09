@@ -103,13 +103,14 @@ export function fitRefs(items,state,focusId,{pose=false}={}){
   }
  }
  if(pose)refs.push({kind:'pose'});
- const ordered=focusId?[...items.filter(i=>i.id===focusId),...items.filter(i=>i.id!==focusId)]:items;
+ const focused=new Set(Array.isArray(focusId)?focusId:[focusId]);
+ const ordered=[...items.filter(i=>focused.has(i.id)),...items.filter(i=>!focused.has(i.id))];
  const groups=ordered.map(item=>{
   const photos=(item.photos||[]).filter(p=>normalizeSrc(p.src));
   if(!photos.length&&normalizeSrc(item.img))photos.push({role:'정면',src:item.img});
   if(!photos.length)throw Error(item.name+'의 상품 사진을 다시 등록해 주세요.');
   const front=photos.find(p=>p.role==='정면')||photos.find(p=>p.id===item.coverId)||photos[0];
-  return [front,...photos.filter(p=>p!==front)].map(p=>({kind:'item',name:item.name,cat:item.cat,hooded:hoodState(item),role:p.role||'디테일',focus:item.id===focusId,src:p.src}));
+  return [front,...photos.filter(p=>p!==front)].map(p=>({kind:'item',name:item.name,cat:item.cat,hooded:hoodState(item),role:p.role||'디테일',focus:focused.has(item.id),src:p.src}));
  });
  const products=groups.map(group=>group[0]);
  const hat=groups.find(group=>group[0].cat==='모자')||[];

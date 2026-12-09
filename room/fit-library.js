@@ -276,7 +276,7 @@ export function reusableOutfit(photos,profile,item,wardrobe,locks){
 }
 // The promise covers both entry points in a tab. The Web Lock covers other tabs
 // and is held until the archive transaction commits.
-export function ensureFit({items,state,focusId,comparisonPose,existing={},replace={},upgrade=false,signal}){
+export function ensureFit({items,state,focusId,focusIds,comparisonPose,existing={},replace={},upgrade=false,signal}){
  state={...state,models:[...(state.models||[])],profile:{...state.profile}};
  const key=photoKey(items,state.profile);
  if(pending.has(key))return pending.get(key);
@@ -301,7 +301,7 @@ export function ensureFit({items,state,focusId,comparisonPose,existing={},replac
   if(!sheet){
    // Check that storage accepts writes before the paid request.
    await write(['sheets'],tx=>tx.objectStore('sheets').put(null,key)).catch(()=>{throw Error(storageError);});
-   sheet=await requestFitSheet(items,state,signal,focusId,comparisonPose);
+   sheet=await requestFitSheet(items,state,signal,focusIds??focusId,comparisonPose);
    sheet.requestId=crypto.randomUUID();
    unsavedSheets.set(key,sheet);
    // A cropped WebP can still fit when there is no room for the original.

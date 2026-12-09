@@ -18,21 +18,24 @@ export const pendingSearches=new WeakSet();
 function mallSearch(query){
  return 'https://www.musinsa.com/search/goods?'+new URLSearchParams({keyword:query,gf:'A'});
 }
-function productCard(p,needIndex,index,candidates){
+function productCard(p,cat,needIndex,index,candidates,picks){
  if(!isMusinsaProduct(p))return '';
- const saved=candidates.some(c=>c.shop===p.shop),busy=pendingProducts.has(p.shop);
+ const saved=candidates.find(c=>c.shop===p.shop),busy=pendingProducts.has(p.shop);
+ const current=picks.find(pick=>pick.cat===(saved?.cat||cat)),selected=current?.product.shop===p.shop;
+ const pickLabel=selected?'담음':current?(saved?.cat||cat)+' 교체':'피팅에 담기';
  const data=' data-need="'+needIndex+'" data-position="'+index+'"';
- return '<li class="shop-card"><a class="shop-product" href="'+esc(p.shop)+'" target="_blank" rel="noopener noreferrer" aria-label="'+esc(p.name+' · 무신사 상품 보기 (새 창)')+'">'+
+ return '<li class="shop-card'+(selected?' is-picked':'')+'"><a class="shop-product" href="'+esc(p.shop)+'" target="_blank" rel="noopener noreferrer" aria-label="'+esc(p.name+' · 무신사 상품 보기 (새 창)')+'">'+
   '<img src="'+esc(thumbnail(p.photo))+'" referrerpolicy="no-referrer" data-shop-photo="'+esc(p.photo)+'" alt="">'+
   '<span class="shop-caption"><small>'+esc(p.brand||'무신사')+'</small><strong>'+esc(p.name)+'</strong></span></a>'+
-  '<div class="shop-actions"><button type="button" class="btn primary" data-action="shop-try"'+data+' aria-label="'+esc(p.name+' 입어보기')+'">입어보기</button>'+
+  '<div class="shop-actions"><button type="button" class="btn shop-pick" data-action="shop-pick"'+data+' aria-pressed="'+selected+'" aria-label="'+esc(p.name+' '+(selected?'피팅 목록에서 빼기':pickLabel))+'">'+(selected?icon('check',15)+' ':'')+pickLabel+'</button>'+
   '<button type="button" class="btn shop-save" data-action="shop-add"'+data+' aria-label="'+esc(p.name+' 구매 후보에 추가')+'" '+(saved||busy?'disabled':'')+'>'+icon(saved?'check':'plus',14)+(saved?'추가됨':busy?'저장 중':'구매 후보')+'</button></div></li>';
 }
 export function shoppingPanel(chat,candidates){
  if(!chat?.needs?.length)return '';
  const context=chat.context||chat.turns?.at(-1)?.user||'';
+ const picks=shoppingPicks(chat,candidates);
  const sections=chat.needs.map((need,i)=>{
-  const rows=(need.products||[]).map((p,j)=>productCard(p,i,j,candidates)).join('');
+  const rows=(need.products||[]).map((p,j)=>productCard(p,need.cat,i,j,candidates,picks)).join('');
   const loading=pendingSearches.has(need)||!need.provider;
   const status=loading?'무신사 상품을 찾는 중…':need.status==='error'?'무신사 검색에 연결하지 못했어요.':'조건에 맞는 무신사 상품을 찾지 못했어요.';
   const fallback='<div class="shop-status" role="status">'+status+(loading?'':' <button class="btn" data-action="shop-retry" data-need="'+i+'">다시 검색</button>')+'</div>';
@@ -42,7 +45,13 @@ export function shoppingPanel(chat,candidates){
    (rows?'<ul>'+rows+'</ul>'+(hint?'<p class="shop-hint">'+hint+'</p>':''):fallback)+'</section>';
  }).join('');
  return '<section class="shopping-panel" aria-labelledby="shop-title"><header class="shop-intro"><h2 id="shop-title">이 일정에 부족한 옷</h2>'+
-  (context?'<p>'+icon('calendar',16)+esc(context)+'</p>':'')+'</header>'+sections+'</section>';
+  (context?'<p>'+icon('calendar',16)+esc(context)+'</p>':'')+'</header>'+sections+'</section>'+selectionTray(picks);
+}
+function selectionTray(picks){
+ if(!picks.length)return '';
+ const chips=picks.map(({cat,product})=>'<button type="button" class="shop-chip" data-action="shop-remove" data-value="'+photoProductId(product.photo)+'" aria-label="'+esc(product.name+' 목록에서 빼기')+'"><small>'+esc(cat)+'</small><span>'+esc(product.name)+'</span><span aria-hidden="true">×</span></button>');
+ return '<section class="shop-tray" aria-label="피팅 목록"><div class="shop-tray-head"><strong>피팅 목록 <span>'+picks.length+'</span></strong>'+
+  '<button type="button" class="btn primary" data-action="shop-fit">선택한 상품 입어보기</button></div><div class="shop-chips">'+chips.join('')+'</div></section>';
 }
 export function retryProductImage(event){
  const image=event.target,src=image?.dataset?.shopPhoto;
@@ -78,11 +87,27 @@ function catalogPiece(product,cat){
  return {id:'musinsa-'+photoProductId(product.photo),name:product.name.slice(0,80),cat,brand:product.brand||product.store,shop:product.shop,
   revision:cat+'-'+product.photo.split('/').at(-1),gender:'공용'};
 }
-export function shoppingTryOn(product,category,worn,wardrobe){
- if(!isMusinsaProduct(product)||!categories.includes(category))return null;
- const item=wardrobe.find(i=>i.shop===product.shop)||catalogPiece(product,category);
- const items=[...worn.filter(i=>i.cat!==item.cat&&i.id!==item.id),item].sort((a,b)=>categories.indexOf(a.cat)-categories.indexOf(b.cat));
- return {items,focusId:item.id,product};
+export function shoppingPicks(chat,wardrobe){
+ const byCategory=new Map();
+ for(const pick of Array.isArray(chat?.picks)?chat.picks:[]){
+  if(!isMusinsaProduct(pick?.product))continue;
+  const item=wardrobe.find(i=>i.shop===pick.product.shop)||catalogPiece(pick.product,pick.cat);
+  if(categories.includes(item.cat))byCategory.set(item.cat,{product:pick.product,cat:item.cat,item});
+ }
+ return [...byCategory.values()].sort((a,b)=>categories.indexOf(a.cat)-categories.indexOf(b.cat));
+}
+export function toggleShoppingPick(chat,product,cat,wardrobe){
+ if(!chat||!isMusinsaProduct(product)||!categories.includes(cat))return;
+ const picks=shoppingPicks(chat,wardrobe),slot=wardrobe.find(i=>i.shop===product.shop)?.cat||cat;
+ const selected=picks.some(p=>p.product.shop===product.shop);
+ chat.picks=picks.filter(p=>p.cat!==slot&&p.product.shop!==product.shop).map(({cat,product})=>({cat,product}));
+ if(!selected)chat.picks.push({cat:slot,product});
+}
+export function shoppingTryOn(picks,worn){
+ if(!picks.length)return null;
+ const selected=picks.map(p=>p.item);
+ const items=[...worn.filter(i=>!selected.some(p=>p.cat===i.cat||p.id===i.id)),...selected];
+ return {items:items.sort((a,b)=>categories.indexOf(a.cat)-categories.indexOf(b.cat)),picks};
 }
 export async function loadProductPhoto(product){
  if(!isMusinsaProduct(product))throw Error('무신사 상품 주소를 확인해 주세요.');

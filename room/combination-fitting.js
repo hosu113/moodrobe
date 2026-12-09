@@ -54,12 +54,12 @@ export function createCombinationFitting({state, dialog, review, isOpen, persist
   }
 
   function recommendedOutfit(items,profile,choice) {
-    const selected=items.find(i=>i.id===choice.focusId);
+    const picked=new Map(choice.picks.map(p=>[p.item.id,p.product]));
     const model=state.models?.find(m=>m.id===profile.modelId)?.name||'기본 모델';
-    return '<section class="shop-fit-summary"><h3>'+esc(model)+'에 입어볼 조합</h3><ul>'+[selected,...items.filter(i=>i!==selected)].map(i=>{
-      const chosen=i===selected;
-      const src=normalizeSrc(i.img)||(chosen?thumbnail(choice.product.photo):'');
-      const image=src?'<img src="'+esc(src)+'" alt=""'+(chosen?' referrerpolicy="no-referrer" data-shop-photo="'+esc(choice.product.photo)+'"':'')+'>':'';
+    return '<section class="shop-fit-summary"><h3>'+esc(model)+'에 입어볼 조합</h3><ul>'+[...items.filter(i=>picked.has(i.id)),...items.filter(i=>!picked.has(i.id))].map(i=>{
+      const chosen=picked.get(i.id);
+      const src=normalizeSrc(i.img)||(chosen?thumbnail(chosen.photo):'');
+      const image=src?'<img src="'+esc(src)+'" alt=""'+(chosen?' referrerpolicy="no-referrer" data-shop-photo="'+esc(chosen.photo)+'"':'')+'>':'';
       return '<li>'+image+'<span><small>'+esc(i.cat)+(chosen?' · 선택한 상품':'')+'</small><strong>'+esc(i.name)+'</strong></span></li>';
     }).join('')+'</ul></section>';
   }
@@ -81,7 +81,7 @@ export function createCombinationFitting({state, dialog, review, isOpen, persist
     const tabs = available.length > 1 ? '<div class="gallery-tabs">'+available.map(a =>
       '<button type="button" class="chip" data-action="combo-fit-angle" data-value="'+a+'" aria-pressed="'+(angle===a)+'">'+viewNames[a]+'</button>').join('')+'</div>' : '';
     const progress = busy ? '<div class="combo-fit-status" role="status"><span class="combo-fit-spinner" aria-hidden="true"></span><strong>앞·옆·뒤 사진 생성 중…</strong></div>' : '';
-    const needsFit=needsGarmentFit(items,saved,i=>addedGarment(i)||i.id===recommendation?.focusId);
+    const needsFit=needsGarmentFit(items,saved,i=>addedGarment(i)||recommendation?.picks.some(p=>p.item.id===i.id));
     const generateButton = !busy&&needsFit ? '<button type="button" class="btn primary" data-action="combo-fit-ai">'+(error?'다시 생성하기':'AI 피팅 만들기')+' · '+generationCost+'</button>' : '';
     const products=!angle&&!busy&&!needsFit?'<div class="combo-look">'+items.map(i=>'<img width="72" height="72" src="'+esc(normalizeSrc(i.img))+'" alt="'+esc(i.name)+'">').join('')+'</div>':'';
     const summary=recommendation&&!busy&&!photo?recommendedOutfit(items,profile,recommendation):'';
@@ -102,18 +102,22 @@ export function createCombinationFitting({state, dialog, review, isOpen, persist
     const opened=session;
     const {items, profile, key, recommendation} = opened;
     const existing = wornPhotos(items, profile);
-    if (!needsGarmentFit(items,existing,i=>addedGarment(i)||i.id===recommendation?.focusId)) return draw();
+    if (!needsGarmentFit(items,existing,i=>addedGarment(i)||recommendation?.picks.some(p=>p.item.id===i.id))) return draw();
     generating.add(key);
     session.error = '';
     draw();
     try {
       const wearer={...state,profile,models:[...(state.models||[])]};
-      const selected=items.find(i=>i.id===recommendation?.focusId);
-      if(selected&&!normalizeSrc(selected.img)){
-        const img=await recommendation.readPhoto();
-        opened.items=items.map(i=>i===selected?{...i,img,photos:[{role:'정면',src:img}]}:i);
+      if(recommendation){
+        const picked=new Map(recommendation.picks.map(p=>[p.item.id,p.product]));
+        opened.items=await Promise.all(items.map(async item=>{
+          const product=picked.get(item.id);
+          if(!product||normalizeSrc(item.img))return item;
+          const img=await recommendation.readPhoto(product);
+          return {...item,img,photos:[{role:'정면',src:img}]};
+        }));
       }
-      await ensureFit({items:opened.items, state:wearer, focusId:recommendation?.focusId, existing, signal:AbortSignal.timeout(generationTimeout)});
+      await ensureFit({items:opened.items,state:wearer,focusIds:recommendation?.picks.map(p=>p.item.id),existing,signal:AbortSignal.timeout(generationTimeout)});
       persist();
     } catch (error) {
       if(error.code==='FIT_REVIEW'){

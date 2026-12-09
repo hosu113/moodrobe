@@ -83,7 +83,7 @@ export async function tryOn(req,env,render){
    wornConstruction,
    guided?'Use image '+(poseIndex+1)+(edit?' for the comparison outfit only.':' for camera framing, view order and stance.')+' Take all anatomy and body proportions from the wearer references.':edit?'Keep the photographed stance in every populated panel.':'Stand naturally with relaxed arms and show each full figure at the same scale.',
    guided&&form.get('comparison')==='true'?'The pose sheet shows the BEFORE outfit. Retain its unchanged styling and garments, and replace the focus slot. Use the wearer references for face, neck and body.':'',
-   'Replace the base clothes. Each slot represents one physical garment, even if it has multiple reference photos. Give the focus garment priority: reproduce its silhouette, fabric, color, construction, fastenings, print and hem. When the focus is an inner top, style an openable outer layer open enough to show it.',
+   'Replace the base clothes. Each slot represents one physical garment, even if it has multiple reference photos. For every garment marked focus, reproduce its silhouette, fabric, color, construction, fastenings, print and hem together in this outfit. When a focus garment is an inner top, style an openable outer layer open enough to show it.',
    'Construct the clothes around the body. Shoulders sit in the shoulder seams, arms run inside the sleeves, hands emerge at the cuffs, and the waist and collar follow the body. Show fabric volume, folds, compression, contact shadows, and correct occlusion as the person turns. Preserve loft and quilting on a puffer. No flat product overlays, pasted sleeves, hangers, duplicate arms or extra garments.',
    'Use the design of every selected garment, including the shoes. Dress the subject from inner top to outer layer; let thickness, hems and cuffs interact where layers meet. Reconstruct shoes on the feet at the camera angle of each view. Ignore packaging, garment hangers, flat-lay outlines and product-photo backgrounds.',
    'Provide exactly THREE equal-width panels in ONE landscape 3:2 image. Centers: 1/6 straight FRONT, 1/2 true LEFT PROFILE, 5/6 straight BACK. Same subject, outfit, shoes, scale and lighting; full head and feet within each panel. Keep the backdrop free of panel borders, captions and added text. Preserve all printed lettering on clothing.',
@@ -224,7 +224,7 @@ export default {async fetch(req,env,ctx){
  if(home && read){
   const ownerPage=user.owner?page.replace('<html lang="ko"','<html data-personal-studio="hosted" lang="ko"')
    .replace('</head>','<link rel="stylesheet" href="/room/personal-studio.css"></head>')
-   .replace('<div class="nav-tools">','<div class="nav-tools"><span class="subtle">내 ChatGPT · v125</span>'):page;
+   .replace('<div class="nav-tools">','<div class="nav-tools"><span class="subtle">내 ChatGPT · v126</span>'):page;
   const response=html(ownerPage,req.method);
   if(user.provider==='sites' && req.headers.get('cookie')?.includes('__Host-moodrobe-naver='))
    response.headers.append('Set-Cookie','__Host-moodrobe-naver=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0');
