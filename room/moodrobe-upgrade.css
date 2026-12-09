@@ -120,6 +120,7 @@
 .profile-stage:has(.registration-angles) .fit-figure{height:84%}
 .stage-column{display:flex;flex-direction:column;min-width:0;min-height:0}
 .stage-column>.stage{flex:1 1 0}
+.shop-view-toggle{display:flex;justify-content:flex-end;padding:8px 16px;border-bottom:1px solid var(--line);background:var(--bg)}
 .shopping-panel{flex:1;min-height:0;overflow:auto;scrollbar-width:thin;background:var(--bg);color:var(--white);padding:clamp(22px,2.4vw,46px);border-right:1px solid var(--line)}
 .shop-intro{padding-bottom:22px;border-bottom:1px solid var(--line)}
 .shop-intro h2{margin:0;font-size:clamp(25px,1.9vw,36px);line-height:1.25;letter-spacing:-.045em}

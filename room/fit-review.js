@@ -35,16 +35,16 @@ export function reviewPanel(key,state,directionInfo,zoom=false,confirm=false){
 }
 
 export function fitReviewUI({state,dialog,directionInfo,finish}){
- let key,id,zoom=false,confirm=false,working=false;
+ let key,id,afterSave,zoom=false,confirm=false,working=false;
  function draw(){
   if(pendingReview(key)?.id!==id)throw Error('확인 대기 목록을 다시 열어 주세요.');
   const {body,footer}=reviewPanel(key,state,directionInfo,zoom,confirm);
   dialog('fit-review','AI 피팅 사진 확인',body,footer);
  }
- function open(next){
+ function open(next,onSave){
   const draft=pendingReview(next);
   if(!draft)throw Error('이미 처리한 사진이에요.');
-  key=next;id=draft.id;zoom=confirm=false;draw();
+  key=next;id=draft.id;afterSave=onSave;zoom=confirm=false;draw();
  }
  async function act(action){
   if(working)return;
@@ -55,11 +55,12 @@ export function fitReviewUI({state,dialog,directionInfo,finish}){
    const photos=[...document.querySelectorAll('.review-photo img')];
    if(photos.length!==3||photos.some(i=>!i.complete||!i.naturalWidth))throw Error('세 방향 사진이 모두 표시된 뒤 저장해 주세요.');
   }
-  const target=key;
+  const target=key,onSave=afterSave;
   working=true;
   try{
    const saved=await decideReview(state,target,id,action==='review-save');
    finish(target,saved);
+   if(saved)onSave?.();
   }finally{working=false;}
  }
  return {open,act};

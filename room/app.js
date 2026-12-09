@@ -64,7 +64,12 @@ const shelfItems=()=>page==='candidates'?state.candidates:items();
 const itemById=id=>allItems().find(i=>i.id===id)||candidateById(id)||exampleById(id);
 const fittingItems=()=>[...allItems(),...state.candidates,...exampleItems];
 const fitEvidence=()=>[...state.saved,...Object.values(state.history),...Object.values(state.photos)].flatMap(record=>record?.items||[]);
-const dayItem=(id,d)=>{const live=itemById(id);return live&&(d.retainedParts?.find(item=>item.id===id)||live);};
+// Shopping-only pieces belong to the day where the wearer applied the fitting.
+const appliedShopItems=d=>shoppingPicks({picks:d.schedule?.appliedProducts},[]).map(p=>p.item);
+const dayItem=(id,d)=>{
+ const live=itemById(id)||appliedShopItems(d).find(item=>item.id===id);
+ return live&&(d.retainedParts?.find(item=>item.id===id)||live);
+};
 const albumLooks=()=>savedLooks(state.photos,usedProfile(),fittingItems(),fitEvidence());
 function archiveLook(key){
  const record=state.photos[key];
@@ -234,8 +239,9 @@ function prepareChange(){
  sequence++;briefBusy=false;
 }
 function repairIds(){
- const byId=new Map(fittingItems().map(i=>[i.id,i]));
+ const wardrobe=fittingItems();
  for(const d of Object.values(state.days)){
+  const byId=new Map([...appliedShopItems(d),...wardrobe].map(i=>[i.id,i]));
   const look=archiveLook(d.archiveKey);
   if(availableSavedLook(look,byId)){
    d.ids=look.ids;
@@ -846,6 +852,25 @@ function rightPanel(){
  const tags=[...(fromAlbum?[archive?archiveCaption(archive):'저장한 AI 코디']:[]),activeChat()&&!activeChat().useLocal?'일정 맞춤':season(selectedDay),moodLabel(mood()),'아이템 '+list.length+'개'];
  return '<aside class="outfit"><div class="section-title"><h1>오늘의 착장</h1><small>'+longDate(selectedDay)+'</small></div><div class="outfit-list">'+outfitRows(list)+'</div><section class="note" aria-label="코디 해설">'+(briefBusy?'<p role="status">일정에 맞는 옷을 고르고 있어요.</p>':notesMarkup(currentNotes(list)))+outfitDetails(list,formal,tags)+'</section><div class="outfit-actions">'+mk('shuffle','다른 조합',icon('shuffle')+'다른 조합','btn')+mk('favorite',favorite?'저장 해제':'룩 저장',icon('heart'),'btn fav '+(favorite?'active':''),'aria-pressed="'+favorite+'"')+mk('wear-day',didWear?'착용 기록 해제':'이걸로 입기',icon('check')+(didWear?'착용 기록됨':'이걸로 입기'),'btn primary','aria-pressed="'+didWear+'"')+'</div></aside>';
 }
+let browsingShop=null;
+function applyShoppingFit(key,chat,picks){
+ const look=archiveLook(key);
+ if(!look?.exactModel||activeChat()!==chat)return;
+ const d=day(),ids=new Set(look.ids);
+ const products=new Map();
+ for(const {cat,product} of [...(chat.appliedProducts||[]),...picks]){
+  const id='musinsa-'+photoProductId(product.photo);
+  if(ids.has(id)&&!itemById(id))products.set(id,{cat,product});
+ }
+ prepareChange();
+ chat.appliedProducts=[...products.values()];
+ d.locks=d.locks.filter(id=>ids.has(id)&&respectsLocks(look,[id]));
+ d.automatic=false;
+ browsingShop=null;
+ selectOutfit(look.ids,look);
+ go('today');
+ notify('오늘의 착장에 적용했어요.');
+}
 function todayView(){
  const chat=activeChat();
  for(const need of chat?.needs||[]){
@@ -853,7 +878,11 @@ function todayView(){
    queueMicrotask(()=>{if(activeChat()===chat&&!pendingSearches.has(need)&&needsShoppingSearch(need))void resolveShopping(chat,need,state.profile.gender);});
   }
  }
- const center=shoppingPanel(chat,[...state.candidates,...state.userItems])||modelStage();
+ const applied=Boolean(chat?.needs?.length&&Array.isArray(chat.appliedProducts));
+ const showShopping=chat?.needs?.length&&(!applied||browsingShop===chat);
+ const toggleLabel=showShopping?'착장 보기':'추천 상품 다시 보기';
+ const toggle=applied?'<div class="shop-view-toggle">'+mk('shop-toggle',toggleLabel,toggleLabel,'btn')+'</div>':'';
+ const center=toggle+(showShopping?shoppingPanel(chat,[...state.candidates,...state.userItems]):modelStage());
  return '<div class="today">'+sideControls()+'<div class="stage-column">'+center+'</div>'+rightPanel()+'</div>';
 }
 function product(i){return mk('detail',i.name+' 상세','<span class="product-photo"><img loading="lazy" src="'+esc(i.img)+'" alt="">'+photoCount(i)+'</span><strong>'+esc(i.name)+'</strong><span class="meta">'+bullet(i.swatch)+esc(i.brand)+'</span>','product','data-id="'+esc(i.id)+'"');}
@@ -1339,11 +1368,18 @@ async function act(b){
    document.querySelector('.shop-chip, [data-action="shop-pick"][aria-pressed="true"]')||document.querySelector('[data-action="shop-pick"]');
   next?.focus({preventScroll:true});return;
  }
+ case 'shop-apply':return comboFitting.apply();
+ case 'shop-toggle':browsingShop=browsingShop===activeChat()?null:activeChat();render();return;
  case 'shop-fit':{
   if(!canUsePaidAI)return;
-  const picks=shoppingPicks(activeChat(),[...state.candidates,...state.userItems]);
-  const choice=shoppingTryOn(picks,worn());
-  if(choice)return comboFitting.open(choice.items,usedProfile().gender,false,{picks,readPhoto:loadProductPhoto});
+  const chat=activeChat(),profile=usedProfile(),modelKey=photoKey([],profile);
+  const picks=shoppingPicks(chat,[...state.candidates,...state.userItems]);
+  const previous=new Set(appliedShopItems(day()).map(i=>i.id));
+  const choice=shoppingTryOn(picks,worn().filter(i=>!previous.has(i.id)));
+  if(choice)return comboFitting.open(choice.items,profile.gender,false,{
+   picks,readPhoto:loadProductPhoto,isCurrent:()=>chat===activeChat()&&modelKey===photoKey([],usedProfile()),
+   apply:key=>applyShoppingFit(key,chat,picks)
+  });
   return;
  }
  case 'shop-add':{
