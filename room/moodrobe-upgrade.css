@@ -1,0 +1,120 @@
+/* =========================================================
+   Moodrobe upgrade — room.css 뒤에 불러오는 덮어쓰기 파일
+   <link rel="stylesheet" href="/room/room.css">
+   <link rel="stylesheet" href="/room/moodrobe-upgrade.css">  ← 이 줄 추가
+   기존 파일은 건드리지 않으므로, 이 줄만 지우면 원래대로 돌아갑니다.
+   · PC 웹사이트 기준 수정이에요 (모바일 전용 수정은 넣지 않았어요)
+   ========================================================= */
+
+/* 1. 폰트: Pretendard를 선언만 하고 불러오지 않아 Windows에선 맑은 고딕으로 보였음 */
+@import url("https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css");
+
+:root{
+  font-family:"Pretendard Variable","Pretendard","Inter","Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;
+  /* 2. 브랜드 컬러: 따뜻한 무채색 톤에 어울리지 않던 보라(#9095ff) → 카멜 */
+  --accent:#d2b48c;
+  --accent-ink:#1a1611;
+}
+:root[data-theme="light"]{--accent:#7a5a36}
+
+.brand svg path[fill]{fill:var(--accent)}
+.primary{color:var(--accent-ink)}
+:root[data-theme="light"] .primary{color:#fff}
+.tone i.mark{background:var(--accent)}
+.fav.active{color:var(--accent)}
+:is(button,input,select,textarea,a):focus-visible{outline-color:var(--accent)}
+
+/* 설정의 테마 견본, 모델 사진 자르기 테두리에 남은 보라 → 카멜 */
+.sample-dark{--sample-accent:#d2b48c}
+.sample-light{--sample-accent:#7a5a36}
+.model-crop span{outline-color:var(--accent)}
+
+/* 4. 아이템 행: 보온 막대에 라벨, 의미 없는 사진 장수 배지는 목록에서 숨김 */
+.piece .rating::before{content:"보온";font-size:.68rem;color:var(--soft);margin-right:.28rem;letter-spacing:-.02em}
+.piece .mini-photo .photo-count{display:none}
+.piece{transition:border-color .2s}
+.piece:hover{border-color:#3d3c38}
+:root[data-theme="light"] .piece:hover{border-color:#c4bfb5}
+
+/* 5. 옷장 사진이 늦게 뜰 때 빈 검은 칸 대신 로딩 표시 */
+.product-photo{
+  background:linear-gradient(110deg,#222220 35%,#2c2c29 50%,#222220 65%) 0 0/250% 100%;
+  animation:mr-shimmer 1.6s linear infinite;
+}
+:root[data-theme="light"] .product-photo{background-image:linear-gradient(110deg,#ecebe6 35%,#f6f5f1 50%,#ecebe6 65%)}
+@keyframes mr-shimmer{to{background-position:-150% 0}}
+@media (prefers-reduced-motion:reduce){.product-photo{animation:none}}
+
+.brief-weather .rain-probability{color:var(--soft)}
+.secondary-area .empty-records-action{margin-top:.7rem}
+
+.note,.saved-fit-note{
+  --note-paper:#201f1c;
+  --note-rule:#3d3933;
+  --note-muted:#bcb6ad;
+  --note-tip:#d9d5ce;
+}
+[data-theme="light"] :is(.note,.saved-fit-note){
+  --note-paper:#fbf9f5;
+  --note-rule:#ded8ce;
+  --note-muted:#645f57;
+  --note-tip:#494640;
+}
+.outfit .note{
+  padding:clamp(16px,1.12vw,24px);
+  background:var(--note-paper);
+  border:1px solid var(--note-rule);
+  border-radius:14px;
+  color:var(--white);
+}
+.outfit-notes{display:grid;gap:1.05rem;margin:0}
+.outfit-notes dt{
+  display:flex;align-items:center;gap:.55em;
+  margin:0 0 .33rem;color:var(--accent);
+  font-size:max(14px,.9rem);line-height:1.4;font-weight:650;
+}
+.outfit-notes dd{
+  margin:0;color:var(--white);font-size:max(16px,1.05rem);font-weight:520;
+  line-height:1.55;letter-spacing:-.016em;
+  word-break:keep-all;overflow-wrap:anywhere;text-wrap:pretty;
+}
+.outfit-notes div+div dd{font-weight:400}
+.outfit-details{
+  margin-top:1.05rem;
+  color:var(--note-muted);font-size:max(12px,.82rem);line-height:1.5;
+}
+.outfit-facts,.outfit-fact,.outfit-swatches,.outfit-scale,.outfit-context{display:flex;align-items:center}
+.outfit-facts{justify-content:space-between;flex-wrap:wrap;gap:.45rem 1rem;margin-top:.7rem}
+.outfit-fact{gap:.48rem}
+.outfit-swatches{
+  width:100%;height:.92rem;overflow:hidden;border-radius:3px;
+}
+.outfit-swatches i{height:100%}
+.outfit-scale{gap:2px}
+.outfit-scale i{width:5px;height:8px;border-radius:1.5px;background:var(--note-rule)}
+.outfit-scale .filled{background:var(--accent)}
+.outfit-tier{color:var(--note-tip);font-weight:550}
+.outfit-context{flex-wrap:wrap;gap:.15rem .55rem;margin:0;padding:0;list-style:none}
+.outfit-context li{overflow-wrap:anywhere}
+.outfit-context li+li::before{content:"";display:inline-block;width:3px;height:3px;border-radius:50%;background:currentColor;vertical-align:middle;margin-right:.55rem}
+
+.registration-file{margin-block:.8rem}
+.registration-file [data-ref-status]:empty,.registration-file [hidden],.registration-views[hidden],#model-form [data-regenerate][hidden],#model-form [data-resume][hidden]{display:none}
+.registration-views{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.5rem;margin:.75rem 0}
+[data-direction-estimates]:not([hidden]){display:grid;justify-items:start;gap:.5rem}
+[data-estimate-views]{grid-template-columns:repeat(auto-fit,minmax(140px,1fr))}
+.registration-views figure{margin:0;min-width:0;text-align:center}
+.registration-views img{display:block;width:100%;aspect-ratio:1/2;object-fit:contain;background:var(--studio,var(--surface));border:1px solid var(--line);border-radius:.7rem}
+.registration-views figcaption{font-size:.82rem;margin-top:.3rem;color:var(--soft)}
+.registration-mask{display:flex;align-items:center;gap:.65rem;width:fit-content;cursor:pointer;font-weight:650;padding:.5rem 0}
+.registration-mask input[type="checkbox"]{width:1.1rem;height:1.1rem;min-height:0;margin:0;accent-color:var(--accent)}
+.model-mode{display:flex;gap:.5rem;border:0;padding:0;margin:0 0 1rem;min-width:0}
+.model-mode legend{font-size:.88rem;font-weight:650;margin-bottom:.5rem;padding:0}
+.model-mode label{display:flex;align-items:center;gap:.5rem;padding:.55rem .8rem;border:1px solid var(--line);border-radius:.65rem;cursor:pointer}
+.model-mode label:has(input:checked){border-color:var(--accent);font-weight:650}
+.model-mode input[type="radio"]{width:1rem;height:1rem;min-height:0;margin:0;accent-color:var(--accent)}
+[data-model-panels] form[hidden]{display:none}
+.registration-angles{display:inline-flex;gap:.2rem;padding:.2rem;margin-right:.5rem;border-radius:.6rem;background:var(--surface)}
+.registration-angles button{padding:.25rem .65rem;border-radius:.4rem;color:var(--soft)}
+.registration-angles .on{background:var(--white);color:var(--bg)}
+.profile-stage:has(.registration-angles) .fit-figure{height:84%}

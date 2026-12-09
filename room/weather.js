@@ -1,3 +1,4 @@
+import {accountKey} from './account.js';
 import {dateAt,dayKey} from './common.js';
 
 export const regions={'배방읍':[36.774,127.055],'아산':[36.79,127.00],'천안':[36.82,127.11],'서울':[37.57,126.98],'인천':[37.46,126.71],'수원':[37.26,127.03],'대전':[36.35,127.38],'대구':[35.87,128.60],'광주':[35.16,126.85],'부산':[35.18,129.08],'제주':[33.50,126.53]};
@@ -10,6 +11,7 @@ export function briefWeather(reading,{loading=false,forecast=false,source=''}={}
  if(!reading||reading.example)return '날씨 정보를 확인할 수 없어요';
  const parts=[reading.label];
  if(Number.isFinite(reading.feel))parts.push((forecast?'낮 체감 ':'체감 ')+Math.round(reading.feel)+'°C');
+ if(Number.isFinite(reading.low)&&Number.isFinite(reading.high))parts.push(Math.round(reading.low)+'° / '+Math.round(reading.high)+'°');
  const summary=parts.filter(Boolean).join(' · ');
  return summary?(source?source+' · ':'')+summary:'날씨 정보를 확인할 수 없어요';
 }
@@ -21,7 +23,7 @@ export async function refreshWeather(place,auto,change){
  let coords=regions[place]||regions['배방읍'];let name=place;
  if(auto && navigator.geolocation){try{const p=await new Promise((resolve,reject)=>navigator.geolocation.getCurrentPosition(resolve,reject,{timeout:4500,maximumAge:300000,enableHighAccuracy:false}));coords=[p.coords.latitude,p.coords.longitude].map(v=>Math.round(v*100)/100);name=Object.entries(regions).find(([,v])=>Math.hypot(v[0]-coords[0],v[1]-coords[1])<.055)?.[0]||'현재 위치';}catch{}}
  if(ticket!==rev)return;
- const cacheKey='moodrobe.forecast.v5.'+coords.join(',');let cached;try{cached=JSON.parse(localStorage.getItem(cacheKey)||'null')}catch{}
+ const cacheKey=accountKey('moodrobe.forecast.v5.')+coords.join(',');let cached;try{cached=JSON.parse(localStorage.getItem(cacheKey)||'null')}catch{}
  const apply=(data,source)=>{
   if(rev!==ticket)return;
   const daily=data.daily, hourly=data.hourly, current=data.current;let fresh={};
@@ -30,7 +32,7 @@ export async function refreshWeather(place,auto,change){
    const code=now?current.weather_code:daily.weather_code[i];
    const first=hourly.time.indexOf(day+'T00:00');
    const hourlyFeels=first<0?[]:hourly.apparent_temperature.slice(first,first+24).map(num);
-   fresh[day]={hourlyFeels,code,label:Number.isFinite(code)?codes(code)[0]:'',icon:codes(code)[1],high:num(daily.temperature_2m_max[i]),low:num(daily.temperature_2m_min[i]),feel:num(now?current.apparent_temperature:hourly.apparent_temperature[j]),humidity:num(now?current.relative_humidity_2m:hourly.relative_humidity_2m[j]),rain:num(daily.precipitation_probability_max[i]),wind:num(now?current.wind_speed_10m:hourly.wind_speed_10m[j]),example:false};
+   fresh[day]={hourlyFeels,code,label:Number.isFinite(code)?codes(code)[0]:'',icon:codes(code)[1],high:num(daily.temperature_2m_max?.[i]),low:num(daily.temperature_2m_min?.[i]),feel:num(now?current.apparent_temperature:hourly.apparent_temperature[j]),humidity:num(now?current.relative_humidity_2m:hourly.relative_humidity_2m[j]),rain:num(daily.precipitation_probability_max?.[i]),wind:num(now?current.wind_speed_10m:hourly.wind_speed_10m[j]),example:false};
   }
   weather.days=fresh;weather.loading=false;weather.place=name;weather.source=source;weather.live=true;change();
  };

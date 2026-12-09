@@ -38,9 +38,19 @@ export function archivedSlot(name){
  if(/셔츠|니트|후디|맨투맨|티셔츠|카라 티|반팔|후드티/i.test(name)&&!/패딩|재킷|자켓|가디건|카디건|코트/i.test(name))return '상의';
  return suggestedSlot(name)||families.find(([,pattern])=>pattern.test(name))?.[0]||'기타';
 }
-export function suggestedSlot(name){
- if(/패딩|다운\s*(?:재킷|자켓|점퍼|베스트)|푸퍼|블레이저|코트|트러커\s*(?:재킷|자켓)|puffer|down jacket/i.test(name)&&!/바지|팬츠|부츠|슈즈|슬리퍼|백팩|가방|스커트|모자|머플러/i.test(name))return '아우터';
+export function suggestedSlot(name,{legacy=false}={}){
+ if(/(?:팬츠|슬랙스|트라우저|반바지|청바지|트레이닝바지|쇼츠|스커트|치마|pants|trousers|shorts|skirt)(?:\s|$|[([])/i.test(name)&&!/재킷|자켓|세트|셋업|set\b/i.test(name))return '하의';
+ const outer=/패딩|다운\s*(?:재킷|자켓|점퍼|베스트)|푸퍼|블레이저|코트|트러커\s*(?:재킷|자켓)|puffer|down jacket/i.test(name)||!legacy&&/재킷|자켓|파카|점퍼|바람막이|윈드브레이커|아노락|jacket|parka|windbreaker|anorak|raincoat/i.test(name);
+ if(outer&&!/바지|팬츠|부츠|슈즈|슬리퍼|백팩|가방|스커트|모자(?!\s*(?:가\s*)?달린)|머플러/i.test(name))return '아우터';
  return '';
+}
+// Unknown is intentional. The fitting request can still use the product views.
+export function hoodState(item){
+ if(!item||!['상의','아우터'].includes(item.cat))return;
+ if(typeof item.hooded==='boolean')return item.hooded;
+ const title=[item.name,item.kind].filter(Boolean).join(' ');
+ if(/(?:노|무)\s*후드|후드\s*(?:가\s*)?(?:리스|없|미포함|제거|미부착|없는)|\b(?:hoodless|non[ -]?hooded|(?:no|without(?: a)?)\s+hood)\b/i.test(title))return false;
+ if(/후드|후디|모자\s*(?:가\s*)?달린|\b(?:hood|hooded|hoodie|hoody)\b/i.test(title))return true;
 }
 export const garmentStyles=['미니멀','클래식','시티보이','스트릿','고프코어','꾸안꾸'];
 const defaults={'아우터':['미니멀',3,3],'상의':['꾸안꾸',2,2],'하의':['미니멀',2,3],'신발':['꾸안꾸',2,2],'모자':['꾸안꾸',1,1],'가방':['미니멀',1,2]};

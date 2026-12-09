@@ -64,6 +64,27 @@ export function isolate(image,paired=false){
   for(let x=0;x<w;x++){enqueue(x);enqueue(n-w+x);}
   for(let y=0;y<h;y++){enqueue(y*w);enqueue(y*w+w-1);}
   while(head<tail)adjacent(queue[head++],w,h,enqueue);
+  // Bent sleeves may enclose part of a studio backdrop. Remove large
+  // backdrop-coloured pockets beside the body without erasing light cloth.
+  if(['outer','top','bottom'].includes(paired)&&threshold>18){
+   for(let start=0;start<n;start++){
+    if(mask[start]!==0)continue;
+    head=0;tail=0;enqueue(start);
+    let lo=w,hi=0,base=0,background=0;
+    while(head<tail){
+     const j=queue[head++],x=j%w,y=Math.floor(j/w);
+     lo=Math.min(lo,x);hi=Math.max(hi,x);base=Math.max(base,y);
+     if(distance(j*4,palette[0])<9)background++;
+     adjacent(j,w,h,enqueue);
+    }
+    const lateral=(lo+hi)/2<w*.32||(lo+hi)/2>w*.68;
+    const center=(lo+hi)/(2*w);
+    const hole=paired==='bottom'
+     ?center>.30&&center<.70&&base>h*.35&&tail>n*.00035&&background>tail*.72
+     :tail>n*.002&&background>tail*.68&&(lateral||base>h*.72);
+    if(!hole)for(let k=0;k<tail;k++)mask[queue[k]]=1;
+   }
+  }
   for(let i=0;i<n;i++)mask[i]=mask[i]===2?0:1;
  }
  // Separate the garment from badges, watermarks and other disconnected objects.
@@ -79,7 +100,15 @@ export function isolate(image,paired=false){
  }
  groups.sort((a,b)=>b.pixels.length-a.pixels.length);
  const first=groups[0];if(!first)return null;
- const keep=groups.filter((g,i)=>i===0||(paired&&i===1&&g.pixels.length>first.pixels.length*.17));
+ const keep=groups.filter((g,i)=>{
+  if(i===0)return true;
+  if(!paired||paired==='top'||paired==='bottom'||i!==1||g.pixels.length<first.pixels.length*.17)return false;
+  if(paired!=='outer')return true;
+  // An unzipped jacket can consist of two separate foreground components.
+  const overlap=Math.min(first.bottom,g.bottom)-Math.max(first.top,g.top)+1;
+  const separated=g.right<first.left+w*.09||first.right<g.left+w*.09;
+  return separated&&overlap>Math.max(first.bottom-first.top,g.bottom-g.top)*.64;
+ });
  mask.fill(0);let left=w,top=h,right=0,bottom=0;
  for(const g of keep){
   for(const i of g.pixels)mask[i]=1;

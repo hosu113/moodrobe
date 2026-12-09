@@ -1,1 +1,6 @@
 /dist/
+/node_modules/
+
+# Owner-only fitting references
+/room/personal/views/
+*.sealed

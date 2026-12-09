@@ -68,8 +68,8 @@ function film(l){
  '<div class="film-foot"><time datetime="2026-11-25">11월 25일　수요일</time><div class="pages">다른 착장 '+pager()+'</div></div></div><div class="film-side"><div class="kicker">'+l.event+'</div><h1 class="film-title" lang="en">'+lines(l.en)+'</h1><h2>'+l.title+'</h2><p class="lead">'+lines(l.lines)+'</p><section class="details"><h3>착장 디테일</h3><div class="detail-grid">'+detailIds.map(id=>'<button class="detail" data-item="'+id+'">'+photo(items[id][3],items[id][0]+' 디테일')+'<small>'+items[id][0]+'</small></button>').join('')+'</div></section>'+saveButton('solid film-save')+'<div class="film-links">'+action('brief',comment?'일정 수정':'오늘 일정','edit')+action('next','다시 추천받기')+'</div></div></section>';
 }
 function render(){
- const l=looks[current],paper=edition==='A';document.documentElement.dataset.edition=edition;document.title='무드로브 · '+(paper?'데일리 페이퍼':'심야 룩북');
- $('.brand').innerHTML=paper?'Moodrobe<b>.</b>':'MOODROBE';$('.current').textContent=paper?'오늘의 코디':'룩북';
+ const l=looks[current],paper=edition==='A';document.documentElement.dataset.edition=edition;document.title='Moodrobe · '+(paper?'데일리 페이퍼':'심야 룩북');
+ $('.brand').innerHTML=paper?'Moodrobe<b>.</b>':'Moodrobe';$('.current').textContent=paper?'오늘의 코디':'룩북';
  $('#main').innerHTML=paper?editorial(l):film(l);
  $('#edition-label').textContent=(paper?'A · 데일리 페이퍼':'D · 심야 룩북')+'　/　시안용 날씨';
  $('.compare').textContent='같은 착장으로 '+(paper?'D안':'A안')+' 보기';

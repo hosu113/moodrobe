@@ -863,22 +863,4 @@
     "credit": "",
     "gender": "여성"
   }
-,
-{"id":"u01","name":"틸 나일론 셸 재킷","brand":"Moodrobe","cat":"아우터","kind":"shell","color":"딥 틸","swatch":"#39585a","pattern":"무지","warmth":2,"formality":1,"style":"고프코어","img":"u01.webp","detail":"u01-detail.webp","detailRole":"디테일","credit":"AI 생성 상품 이미지","gender":"공용"},
-{"id":"u02","name":"올리브 립스탑 트레일 팬츠","brand":"Moodrobe","cat":"하의","kind":"cargo","color":"올리브 그레이","swatch":"#606154","pattern":"무지","warmth":2,"formality":1,"style":"고프코어","img":"u02.webp","detail":"u02-detail.webp","detailRole":"디테일","credit":"AI 생성 상품 이미지","gender":"공용"},
-{"id":"u03","name":"샌드 투턱 와이드 치노","brand":"Moodrobe","cat":"하의","kind":"chinos","color":"샌드 베이지","swatch":"#b5a186","pattern":"무지","warmth":2,"formality":3,"style":"시티보이","img":"u03.webp","detail":"u03-detail.webp","detailRole":"디테일","credit":"AI 생성 상품 이미지","gender":"공용"},
-{"id":"u04","name":"워시드 차콜 배럴 데님","brand":"Moodrobe","cat":"하의","kind":"jeans","color":"워시드 차콜","swatch":"#505052","pattern":"워시","warmth":3,"formality":2,"style":"스트릿","img":"u04.webp","detail":"u04-detail.webp","detailRole":"디테일","credit":"AI 생성 상품 이미지","gender":"공용"},
-{"id":"u05","name":"버건디 스트라이프 럭비 셔츠","brand":"Moodrobe","cat":"상의","kind":"rugby","color":"버건디","swatch":"#692536","pattern":"스트라이프","warmth":3,"formality":2,"style":"시티보이","img":"u05.webp","detail":"u05-detail.webp","detailRole":"디테일","credit":"AI 생성 상품 이미지","gender":"공용"},
-{"id":"u06","name":"그레이 스트레이트 스웨트팬츠","brand":"Moodrobe","cat":"하의","kind":"sweats","color":"멜란지 그레이","swatch":"#aaa9a6","pattern":"무지","warmth":3,"formality":1,"style":"꾸안꾸","img":"u06.webp","detail":"u06-detail.webp","detailRole":"디테일","credit":"AI 생성 상품 이미지","gender":"공용"},
-{"id":"u07","name":"블랙 모크넥 니트","brand":"Moodrobe","cat":"상의","kind":"crewknit","color":"블랙","swatch":"#242424","pattern":"무지","warmth":3,"formality":4,"style":"미니멀","img":"u07.webp","detail":"u07-detail.webp","detailRole":"디테일","credit":"AI 생성 상품 이미지","gender":"공용"},
-{"id":"u08","name":"코발트 배색 하프집 플리스","brand":"Moodrobe","cat":"상의","kind":"fleece","color":"코발트 블루","swatch":"#314c83","pattern":"배색","warmth":4,"formality":1,"style":"고프코어","img":"u08.webp","detail":"u08-detail.webp","detailRole":"디테일","credit":"AI 생성 상품 이미지","gender":"공용"}
-,
-{"id":"u09","name":"차콜 히든 버튼 울 코트","brand":"Moodrobe","cat":"아우터","kind":"coat","color":"차콜","swatch":"#48474a","pattern":"무지","warmth":5,"formality":4,"style":"미니멀","img":"u09.webp","detail":"u09-detail.webp","detailRole":"디테일","credit":"AI 생성 상품 이미지","gender":"공용"},
-{"id":"u10","name":"네이비 더블 울 피코트","brand":"Moodrobe","cat":"아우터","kind":"coat","color":"네이비","swatch":"#202a3d","pattern":"무지","warmth":5,"formality":5,"style":"클래식","img":"u10.webp","detail":"u10-detail.webp","detailRole":"디테일","credit":"AI 생성 상품 이미지","gender":"공용"},
-{"id":"u11","name":"올리브 퀼팅 초어 재킷","brand":"Moodrobe","cat":"아우터","kind":"quilted","color":"올리브 브라운","swatch":"#625d46","pattern":"퀼팅","warmth":4,"formality":2,"style":"시티보이","img":"u11.webp","detail":"u11-detail.webp","detailRole":"디테일","credit":"AI 생성 상품 이미지","gender":"공용"},
-{"id":"u12","name":"버건디 배색 바시티 재킷","brand":"Moodrobe","cat":"아우터","kind":"varsity","color":"버건디","swatch":"#7c3846","pattern":"배색","warmth":4,"formality":2,"style":"스트릿","img":"u12.webp","detail":"u12-detail.webp","detailRole":"디테일","credit":"AI 생성 상품 이미지","gender":"공용"},
-{"id":"u13","name":"파인 그린 인슐레이티드 파카","brand":"Moodrobe","cat":"아우터","kind":"parka","color":"파인 그린","swatch":"#294b42","pattern":"배색","warmth":5,"formality":1,"style":"고프코어","img":"u13.webp","detail":"u13-detail.webp","detailRole":"디테일","credit":"AI 생성 상품 이미지","gender":"공용"},
-{"id":"u14","name":"오트밀 보아 플리스 재킷","brand":"Moodrobe","cat":"아우터","kind":"fleece","color":"오트밀","swatch":"#d0bfa5","pattern":"무지","warmth":4,"formality":1,"style":"꾸안꾸","img":"u14.webp","detail":"u14-detail.webp","detailRole":"디테일","credit":"AI 생성 상품 이미지","gender":"공용"},
-{"id":"u15","name":"워시드 블랙 그래픽 반팔 티","brand":"Moodrobe","cat":"상의","kind":"tee","color":"워시드 블랙","swatch":"#39393a","pattern":"그래픽","warmth":1,"formality":1,"style":"스트릿","img":"u15.webp","detail":"u15-detail.webp","detailRole":"디테일","credit":"AI 생성 상품 이미지","gender":"공용"},
-{"id":"u16","name":"블루 브레통 스트라이프 반팔 티","brand":"Moodrobe","cat":"상의","kind":"tee","color":"블루·에크루","swatch":"#7089a8","pattern":"스트라이프","warmth":1,"formality":2,"style":"시티보이","img":"u16.webp","detail":"u16-detail.webp","detailRole":"디테일","credit":"AI 생성 상품 이미지","gender":"공용"}
 ]

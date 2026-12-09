@@ -1,0 +1,100 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {defaultProfile} from '../room/common.js';
+import {photoKey,splitFitSheet} from '../room/fitting.js';
+import {loadFitLibrary,pendingReview,ensureFit,decideReview,savedFits} from '../room/fit-library.js';
+import {reviewList,reviewPanel,fitReviewUI} from '../room/fit-review.js';
+import {createCombinationFitting} from '../room/combination-fitting.js';
+
+// In-memory request ordering for the two existing local stores.
+function archive(){
+ const stores={sheets:new Map(),views:new Map()};
+ const request=result=>{
+  const req={result};
+  queueMicrotask(()=>req.onsuccess?.());
+  return req;
+ };
+ const db={transaction(){
+  const tx={objectStore(name){
+   const store=stores[name];
+   return {
+    get:key=>request(store.get(key)),put:(value,key)=>store.set(key,value),delete:key=>store.delete(key),
+    openCursor(){
+     const entries=store.entries(),req={};
+     const advance=()=>queueMicrotask(()=>{
+      const {value}=entries.next();
+      req.result=value&&{key:value[0],value:value[1],continue:advance};
+      req.onsuccess();
+     });
+     advance();return req;
+    }
+   };
+  }};
+  setImmediate(()=>tx.oncomplete?.());return tx;
+ }};
+ globalThis.indexedDB={open:()=>request(db)};
+ return stores;
+}
+const stores=archive();
+const photo='data:image/png;base64,YQ==';
+const wardrobe=()=>({profile:{...defaultProfile},photos:{},saved:[],history:{},days:{},models:[]});
+const items=[{id:'my-jacket',name:'<패딩>',cat:'아우터'}];
+const key=photoKey(items,defaultProfile);
+
+test('an invalid panel retains the raw sheet and all views until explicit approval',async()=>{
+ globalThis.Image=class {width=30;height=20;set src(_){this.onload();}};
+ globalThis.document={createElement:()=>({
+  getContext:()=>({drawImage(){},putImageData(){},getImageData:()=>({data:new Uint8ClampedArray(800)})}),
+  toDataURL:()=>photo
+ })};
+ const sheet={photo,origin:'pose'};
+ stores.sheets.set(key,sheet);
+ const state=wardrobe();
+ await loadFitLibrary(state);
+ await assert.rejects(ensureFit({items,state}),{code:'FIT_REVIEW'});
+ const draft=pendingReview(key);
+ assert.deepEqual(draft.issues.map(i=>i.angle),['front','side','back']);
+ assert.equal(stores.sheets.get(key).photo,photo);
+ assert.deepEqual(savedFits(state.photos),[]);
+ await assert.rejects(ensureFit({items,state}),{code:'FIT_REVIEW'});
+ assert.equal(pendingReview(key).id,draft.id);
+ assert.match(reviewList(),/&lt;패딩&gt;/);
+ const {body,footer}=reviewPanel(key,state,()=>({}));
+ assert.equal((body.match(/class="review-photo"/g)||[]).length,3);
+ assert.match(footer,/나중에 확인/);
+ assert.match(footer,/세 장 저장/);
+ const combo=createCombinationFitting({state,review:k=>k,addedGarment:()=>true});
+ assert.equal(combo.actionFor(items,state.profile.gender).label,'피팅 사진 확인');
+ assert.equal(combo.open(items,state.profile.gender,true),key);
+ const tab=await import('../room/fit-library.js?other-tab');
+ await tab.loadFitLibrary(wardrobe());
+ assert.equal(tab.pendingReview(key).id,draft.id);
+ await decideReview(state,key,draft.id,true);
+ assert.equal(stores.sheets.has(key),false);
+ assert.equal(savedFits(state.photos).length,1);
+ assert.ok(['front','side','back'].every(a=>stores.views.get(key)[a]===photo));
+ await assert.rejects(tab.decideReview(state,key,draft.id,false),/다른 탭/);
+ assert.ok(stores.views.get(key).reviewed);
+ await assert.rejects(splitFitSheet({...sheet,origin:'model-registration'},state,items,{issues:[]}),{code:'INVALID_FIT_OUTPUT'});
+});
+
+test('discard asks for confirmation and leaves an earlier saved outfit intact',async()=>{
+ const state=wardrobe(),original={aiFit:true,front:photo,side:photo,back:photo,items,names:['패딩'],at:1};
+ stores.views.set(key,original);
+ const review={record:original,id:'replacement',issues:[],model:'기본 모델'};
+ stores.sheets.set(key,{photo,review});
+ await loadFitLibrary(state);
+ let footer,finished=false;
+ const ui=fitReviewUI({state,directionInfo:()=>({}),dialog:(_panel,_title,_body,f)=>{footer=f;},finish:()=>{finished=true;}});
+ ui.open(key);
+ await ui.act('review-ask');
+ assert.match(footer,/복구할 수 없어요/);
+ await ui.act('review-back');
+ assert.ok(stores.sheets.has(key));
+ await ui.act('review-ask');
+ await ui.act('review-drop');
+ assert.ok(finished);
+ assert.equal(pendingReview(key),undefined);
+ assert.equal(stores.sheets.has(key),false);
+ assert.equal(stores.views.get(key),original);
+});

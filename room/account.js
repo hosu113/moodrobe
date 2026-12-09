@@ -1,0 +1,46 @@
+async function loadSession() {
+  if (typeof window === 'undefined') return {scope:'preview'};
+  try {
+    const response = await fetch('/api/session', {cache:'no-store'});
+    if (!response.ok) throw Error('Session unavailable');
+    const session = await response.json();
+    if (session.scope === 'owner' || session.scope === 'preview' || /^[a-f0-9]{64}$/.test(session.scope)) return session;
+  } catch {}
+  // A tab from an earlier release may still hold the wardrobe page after sign-out.
+  const message = document.createElement('main');
+  const title = document.createElement('h1');
+  const link = document.createElement('a');
+  title.textContent = '계정을 확인해 주세요';
+  link.href = '/?login=' + Date.now();
+  link.target = '_top';
+  link.textContent = 'Moodrobe 로그인으로 이동';
+  message.append(title,link);
+  document.body.replaceChildren(message);
+  throw Error('로그인 정보를 확인할 수 없어요.');
+}
+const {scope,provider} = await loadSession();
+export const canUsePaidAI = scope === 'owner';
+export const signOutPath = provider === 'naver'
+  ? '/auth/signout' : '/signout-with-chatgpt?return_to=%2F';
+
+// The private site's existing wardrobe belongs to the owner on this browser.
+export function accountKey(name) {
+  return canUsePaidAI ? name : name + ':' + scope;
+}
+
+if (scope !== 'preview' && typeof window !== 'undefined') {
+  const conceal = () => { document.documentElement.style.visibility = 'hidden'; };
+  window.addEventListener('pagehide', conceal);
+  window.addEventListener('pageshow', event => { if (event.persisted) location.reload(); });
+  document.addEventListener('visibilitychange', async () => {
+    if (document.hidden) return conceal();
+    try {
+      const response = await fetch('/api/session', {cache:'no-store'});
+      if (response.ok && (await response.json()).scope === scope) {
+        if (!document.hidden) document.documentElement.style.visibility = '';
+        return;
+      }
+    } catch {}
+    location.reload();
+  });
+}
