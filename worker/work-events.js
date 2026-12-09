@@ -16,7 +16,7 @@ function allowedCallback(raw) {
   const url = new URL(raw);
   // Only first-party ChatGPT callback hosts. Never forward secrets or follow a redirect.
   if (url.protocol !== 'https:' || url.port || url.username || url.password || url.hash ||
-      !['chatgpt.com','api.openai.com','api.chatgpt.com','chat.openai.com','hooks.chatgpt.com','webhooks.chatgpt.com','webhooks.openai.com','mcp-events.openai.com'].includes(url.hostname)) throw Error('invalid_endpoint');
+      url.hostname !== 'connectors.api.openai.com') throw Error('invalid_endpoint');
   return url.href;
 }
 function decodeSecret(secret) {

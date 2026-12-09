@@ -24,7 +24,7 @@ test('owner Work event subscriptions separately dispatch images and analysis wit
  const {visit,env}=setup();
  env.MOODROBE_WORK_CHAT_URL='https://chatgpt.com/c/00000000-0000-4000-8000-000000000001';
  const events=[],secret='whsec_'+Buffer.alloc(32,8).toString('base64');
- const endpoints={image:'https://chatgpt.com/callback/image',analysis:'https://chatgpt.com/callback/analysis'};
+ const endpoints={image:'https://connectors.api.openai.com/callback/image',analysis:'https://connectors.api.openai.com/callback/analysis'};
  const rpc=async(method,params,actor=owner)=>(await visit('/mcp',{method:'POST',headers:actor,body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})})).json();
  const net=t.mock.method(globalThis,'fetch',async(url,opt)=>{
   const {createHmac}=await import('node:crypto');
