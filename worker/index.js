@@ -85,7 +85,6 @@ export async function tryOn(req,env,render){
   'Before returning the image, check each visible layer in front, profile and back against this inventory. Remove anything unlisted and correct missing or substituted selected pieces.',
   'Preserve every fixed garment marking visible in the source: reproduce its actual symbol, wordmark, capitalization, smaller printed lines, scale and placement as a single piece of artwork attached to the fabric. Change only the pose of loose cords and folds. Keep the print behind the cords. Between open jacket panels show the corresponding visible part of the original print, cropped at the jacket edges. Keep blank fabric blank.',
   'Read the product photos as construction references. Retain the actual cut, colors, logos, lettering, seams, anchor points, number of cords and any intentional asymmetry. Reconstruct the garment in its relaxed worn state for this pose.',
-  'Fit the photographed rear neckline around the base of the neck. Follow the actual garment opening, with its near rim curving around the nape and its far fold passing behind it. Preserve the hairline, skin texture and fabric grain. Leave a soft contact shadow where the rim touches skin. Do not carry a straight rectangular edge from the reference mask or add a hood or collar absent from the selected garment.',
   'Let folded hems, sleeves and loose ties settle naturally. Keep intentional knots and the actual number of cords.',
   top?.hooded===true?'For a selected hoodie with two loose drawstrings, each emerges from its own eyelet and hangs on its own side. Preserve intentional asymmetry in the logo and cords.':'',
   ...hoodRules,
@@ -239,10 +238,8 @@ export default {async fetch(req,env,ctx){
   return naverAuth.handle(req,env);
  }
  if(path.startsWith('/api/pc-device/'))return pcJobs.handle(req,env,null,bounded,projectPhotos.completeImage);
- if(path.startsWith('/api/work-image/'))return pcJobs.receiveWorkImage(req,env.WARDROBE,bounded,projectPhotos.completeImage);
  if(read && (path==='/'||path==='/index.html'))return html(homePage,req.method);
  const user=await identity(req,env);
- if(path==='/mcp')return pcJobs.handleWorkMcp(req,env,user?.owner?await wardrobeAccount(user):null,bounded,projectPhotos.completeImage);
  if(path.startsWith('/api/pc-jobs/'))return pcJobs.handle(req,env,user?.owner?await wardrobeAccount(user):null,bounded,projectPhotos.completeImage);
  if(path.startsWith('/api/project-photos/')){
   return projectPhotos.handle(req,env.WARDROBE,user?.owner?await wardrobeAccount(user):null,bounded);
@@ -263,7 +260,7 @@ export default {async fetch(req,env,ctx){
   }
   const ownerPage=page.replace('<html lang="ko"','<html data-personal-studio="hosted" lang="ko"')
    .replace('</head>','<link rel="stylesheet" href="/room/personal-studio.css"></head>')
-   .replace('<div class="nav-tools">','<div class="nav-tools"><span class="subtle">ChatGPT Work</span>');
+   .replace('<div class="nav-tools">','<div class="nav-tools"><span class="subtle">내 ChatGPT · v140</span>');
   const response=html(ownerPage,req.method);
   if(user.provider==='sites' && req.headers.get('cookie')?.includes('__Host-moodrobe-naver='))
    response.headers.append('Set-Cookie','__Host-moodrobe-naver=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0');
@@ -291,7 +288,7 @@ export default {async fetch(req,env,ctx){
   return html(designTemplate.replace('__EDITION__',edition).replace('__TITLE__',title),req.method);
  }
  if(req.method==='GET'&&Object.hasOwn(designPages,path))return html(designPages[path],req.method);
- if(path==='/api/status'&&req.method==='GET')return json({configured:Boolean(user.owner&&(env.MOODROBE_DEVICE_SHA256||pcJobs.workChatUrl(env))),imageProvider:user.owner?'chatgpt-work':null,role:user.owner?'owner':'member'});
+ if(path==='/api/status'&&req.method==='GET')return json({configured:Boolean(user.owner&&env.MOODROBE_DEVICE_SHA256),imageProvider:user.owner?'chatgpt-pc':null,role:user.owner?'owner':'member'});
  if(path==='/api/session'&&req.method==='GET'){
   if(user.owner && env.WARDROBE && ctx)ctx.waitUntil(projectPhotos.removeExpired(env.WARDROBE));
   if(user.owner && env.WARDROBE && ctx)ctx.waitUntil(pcJobs.cleanup(env.WARDROBE));
@@ -306,18 +303,16 @@ export default {async fetch(req,env,ctx){
  if(!user.owner)return error('유료 AI는 사이트 소유자만 사용할 수 있어요.',403);
  const prepare=path==='/api/try-on'?tryOn:path==='/api/model-portrait'?modelPortrait:null;
  if(req.headers.get('X-Moodrobe-Workspace')==='personal-pc'){
-  const chat=pcJobs.workChatUrl(env);
-  if(!(env.MOODROBE_DEVICE_SHA256||chat)||!env.WARDROBE)return error('무드로브 Work 연결을 확인해 주세요.',503);
+  if(!env.MOODROBE_DEVICE_SHA256||!env.WARDROBE)return error('개인 PC 연결을 확인해 주세요.',503);
   try{
    const owner=await wardrobeAccount(user),kind=path.slice(5);
    // Installed PC workers already handle schema-driven vision checks as fit-print jobs.
-   const enqueue=(form,rules)=>pcJobs.create(env.WARDROBE,owner,kind==='fit-outfit'?'fit-print':kind,form,rules,chat,ctx);
+   const enqueue=(form,rules)=>pcJobs.create(env.WARDROBE,owner,kind==='fit-outfit'?'fit-print':kind,form,rules);
    if(prepare)return await prepare(req,env,(_request,_env,body)=>enqueue(body));
    const task={'advice':advice,'garment':garment,'fit-print':verifyPrint,'fit-outfit':verifyOutfit}[kind];
    return await task(req,env,enqueue);
   }catch(e){return error(e.message==='size'?'첨부 용량을 줄여 주세요.':'작업을 준비할 수 없어요.',e.message==='size'?413:400);}
  }
- if(env.MOODROBE_DEVICE_SHA256)return error('새로고침한 뒤 ChatGPT Work에 요청해 주세요.',409);
  if(!prepare)return error('이 버전은 상품과 일정에 기본 추천 규칙을 사용해요.',409);
  if(req.headers.get('X-Moodrobe-Workspace')==='project'){
   try{

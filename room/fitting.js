@@ -5,7 +5,6 @@ import {findPreset,normalizeSrc,basePhoto,hairChoices,defaultProfile,viewNames} 
 import {loadBitmap,surface} from './photo-cutout.js';
 import {clearPortraitBackground,framePortrait,screenVotes} from './portrait-matte.js';
 import {registeredFigure} from './personal-body.js';
-import {rearFittingPhoto} from './personal/rear-neckline.js';
 import {isBallCap} from './personal/cap-textures.js';
 import {isStudioHat,studioHatRevision} from './studio-headwear.js';
 const sizes=['height','weight','build','gender','skin','hair'];
@@ -292,7 +291,6 @@ export async function splitFitSheet({photo:sheet,screen,origin,eyeReference,only
   }
   views[angle]=realign||!photo?c.toDataURL('image/png'):photo;
  }
- if(origin==='registered-body'&&views.back)views.back=await rearFittingPhoto(views.back);
  return views;
 }
 export async function referenceSheet(items,state){

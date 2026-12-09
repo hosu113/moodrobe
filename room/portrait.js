@@ -1,7 +1,5 @@
 import {nestedHoods,nestedPhoto} from './personal/nested-hoods.js';
-import {hoodState} from './garment.js';
 import {registerSavedFace,savedBody} from './saved-neck.js';
-import {rearFittingPhoto} from './personal/rear-neckline.js';
 import {basePhoto,defaultProfile,escapeHTML,hairChoices,looksFor,normalizeSrc} from './common.js';
 import {cached,isolate,loadBitmap,surface} from './photo-cutout.js';
 import {cardPortrait,clearOldStudio} from './portrait-matte.js';
@@ -280,8 +278,6 @@ export async function portraitSource(src,profile,angle,state,ids=[],card=false,s
     photo=await nestedPhoto(photo,angle,person,measure(person),studio.items);
    }
   }
-  if(angle==='back'&&studio.originalPhoto&&profile.modelId&&profile.modelId!=='sample'&&
-     studio.items?.some(item=>item.cat==='아우터'||hoodState(item)===true))photo=await rearFittingPhoto(photo);
   return card?cardPortrait(photo):photo;
  };
  if(studio?.rebuildView){

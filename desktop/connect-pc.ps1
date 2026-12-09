@@ -24,18 +24,18 @@ if ($Mode -eq 'Prepare') {
 }
 if ($Mode -eq 'Status') {
   $reply=Invoke-RestMethod -Uri 'https://moodrobe-style-studio-hs.hosu895.chatgpt.site/api/pc-device/status' -Headers @{'X-Moodrobe-Device'=(Read-DeviceKey)} -MaximumRedirection 0 -TimeoutSec 20
-  [pscustomobject]@{Online=$reply.online; LastSeen=$reply.lastSeen; ImageWorkReady=$reply.imageReady; AnalysisWorkReady=$reply.analysisReady}
+  [pscustomobject]@{Online=$reply.online; LastSeen=$reply.lastSeen}
   exit 0
 }
 if ($Mode -eq 'Install') {
   if (!(Test-Path -LiteralPath $keyFile)) { throw 'Prepare the device connection first.' }
   $node = (Get-Command node.exe -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
-  $workProject = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Moodrobe\Work'
-  foreach ($lane in @('image','analysis')) { [void][IO.Directory]::CreateDirectory((Join-Path $workProject $lane)) }
-  Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'WORK.md') -Destination (Join-Path $workProject 'WORK.md') -Force
+  $codex = (Get-Command codex.exe -CommandType Application -ErrorAction Stop | Select-Object -First 1).Source
+  $status = (& $codex login status 2>&1 | Out-String)
+  if ($status -notmatch 'Logged in using ChatGPT') { throw 'Sign in to the official Codex CLI using ChatGPT first.' }
   Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'pc-worker.mjs') -Destination $deviceRoot -Force
   Copy-Item -LiteralPath $PSCommandPath -Destination (Join-Path $deviceRoot 'connect-pc.ps1') -Force
-  @{node=$node} | ConvertTo-Json | Set-Content -LiteralPath $pathsFile -Encoding UTF8
+  @{node=$node;codex=$codex} | ConvertTo-Json | Set-Content -LiteralPath $pathsFile -Encoding UTF8
   $shellPath = (Get-Process -Id $PID).Path
   $launcherArgs = '-NoLogo -NoProfile -NonInteractive -ExecutionPolicy RemoteSigned -WindowStyle Hidden -File "'+(Join-Path $deviceRoot 'connect-pc.ps1')+'" -Mode Run'
   $startup = [Environment]::GetFolderPath('Startup')
@@ -51,6 +51,8 @@ try {
   if(!$acquired){exit 0}
   $programs=Get-Content -Raw -Encoding UTF8 -LiteralPath $pathsFile | ConvertFrom-Json
   $env:MOODROBE_DEVICE_TOKEN=Read-DeviceKey
+  $env:MOODROBE_CODEX_EXE=$programs.codex
+  if(!(Test-Path -LiteralPath $programs.codex)){$env:MOODROBE_CODEX_EXE=(Get-Command codex.exe -CommandType Application | Select-Object -First 1).Source}
   $node=$programs.node
   if(!(Test-Path -LiteralPath $node)){$node=(Get-Command node.exe -CommandType Application | Select-Object -First 1).Source}
   & $node (Join-Path $deviceRoot 'pc-worker.mjs')

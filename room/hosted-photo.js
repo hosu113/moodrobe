@@ -1,4 +1,3 @@
-import {showWorkRequest} from './work-chat.js';
 const encoder=new TextEncoder();
 const digest=async bytes=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),n=>n.toString(16).padStart(2,'0')).join('');
 async function requestKey(url,body) {
@@ -42,8 +41,6 @@ export async function hostedPhoto(url,body,upstream,onPhase){
     try{sessionStorage.setItem(key,JSON.stringify(job));}catch{}
   }
   const endpoint='/api/pc-jobs/'+job.id+'/result';
-  let dismiss;
-  try{
   while(Date.now()<job.expiresAt){
     signal.throwIfAborted();
     let res;
@@ -52,9 +49,8 @@ export async function hostedPhoto(url,body,upstream,onPhase){
     if(res.status>=500&&++failures<4){await pause(signal);continue;}
     failures=0;
     if(res.status===202){
-      const {status,chatUrl}=await res.json();
-      if(chatUrl&&!dismiss)dismiss=showWorkRequest(job.id,chatUrl,picture);
-      onPhase?.(['offline','work-setup','working'].includes(status)?status:'queued');
+      const {status}=await res.json();
+      onPhase?.(status==='offline'?'offline':status==='working'?'working':'queued');
       await pause(signal); continue;
     }
     if(!res.ok){if(res.status===404||res.status===422)clear();return res;}
@@ -64,6 +60,5 @@ export async function hostedPhoto(url,body,upstream,onPhase){
     await fetch(endpoint,{method:'DELETE',signal}).catch(()=>{});
     clear();return Response.json(output);
   }
-  clear();throw Error('요청의 두 시간이 지났어요. 무드로브에서 다시 요청해 주세요.');
-  }finally{dismiss?.();}
+  clear();throw Error('작업이 만료됐어요. 개인 PC를 확인한 뒤 다시 시도해 주세요.');
 }

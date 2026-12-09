@@ -6,7 +6,6 @@ const stages = {
   preparing: [0.04, 0.12, 5000],
   queued: [0.15, 0.15, 1],
   offline: [0, 0, 1],
-  'work-setup': [0.12, 0.12, 1],
   working: [0.20, 0.82, 65000],
   processing: [0.85, 0.93, 4500],
   saving: [0.95, 0.97, 1500],
@@ -106,11 +105,10 @@ if (globalThis.customElements && !customElements.get('moodrobe-image-progress'))
         track.style.setProperty('--morph', morph);
         track.style.transform = 'scale(' + scale + ')';
         const offline = !done && job.phase === 'offline';
-        const waiting = !done && ['queued','work-setup'].includes(job.phase);
-        const text = done ? '이미지 생성 완료' : waiting ? 'Work에서 이미지 요청을 기다리고 있어요.' : offline ? '연결된 PC가 오프라인이에요. 켜면 생성을 이어갑니다.' : '이미지 생성중';
+        const text = done ? '이미지 생성 완료' : offline ? '연결된 PC가 오프라인이에요. 켜면 생성을 이어갑니다.' : '이미지 생성중';
         if (status.textContent !== text) status.textContent = text;
-        status.classList.toggle('is-visible', offline || waiting);
-        const stationary = done || offline || waiting;
+        status.classList.toggle('is-visible', offline);
+        const stationary = done || job.phase === 'offline' || job.phase === 'queued';
         const settling = Math.abs(fill - job.fraction(now)) + Math.abs(fillSpeed) +
           Math.abs(morph - (done ? 1 : 0)) + Math.abs(morphSpeed) + Math.abs(1 - scale) + Math.abs(scaleSpeed) > .002;
         if ((!stationary && !reduced) || (!reduced && settling) || (!done && job.completedAt !== null)) wake();

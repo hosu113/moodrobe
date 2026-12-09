@@ -37,18 +37,14 @@ function protectedLayer(person,angle,hat){
  const top=angle==='back'?(box.y+box.height*.66)*h:(eyes[0].y+eyes[1].y)*h*.5-depth*.115;
  const center=(eyes[0].x+eyes[1].x)*w*.5;
  const chin=(box.y+box.height)*h;
- const rearCenter=(box.x+box.width/2)*w,rearRadius=Math.max(1,box.width*w*.38);
  for(let y=0;y<h;y++)for(let x=0;x<w;x++){
   const a=4*(y*w+x)+3;
   const brow=hat?unit((y-top-(x-center)*slope)/Math.max(1,depth*.045)):1;
-  const across=angle==='back'?unit(1-((x-rearCenter)/rearRadius)**2):1;
-  const headEnd=angle==='back'?chin-depth*(.035+.08*(1-across)):chin+depth*.016;
-  head.data[a]*=brow*unit((headEnd-y)/Math.max(1,depth*.045));
+  head.data[a]*=brow*unit((chin+depth*.016-y)/Math.max(1,depth*.045));
   // Follow exposed skin into the upper neck. Leave the base of the
   // neck editable so a raised collar or a hood can pass in front of it.
   if(y<chin-depth*.12||y>chin+depth*.25||Math.abs(x-(box.x+box.width/2)*w)>box.width*w*.38)continue;
-  const neckEnd=angle==='back'?chin+depth*(.02+.12*across):chin+depth*.25;
-  const neck=skin.data[a]*unit((neckEnd-y)/Math.max(1,depth*.18))*brow*(angle==='back'?unit(across*4):1);
+  const neck=skin.data[a]*unit((chin+depth*.25-y)/Math.max(1,depth*.18))*brow;
   if(neck>head.data[a]){
    head.data.set(skin.data.subarray(a-3,a),a-3);head.data[a]=neck;
   }
