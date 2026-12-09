@@ -1,0 +1,144 @@
+// The device credential belongs only to Moodrobe. ChatGPT sign-in stays on the owner's PC.
+const prefix='personal-pc/v1/';
+const ttl=2*60*60*1000, leaseTime=18*60*1000;
+const validId=/^\d{13}-[0-9a-f-]{36}$/;
+const fresh=id=>validId.test(id)&&Date.now()<Number(id.slice(0,13))+ttl;
+const privateHeaders={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'};
+const json=(obj,status=200)=>Response.json(obj,{status,headers:privateHeaders});
+const error=(message,status)=>json({error:message},status);
+const missing=()=>error('요청을 찾을 수 없거나 만료됐어요.',404);
+const key=(part,id)=>prefix+part+'/'+id;
+const once=()=>new Headers({'If-None-Match':'*'});
+const styleNames=['미니멀','클래식','시티보이','스트릿','고프코어','꾸안꾸'];
+
+export function textForm(body) {
+ const form=new FormData(), parts=[body.instructions];
+ if(typeof body.input==='string')parts.push(body.input);
+ else for(const message of body.input)for(const part of message.content){
+  if(part.type==='input_text')parts.push(part.text);
+  if(part.type==='input_image'){
+   const data=Uint8Array.from(atob(part.image_url.split(',')[1]),c=>c.charCodeAt(0));
+   form.append('image[]',new Blob([data],{type:'image/jpeg'}),'reference.jpg');
+   parts.push('[Reference image '+form.getAll('image[]').length+']');
+  }
+ }
+ form.set('prompt',parts.join('\n'));
+ form.set('schema',JSON.stringify(body.text.format.schema));
+ return form;
+}
+export async function create(bucket, owner, kind, form, constraints) {
+ const id=Date.now()+'-'+crypto.randomUUID(), packet=new Response(form);
+ // Advice IDs can be long; keep the allowlist out of R2's size-limited custom metadata.
+ if(constraints)await bucket.put(key('rules',id),JSON.stringify(constraints));
+ try{await bucket.put(key('pending',id),await packet.arrayBuffer(),{httpMetadata:{contentType:packet.headers.get('content-type')},customMetadata:{owner,kind}});}
+ catch(e){if(constraints)await bucket.delete(key('rules',id));throw e;}
+ return json({id,expiresAt:Number(id.slice(0,13))+ttl},201);
+}
+async function authenticated(req,digest) {
+ const token=req.headers.get('X-Moodrobe-Device')||'';
+ if(!/^[0-9a-f]{64}$/.test(token)||!digest||req.headers.has('Origin'))return false;
+ const proof=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(token));
+ return Array.from(new Uint8Array(proof),n=>n.toString(16).padStart(2,'0')).join('')===digest;
+}
+const purge=(bucket,id)=>bucket.delete(['pending','result','rules','lease'].map(p=>key(p,id)));
+async function next(bucket) {
+ const beat=await bucket.head(prefix+'device-online');
+ if(!beat||Date.now()-Number(beat.customMetadata.at)>60000)await bucket.put(prefix+'device-online','',{customMetadata:{at:String(Date.now())}});
+ const list=await bucket.list({prefix:key('pending',''),limit:64});
+ for(const obj of list.objects){
+  const id=obj.key.split('/').pop();
+  if(!fresh(id)){await purge(bucket,id);continue;}
+  if(await bucket.head(key('result',id))){await bucket.delete(obj.key);continue;}
+  const lease=await bucket.head(key('lease',id));
+  if(lease){
+   if(Date.now()-Number(lease.customMetadata.at)>leaseTime){
+    const job=await bucket.head(obj.key);
+    if(job) await finish(bucket,id,job,'failed',JSON.stringify({error:'연결한 PC에서 작업이 중단됐어요. 다시 시도해 주세요.'}),'application/json');
+   }
+   continue;
+  }
+  const lock=await bucket.put(key('lease',id),'',{onlyIf:once(),customMetadata:{at:String(Date.now())}});
+  if(lock)return json({id});
+ }
+ return new Response(null,{status:204,headers:privateHeaders});
+}
+export async function cleanup(bucket) {
+ for(const part of ['result','pending','rules','lease']){
+  const page=await bucket.list({prefix:key(part,''),limit:70});
+  const old=page.objects.filter(o=>!fresh(o.key.split('/').pop()));
+  if(old.length)await bucket.delete(old.map(o=>o.key));
+ }
+}
+async function finish(bucket,id,job,status,data,type){
+ await bucket.put(key('result',id),data,{onlyIf:once(),httpMetadata:{contentType:type},customMetadata:{...job.customMetadata,status}});
+ await bucket.delete(['pending','lease','rules'].map(p=>key(p,id)));
+}
+function validText(kind,data,rules) {
+ if(!data||typeof data!=='object')return false;
+ if(kind==='garment')return styleNames.includes(data.style)&&[data.warmth,data.formality].every(n=>Number.isInteger(n)&&n>=1&&n<=5);
+ if(kind==='advice'){
+  if(!Array.isArray(data.ids)||data.ids.length>6||!rules)return false;
+  const cats=data.ids.map(id=>rules.find(r=>r.id===id)?.cat);
+  return cats.every(Boolean)&&new Set(cats).size===cats.length&&['상의','하의','신발'].every(c=>cats.includes(c))&&
+   typeof data.title==='string'&&data.title.length>0&&data.title.length<=100&&typeof data.reason==='string'&&data.reason.length>0&&data.reason.length<=560;
+ }
+ if(kind!=='fit-print'||typeof data.matches!=='boolean')return false;
+ if(data.repair==null)return true;
+ const r=data.repair, coords=(a,n)=>Array.isArray(a)&&a.length===n&&a.every(x=>Number.isFinite(x)&&x>=0&&x<=1);
+ return Number.isInteger(r.index)&&r.index>=0&&r.index<=1&&coords(r.source,4)&&coords(r.target,4)&&Array.isArray(r.visible)&&r.visible.length===4&&r.visible.every(p=>coords(p,2))&&['light','dark'].includes(r.ink);
+}
+export async function handle(req,env,owner,bounded,completeImage){
+ const path=new URL(req.url).pathname, bucket=env.WARDROBE;
+ if(!bucket)return error('작업 저장소에 연결할 수 없어요.',503);
+ const device=path.startsWith('/api/pc-device/');
+ if(device&&!await authenticated(req,env.MOODROBE_DEVICE_SHA256))return missing();
+ if(path==='/api/pc-device/status'&&req.method==='GET'){
+  const lastSeen=Number((await bucket.head(prefix+'device-online'))?.customMetadata.at)||0;
+  return json({online:lastSeen>Date.now()-150000,lastSeen});
+ }
+ if(path==='/api/pc-device/next'&&req.method==='POST')return next(bucket);
+ const match=/^\/api\/(?:pc-device|pc-jobs)\/([^/]+)\/(input|result|failure)$/.exec(path);
+ if(!match||!fresh(match[1]))return missing();
+ const [,id,part]=match;
+ if(!device){
+  if(!owner||part!=='result'||!['GET','DELETE'].includes(req.method))return missing();
+  if(req.method==='DELETE'&&req.headers.get('Origin')!==new URL(req.url).origin)return missing();
+  const job=await bucket.head(key('pending',id)),result=await bucket.get(key('result',id));
+  if((result||job)?.customMetadata.owner!==owner)return missing();
+  if(!result){
+   const [lease,beat]=await Promise.all([bucket.head(key('lease',id)),bucket.head(prefix+'device-online')]);
+   const online=Number(beat?.customMetadata.at)>Date.now()-150000;
+   return json({status:lease?'working':online?'queued':'offline'},202);
+  }
+  if(req.method==='DELETE'){await purge(bucket,id);return new Response(null,{status:204,headers:privateHeaders});}
+  return new Response(result.body,{status:result.customMetadata.status==='failed'?422:200,headers:{...privateHeaders,'Content-Type':result.httpMetadata.contentType}});
+ }
+ const job=part==='input'?await bucket.get(key('pending',id)):await bucket.head(key('pending',id));
+ if(!job) {
+  if(req.method==='PUT'&&part!=='input'&&await bucket.head(key('result',id)))return new Response(null,{status:204});
+  return missing();
+ }
+ if(!await bucket.head(key('lease',id)))return missing();
+ if(part==='input'&&req.method==='GET')return new Response(job.body,{headers:{...privateHeaders,'Content-Type':job.httpMetadata.contentType,'X-Moodrobe-Kind':job.customMetadata.kind}});
+ if(req.method!=='PUT')return missing();
+ if(part==='failure'){
+  const reason=req.headers.get('X-Moodrobe-Failure');
+  const messages={signin:'연결한 PC의 ChatGPT 로그인을 확인해 주세요.',limit:'ChatGPT 사용 한도에 도달했어요. 잠시 뒤 다시 시도해 주세요.'};
+  await finish(bucket,id,job,'failed',JSON.stringify({error:messages[reason]||'연결한 PC에서 작업을 완료하지 못했어요. 다시 시도해 주세요.'}),'application/json');
+ }else if(part==='result'){
+  const kind=job.customMetadata.kind,type=req.headers.get('Content-Type')?.split(';')[0];
+  if(kind==='try-on'||kind==='model-portrait'){
+   if(!['image/png','image/webp','image/jpeg'].includes(type))return error('사진 형식을 확인해 주세요.',415);
+   const data=await(await bounded(req,24*1024*1024)).arrayBuffer();
+   if(!completeImage(data,type))return error('완성 파일을 읽을 수 없어요.',422);
+   await finish(bucket,id,job,'ready',data,type);
+  }else{
+   if(type!=='application/json')return error('분석 형식을 확인해 주세요.',415);
+   const data=await(await bounded(req,32768)).json();
+   const rules=kind==='advice'?await bucket.get(key('rules',id)):null;
+   if(!validText(kind,data,rules?await new Response(rules.body).json():null))return error('분석값을 확인해 주세요.',422);
+   await finish(bucket,id,job,'ready',JSON.stringify(data),type);
+  }
+ }else return missing();
+ return new Response(null,{status:204,headers:privateHeaders});
+}

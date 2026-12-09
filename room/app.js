@@ -1,4 +1,4 @@
-import {generationTimeout,personalStudio,localStudio,generationCost} from './generation.js';
+import {generationTimeout,personalStudio,localStudio,generationCost,requestAnalysis} from './generation.js';
 import {fitReviewUI,reviewList} from './fit-review.js';
 import {accountKey,canUsePaidAI,signOutPath,wardrobeAccount} from './account.js';
 import {createWardrobeSync} from './wardrobe-sync.js';
@@ -22,7 +22,7 @@ import {outfitNotes} from './outfit-notes.js';
 import {describeOutfit,scoreLook,conditions} from './styling.js';
 import {composeLocal,localPlan} from './local-fit.js';
 import {studioSelection} from './studio-wardrobe.js';
-import {classifyGarment,suggestedSlot,hoodState} from './garment.js';
+import {classifyGarment,classifyPhoto,suggestedSlot,hoodState} from './garment.js';
 import {modelFigure,paintModel,bodyDimensions} from './model-preview.js';
 import {paintGarmentDetails} from './portrait-matte.js';
 import {weather,regions,briefWeather,season,startWeather,refreshWeather} from './weather.js';
@@ -359,7 +359,7 @@ async function submitBrief(comment){
  briefBusy=true;render();
  try{
   const w=weatherNow(),comfort=conditions(w,key,state.profile.thermal);
-  const res=await fetch('/api/advice',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({comment:current,gender:state.profile.gender,weather:{temp:comfort.known?w.feel:undefined,outfitTemp:comfort.feel,humidity:w.humidity,weather:w.label,season:season(key),mood:mood()},closet:pool.map(i=>({id:i.id,name:i.name,cat:i.cat,color:i.color,warm:i.warmth,formal:i.formality,style:i.style}))})});
+  const res=await requestAnalysis('/api/advice',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({comment:current,gender:state.profile.gender,weather:{temp:comfort.known?w.feel:undefined,outfitTemp:comfort.feel,humidity:w.humidity,weather:w.label,season:season(key),mood:mood()},closet:pool.map(i=>({id:i.id,name:i.name,cat:i.cat,color:i.color,warm:i.warmth,formal:i.formality,style:i.style}))})});
   if(!res.ok)throw Error();const out=await res.json();if(token!==sequence||key!==selectedDay)return;
   if(!Array.isArray(out.ids)||out.ids.some(id=>!pool.some(i=>i.id===id)))throw Error();
   const locked=day().locks.length>0;
@@ -1085,7 +1085,7 @@ function addForm(id){
  const primaryText=i?'변경 저장':canUsePaidAI?'저장하고 AI 피팅':'옷장에 저장';
  dialog('item',i?'옷 수정':'옷 추가',form,(i||!canUsePaidAI?footerClose():saveOnly)+'<button type="submit" form="item-form" class="btn primary">'+primaryText+'</button>');syncHoodField($('#item-form'));renderDraft();
  const note=document.createElement('p');note.className='subtle';
- note.textContent=i||!canUsePaidAI?'스타일·보온·격식 자동 분류':personalStudio?'피팅할 때 내 ChatGPT 채팅에 모델과 옷 사진을 보내요.':'옷장 저장 무료 · AI 피팅 시 모델·옷 사진을 OpenAI에 전송하고 생성·무늬 검사에 크레딧 사용';
+ note.textContent=i||!canUsePaidAI?'스타일·보온·격식 자동 분류':personalStudio?'연결된 PC의 ChatGPT가 옷을 분석하고 피팅 사진을 만들어요.':'옷장 저장 무료 · AI 피팅 시 모델·옷 사진을 OpenAI에 전송하고 생성·무늬 검사에 크레딧 사용';
  $('#draft-photos').after(note);
  if(!i&&canUsePaidAI)note.insertAdjacentHTML('afterend',speedOption());
 }
@@ -1518,6 +1518,13 @@ document.addEventListener('submit',async e=>{
   i.revision=sameReferences?previous.revision:crypto.randomUUID();
   const changed=!previous||['cat','name','color','img'].some(k=>previous[k]!==i[k]);
   Object.assign(i,changed?classifyGarment(i):{style:previous.style,warmth:previous.warmth,formality:previous.formality});
+  if(canUsePaidAI&&personalStudio&&!localStudio&&(changed||!previous?.gptTraits)){
+   void classifyPhoto(i).then(traits=>{
+    const saved=(candidate?state.candidates:state.userItems).find(row=>row.id===i.id);
+    if(!saved||saved.revision!==i.revision||saved.name!==i.name||saved.color!==i.color||saved.img!==i.img)return;
+    Object.assign(saved,traits,{gptTraits:true});persist();render();
+   }).catch(()=>notify('GPT 옷 분석을 마치지 못해 기본 보온 값을 표시해요.'));
+  }else if(previous?.gptTraits&&!changed)i.gptTraits=true;
   if(candidate){
    const n=state.candidates.findIndex(row=>row.id===i.id);
    if(n<0)state.candidates.unshift(i);else state.candidates[n]=i;

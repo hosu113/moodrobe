@@ -1,4 +1,5 @@
 import {normalizeSrc} from './common.js';
+import {requestAnalysis} from './generation.js';
 import {loadBitmap,surface} from './photo-cutout.js';
 import {restorePrint,torsoBounds} from './restore-print.js';
 
@@ -35,7 +36,7 @@ export async function verifyGarmentPrint(items,state,front,signal,printTop){
   slot,front:await jpeg(src),...(detail&&{detail:await jpeg(detail)})
  })));
  async function review(photo){
-  const res=await fetch('/api/fit-print',{method:'POST',headers:{'Content-Type':'application/json'},
+  const res=await requestAnalysis('/api/fit-print',{method:'POST',headers:{'Content-Type':'application/json'},
    body:JSON.stringify({garments,worn:await jpeg(photo,true)}),signal});
   const data=await res.json().catch(()=>({}));
   if(!res.ok||typeof data.matches!=='boolean')throw Error(data.error||'상품 무늬 확인을 마치지 못했어요. 다시 시도해 주세요.');

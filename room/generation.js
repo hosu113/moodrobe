@@ -88,3 +88,9 @@ export async function requestGeneration(url,form,signal) {
   const {photo}=await waitForPhoto(job,signal);
   return Response.json({photo});
 }
+
+export async function requestAnalysis(url,options){
+  if(!hostedStudio)return fetch(url,options);
+  const {hostedPhoto}=await import('./hosted-photo.js');
+  return hostedPhoto(url,options.body,options.signal);
+}

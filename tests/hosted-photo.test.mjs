@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import worker from '../worker/index.js';
 import {removeExpired} from '../worker/project-photos.js';
-import {chatLink} from '../room/hosted-photo.js';
 
 const origin = 'https://studio.test';
 const owner = {'oai-authenticated-user-id':'tester','oai-authenticated-user-email':'owner@example.test'};
@@ -29,9 +28,6 @@ test('project automatically prepares ordered photos, returns the generated image
   const start=await visit('/api/model-portrait','POST',projectHeaders,portrait());
   assert.equal(start.status,201);
   const job=await start.json(), base='/api/project-photos/'+job.id, auth={'X-Moodrobe-Job':job.token};
-  const link=chatLink(origin,job);
-  assert.equal(link.searchParams.has('path'),false);
-  assert.ok(link.searchParams.get('prompt').includes(origin+base+'/'));
   assert.equal((await visit(base+'/result','GET',owner)).status,202);
   const snapshot=await (await visit(base+'/input','GET',auth)).formData();
   assert.deepEqual(await Promise.all(snapshot.getAll('image[]').map(f=>f.text())),['front','side','back','faceDetail']);

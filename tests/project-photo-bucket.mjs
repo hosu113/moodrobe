@@ -1,7 +1,7 @@
 export function memoryBucket() {
   const objects = new Map();
   return {
-    async put(key,body,options) {
+    async put(key,body,options={}) {
       if (options.onlyIf?.get('If-None-Match')==='*' && objects.has(key)) return null;
       const object = {body,customMetadata:options.customMetadata,httpMetadata:options.httpMetadata};
       objects.set(key,object); return object;

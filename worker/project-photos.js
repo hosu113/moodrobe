@@ -30,7 +30,7 @@ export async function create(bucket, account, form) {
   return Response.json({id, token, expiresAt:created + lifetime}, {status:201, headers});
 }
 
-function completeImage(data, type) {
+export function completeImage(data, type) {
   const bytes = new Uint8Array(data);
   if (bytes.length < 16) return false;
   const tag = (start, length) => String.fromCharCode(...bytes.slice(start,start+length));
