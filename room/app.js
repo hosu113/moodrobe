@@ -1,3 +1,4 @@
+import {generationTimeout,personalStudio,localStudio,generationCost} from './generation.js';
 import {fitReviewUI,reviewList} from './fit-review.js';
 import {accountKey,canUsePaidAI,signOutPath,wardrobeAccount} from './account.js';
 import {createWardrobeSync} from './wardrobe-sync.js';
@@ -679,11 +680,11 @@ function availableAngles(){
  return orderedViews.filter(a=>!innerPreview&&existing[a]||previewPlan(a));
 }
 function speedOption(){
- return canUsePaidAI?'<label class="fit-speed"><input type="checkbox" data-fit-speed'+(state.fastFit===true?' checked':'')+'>빠른 AI 피팅 <small>낮은 화질</small></label>':'';
+ return canUsePaidAI&&!personalStudio?'<label class="fit-speed"><input type="checkbox" data-fit-speed'+(state.fastFit===true?' checked':'')+'>빠른 AI 피팅 <small>낮은 화질</small></label>':'';
 }
 function fittingStatus(list,busy,error,canGenerate){
  const title=busy?'앞·옆·뒤 사진 생성 중':error?'착장 사진을 만들지 못했어요':'저장된 착장이 없어요';
- const note=busy?'':error||(canGenerate?'계정에 저장 · 생성·무늬 검사에 크레딧 사용':'AI 피팅은 소유자만 가능해요.');
+ const note=busy?'':error||(canGenerate?(personalStudio?'내 ChatGPT로 생성':'계정에 저장 · 생성·무늬 검사에 크레딧 사용'):'AI 피팅은 소유자만 가능해요.');
  const action=error?'AI 피팅 다시 시도':'이 옷으로 AI 피팅 만들기';
  const products=list.filter(i=>coverPhoto(i)).map(i=>'<img src="'+esc(coverPhoto(i))+'" alt="'+esc(i.name)+'">').join('');
  const button=busy||!canGenerate?'':mk('generate',action,action,'btn primary');
@@ -742,7 +743,7 @@ function modelStage(){
    visual+='<div class="studio-layer-toggle">'+mk('layer-view',toggle,toggle,'btn')+'</div>';
   }
   if(needsFit){
-   const status=busy?'나머지 사진 생성 중…':fitError||'추가 생성 시 크레딧 사용';
+   const status=busy?'나머지 사진 생성 중…':fitError||('추가 생성 · '+generationCost);
    visual+='<div class="fit-callout"><p role="status">'+esc(status)+'</p>'+(busy?'':mk('generate','나머지 방향 생성','나머지 방향 생성','btn'))+'</div>';
   }else if(personal&&!direction.gate&&(generated||orderedViews.some(a=>!personalReference(p,a,state)))){
    visual+='<div class="studio-camera-link">'+mk('model-directions','모델 방향 사진 설정',canUsePaidAI&&!model?.registration?'옆·뒤 사진 설정':'옆·뒤 사진 추가','btn')+'</div>';
@@ -758,7 +759,7 @@ function modelStage(){
   visual+='<div class="fit-callout"><h2>'+(innerPreview?'안쪽 상의 미리보기':'상품 사진 미리보기')+'</h2><p data-preview-message role="status">'+esc(info)+'</p><div class="actions">'+controls+'</div></div>';
  }else visual='<div class="stage-empty"><h2>옷장에서 입어볼 옷을 선택하세요.</h2></div>';
  if(canUsePaidAI&&earlierOutfit(list,state.photos[key])){
-  const button=busy?'':mk('upgrade-fit','전신 피팅 다시 생성 · 크레딧 사용','전신 피팅 다시 생성 · 크레딧 사용','btn');
+  const button=busy?'':mk('upgrade-fit','전신 피팅 다시 생성 · '+generationCost,'전신 피팅 다시 생성 · '+generationCost,'btn');
   visual+='<div class="fit-callout"><p role="status">'+esc(busy?'전신 사진 생성 중…':fitError||'이전 버전의 피팅 사진이에요.')+'</p>'+button+'</div>';
  }
  return '<section class="stage" aria-label="착장 사진"><div class="model-space">'+visual+'</div><div class="view-switch" role="group" aria-label="착장 사진 방향">'+mk('turn','이전 방향',icon('undo'),'turn','data-value="-1" '+(available.length<2?'disabled':''))+orderedViews.map(a=>mk('angle',viewNames[a]+'모습',viewNames[a],a===angle?'selected':'','data-value="'+a+'" aria-pressed="'+(a===angle)+'" '+(!available.includes(a)?'disabled':''))).join('')+mk('turn','다음 방향',icon('redo'),'turn','data-value="1" '+(available.length<2?'disabled':''))+'</div></section>';
@@ -1084,7 +1085,7 @@ function addForm(id){
  const primaryText=i?'변경 저장':canUsePaidAI?'저장하고 AI 피팅':'옷장에 저장';
  dialog('item',i?'옷 수정':'옷 추가',form,(i||!canUsePaidAI?footerClose():saveOnly)+'<button type="submit" form="item-form" class="btn primary">'+primaryText+'</button>');syncHoodField($('#item-form'));renderDraft();
  const note=document.createElement('p');note.className='subtle';
- note.textContent=i||!canUsePaidAI?'스타일·보온·격식 자동 분류':'옷장 저장 무료 · AI 피팅 시 모델·옷 사진을 OpenAI에 전송하고 생성·무늬 검사에 크레딧 사용';
+ note.textContent=i||!canUsePaidAI?'스타일·보온·격식 자동 분류':personalStudio?'피팅할 때 내 ChatGPT 채팅에 모델과 옷 사진을 보내요.':'옷장 저장 무료 · AI 피팅 시 모델·옷 사진을 OpenAI에 전송하고 생성·무늬 검사에 크레딧 사용';
  $('#draft-photos').after(note);
  if(!i&&canUsePaidAI)note.insertAdjacentHTML('afterend',speedOption());
 }
@@ -1095,7 +1096,7 @@ function settingsDialog(){
   '<label class="theme-choice"><span class="theme-sample sample-'+value+'" aria-hidden="true"><i></i><i></i><i></i></span>'+
   '<span class="theme-caption">'+label+'<input type="radio" name="appearance" value="'+value+'" '+(selected===value?'checked':'')+'></span></label>');
  const theme='<fieldset class="theme-options"><legend>화면 테마</legend><div>'+options.join('')+'</div></fieldset>';
- const account='<div class="settings-account"><dl><dt>현재 계정</dt><dd>'+(canUsePaidAI?'소유자':'일반 회원')+
+ const account=localStudio?'<div class="settings-account"><dl><dt>개인용 무드로브</dt><dd>이 PC에서 사용</dd></dl><p>사진은 ChatGPT 데스크톱 앱에 로그인한 계정으로 생성해요.</p></div>':'<div class="settings-account"><dl><dt>현재 계정</dt><dd>'+(canUsePaidAI?'소유자':'일반 회원')+
   '</dd></dl><a class="btn settings-signout" href="'+signOutPath+'" target="_top">로그아웃</a></div>';
  const sync=wardrobeAccount?'<p class="muted">옷장, 모델 사진, AI 피팅, 코디 기록과 설정을 같은 계정의 모든 PC에서 동기화해요.</p>':'';
  dialog('settings','설정',theme+speedOption()+sync+account);
@@ -1104,7 +1105,7 @@ function locationDialog(){
  const d=day().manualWeather||{};dialog('location','지역 및 날씨','<form id="loc-form"><label class="field">지역<select name="city"><option value="auto" '+(state.autoLocation?'selected':'')+'>현재 위치 사용</option>'+Object.keys(regions).map(c=>'<option '+(!state.autoLocation&&state.location===c?'selected':'')+'>'+c+'</option>').join('')+'</select></label><label class="row"><input type="checkbox" name="manual" '+(day().manualWeather?'checked':'')+'> 선택한 날짜의 날씨 직접 설정</label><div class="form-grid">'+fields('체감 기온 (°C)','<input type="number" name="feel" min="-55" max="60" value="'+esc(d.feel??weatherNow().feel??8)+'">')+fields('습도 (%)','<input type="number" name="humidity" min="0" max="100" value="'+esc(d.humidity??weatherNow().humidity??50)+'">')+fields('날씨','<select name="label">'+opt(['맑음','구름 조금','흐림','비','눈'],d.label||weatherNow().label)+'</select>')+'</div></form>',footerClose()+'<button class="btn primary" form="loc-form">적용</button>');
 }
 function photoDialog(){
- dialog('photos','착장 사진 등록','<p class="muted">방향별 전신 사진 · 계정에 동기화</p>'+orderedViews.map(a=>'<label class="field">'+viewNames[a]+'모습<input type="file" data-import-angle="'+a+'" accept="image/jpeg,image/webp,image/png"></label>').join('')+mk('ref-sheet','참고 시트 저장',icon('download')+'참고 시트 저장','btn')+'<p class="error" id="form-error"></p>',footerClose());
+ dialog('photos','착장 사진 등록','<p class="muted">방향별 전신 사진 · '+(localStudio?'이 브라우저에 저장':'계정에 동기화')+'</p>'+orderedViews.map(a=>'<label class="field">'+viewNames[a]+'모습<input type="file" data-import-angle="'+a+'" accept="image/jpeg,image/webp,image/png"></label>').join('')+mk('ref-sheet','참고 시트 저장',icon('download')+'참고 시트 저장','btn')+'<p class="error" id="form-error"></p>',footerClose());
 }
 let finishModel;
 function modelDialog(model,showDirections=false){
@@ -1146,7 +1147,7 @@ async function runFit(focusId,upgrade=false){
  const snapshot={...photoState(),profile:{...usedProfile()}},controller=new AbortController();
  const focus=list.find(i=>i.id===focusId)||list.find(i=>!stockItems.has(i.id));
  innerPreview=false;activeFits.add(key);fitErrors.delete(key);render();
- const timer=setTimeout(()=>controller.abort(),240000);
+ const timer=setTimeout(()=>controller.abort(),generationTimeout);
  try{
   const data=await ensureFit({items:list,state:snapshot,focusId:focus?.id,signal:controller.signal,upgrade,
    existing:{...existing,origins:originalOrigins}});

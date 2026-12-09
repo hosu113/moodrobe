@@ -1,3 +1,4 @@
+import {localStudio,generationCost} from './generation.js';
 import {escapeHTML as esc} from './common.js';
 import {appearanceOf,imageUpload} from './fitting.js';
 import {requestPortrait} from './model-registration.js';
@@ -21,10 +22,10 @@ function photoField(angle){
 export function modelEditorForm(model,canEstimate=false){
  const inferred=generatedLimbs(model);
  return '<form id="model-form"><label class="field">모델 이름<input name="name" maxlength="18" value="'+esc(model?.name||'')+'" placeholder="내 피팅 모델" required></label>'+
-  '<p class="subtle">'+(model?.photoMode==='original'?'전신 사진을 올려 주세요. 얼굴과 마스크는 유지돼요.':'전신 사진을 올려 주세요. '+(inferred?'가려진 팔다리는 AI로 보완해요.':'팔다리가 보이면 더 좋아요.'))+' 원본도 계정에 동기화돼요.</p>'+
+  '<p class="subtle">'+(model?.photoMode==='original'?'전신 사진을 올려 주세요. 얼굴과 마스크는 유지돼요.':'전신 사진을 올려 주세요. '+(inferred?'가려진 팔다리는 AI로 보완해요.':'팔다리가 보이면 더 좋아요.'))+' '+(localStudio?'원본은 이 브라우저에 저장돼요.':'원본도 계정에 동기화돼요.')+'</p>'+
   photoField('front')+'<details class="model-directions"><summary>옆·뒤 사진 추가 (선택)</summary><p class="subtle">'+(inferred?'직접 올린 사진을 AI 사진보다 우선해요. ':'')+'옆모습은 왼쪽을 향해 주세요.</p>'+
   photoField('side')+photoField('back')+'</details>'+
-  (canEstimate?'<div data-direction-estimates><button type="button" class="btn" data-estimate>옆·뒤 AI 예상 이미지 만들기</button> <span class="subtle">없는 방향만 생성 · 크레딧 사용</span></div>':'')+
+  (canEstimate?'<div data-direction-estimates><button type="button" class="btn" data-estimate>옆·뒤 AI 예상 이미지 만들기</button> <span class="subtle">없는 방향만 생성 · '+generationCost+'</span></div>':'')+
   '<p class="model-progress" data-estimate-status role="status" aria-live="polite"></p><div class="registration-views" data-estimate-views hidden></div><p class="error" id="form-error" role="alert"></p></form>';
 }
 

@@ -1,3 +1,4 @@
+import {referenceFiles} from '../room/hosted-photo.js';
 import assert from 'node:assert/strict';
 import {createHash} from 'node:crypto';
 import test from 'node:test';
@@ -80,40 +81,29 @@ test('the authenticated fitting route forwards the model, pose and garment bytes
  form.set('identity','personal');
  form.set('references',JSON.stringify([{kind:'model'},{kind:'pose'},{kind:'item',cat:shirt.cat,name:shirt.name,role:'정면',focus:true},{kind:'item',cat:'모자',name:'흰 볼캡',role:'정면'}]));
  for(const data of pieces)form.append('photo',new Blob([data],{type:'image/jpeg'}),'ref.jpg');
- const upstream=t.mock.method(globalThis,'fetch',async(url,options)=>{
-  assert.equal(url,'https://api.openai.com/v1/images/edits');
-  assert.equal(options.headers.Authorization,'Bearer test-only');
-  assert.deepEqual(await Promise.all(options.body.getAll('image[]').map(f=>f.text())),pieces);
-  assert.equal(options.body.get('n'),'1');
-  assert.ok(options.body.get('prompt').includes(shirt.name));
-  assert.match(options.body.get('prompt'),/Preserve any face mask or glasses/);
-  assert.match(options.body.get('prompt'),/visible neck length and width/);
-  assert.match(options.body.get('prompt'),/Seat the supplied hat/);
-  return Response.json({data:[{b64_json:'dGVzdA=='}]});
- });
+ const upstream=t.mock.method(globalThis,'fetch',()=>{throw Error('unexpected paid call')});
  const req=new Request('https://studio.test/api/try-on',{method:'POST',headers:{origin:'https://studio.test','oai-authenticated-user-id':'test-user','oai-authenticated-user-email':'owner@example.test'},body:form});
  const res=await worker.fetch(req,{OPENAI_API_KEY:'test-only',MOODROBE_OWNER_EMAIL:'owner@example.test'});
  assert.equal(res.status,200);
- assert.deepEqual(await res.json(),{photo:'data:image/webp;base64,dGVzdA=='});
- assert.equal(upstream.mock.callCount(),1);
+ const brief=await res.json(), files=referenceFiles('/api/try-on',form,brief);
+ assert.deepEqual(await Promise.all(files.slice(0,-1).map(f=>f.blob.text())),pieces);
+ assert.ok(brief.prompt.includes(shirt.name));assert.match(brief.prompt,/Preserve any face mask or glasses/);assert.match(brief.prompt,/visible neck length and width/);assert.match(brief.prompt,/Seat the supplied hat/);
+ assert.equal(upstream.mock.callCount(),0);
 });
 
 test('single and three-view edits reconstruct loose details on newly added garments',async t=>{
  const hoodie={kind:'item',cat:'상의',name:'워크샵 후드티',role:'정면'};
- const uploader=t.mock.method(globalThis,'fetch',async(_url,{body})=>{
-  const prompt=body.get('prompt');
-  assert.ok(prompt.includes(hoodie.name));
-  for(const rule of ['each emerges from its own eyelet','any intentional asymmetry','number of cords','front drawstrings do not appear on the back'])assert.ok(prompt.includes(rule),rule);
-  return Response.json({data:[{b64_json:'YQ=='}]});
- });
+ const uploader=t.mock.method(globalThis,'fetch',()=>{throw Error('unexpected paid call')});
  for(const views of ['single','triptych']){
   const form=new FormData();
   form.set('views',views);form.set('references',JSON.stringify([{kind:'model',role:'front'},hoodie]));
   for(const name of ['person','hoodie'])form.append('photo',new Blob([name],{type:'image/jpeg'}),name+'.jpg');
   const req=new Request('https://studio.test/api/try-on',{method:'POST',body:form,headers:{origin:'https://studio.test','oai-authenticated-user-id':'owner','oai-authenticated-user-email':'owner@example.test'}});
-  assert.equal((await worker.fetch(req,{MOODROBE_OWNER_EMAIL:'owner@example.test',OPENAI_API_KEY:'test-only'})).status,200);
+  const {prompt}=await (await worker.fetch(req,{MOODROBE_OWNER_EMAIL:'owner@example.test'})).json();
+  assert.ok(prompt.includes(hoodie.name));
+  for(const rule of ['each emerges from its own eyelet','any intentional asymmetry','number of cords','front drawstrings do not appear on the back'])assert.ok(prompt.includes(rule),rule);
  }
- assert.equal(uploader.mock.callCount(),2);
+ assert.equal(uploader.mock.callCount(),0);
 });
 
 test('compact upload omits repeated photos and stock detail crops but keeps hood, print and cap references',()=>{
@@ -162,16 +152,13 @@ test('the actual personal fitting request transmits the selected full body views
   if(url==='/room/personal/views/reference.bin')return new Response(null,{status:404});
   if(url==='/api/try-on'){
    const headers={origin:'https://studio.test','oai-authenticated-user-id':'owner','oai-authenticated-user-email':'owner@example.test'};
-   return worker.fetch(new Request('https://studio.test/api/try-on',{...options,headers}),{OPENAI_API_KEY:'test-only',MOODROBE_OWNER_EMAIL:'owner@example.test'});
-  }
-  assert.equal(url,'https://api.openai.com/v1/images/edits');
-  const form=options.body,prompt=form.get('prompt');
-  const files=await Promise.all(form.getAll('image[]').map(file=>file.text()));
-  assert.equal(form.get('quality'),source.length?'low':'medium');
-  assert.equal(form.get('size'),'1536x1024');
+   const form=options.body, brief=await (await worker.fetch(new Request('https://studio.test/api/try-on',{...options,headers}),{MOODROBE_OWNER_EMAIL:'owner@example.test'})).json();
+   const prompt=brief.prompt;
+   const files=await Promise.all(referenceFiles(url,form,brief).filter(f=>f.name.startsWith('ref-')).map(f=>f.blob.text()));
+   assert.equal(brief.size,'1536x1024');
   source.push(files);
   assert.equal(form.get('mask').type,'image/png');
-  assert.equal(form.getAll('image[]')[0].type,'image/png');
+  assert.equal(form.getAll('photo')[0].type,'image/png');
   assert.match(prompt,/Edit the clothing of the photographed wearer/);
   assert.match(prompt,/chroma key background/);
   assert.match(prompt,/jaw-to-neck transition/);
@@ -181,7 +168,9 @@ test('the actual personal fitting request transmits the selected full body views
   assert.match(prompt,/hide it behind the crown in back/);
   assert.doesNotMatch(prompt,/BEFORE outfit|camera template/);
   for(const [i,p] of cap.photos.entries())assert.ok(prompt.includes(JSON.stringify({image:files.length-2+i,slot:'모자',garment:cap.name,view:p.role,focus:false})));
-  return Response.json({data:[{b64_json:'YQ=='}]});
+   return Response.json({photo:'data:image/png;base64,YQ=='});
+  }
+  throw Error('unexpected fetch '+url);
  });
  const result=await requestFitSheet([cap],session,undefined,undefined,{front:'/room/stock-comparison.webp'});
  assert.equal(result.origin,'registered-body');
@@ -190,7 +179,7 @@ test('the actual personal fitting request transmits the selected full body views
  delete session.models[1].views;
  await requestFitSheet([cap],session);
  assert.deepEqual(source[1],['wearer plate',model.img,...cap.photos.map(p=>p.src)]);
- assert.equal(upstream.mock.calls.filter(c=>c.arguments[0]==='https://api.openai.com/v1/images/edits').length,2);
+ assert.equal(upstream.mock.calls.filter(c=>c.arguments[0]==='https://api.openai.com/v1/images/edits').length,0);
 });
 
 test('archives stay with their model revision and completed wearer edits are not composited twice',async()=>{
@@ -332,11 +321,7 @@ test('profile cleanup follows each registered outline and leaves the brim and re
 });
 
 test('new outerwear passes hood construction to the existing fitting call, with photo inference only when unknown',async t=>{
- const refs=[];
- const upstream=t.mock.method(globalThis,'fetch',async(_url,{body})=>{
-  refs.push(body.get('prompt'));
-  return Response.json({data:[{b64_json:'YQ=='}]});
- });
+ const upstream=t.mock.method(globalThis,'fetch',()=>{throw Error('unexpected paid call')});
  const outer={id:'coat',name:'레인 재킷',cat:'아우터',photos:['정면','디테일','뒷면','옆면'].map((role,i)=>({role,src:'/room/coat'+i+'.webp'}))};
  for(const hooded of [true,undefined,false]){
   const garments=fitRefs([{...outer,hooded},{...shirt,name:'그래픽 후드'}],state(),outer.id);
@@ -349,8 +334,7 @@ test('new outerwear passes hood construction to the existing fitting call, with 
    form.set('references',JSON.stringify(garments.map(({src,...meta})=>meta)));
    for(const ref of garments)form.append('photo',new Blob([ref.src],{type:'image/jpeg'}),'photo.jpg');
    const req=new Request('https://studio.test/api/try-on',{method:'POST',body:form,headers:{origin:'https://studio.test','oai-authenticated-user-id':'owner','oai-authenticated-user-email':'owner@example.test'}});
-   assert.equal((await worker.fetch(req,{MOODROBE_OWNER_EMAIL:'owner@example.test',OPENAI_API_KEY:'test-only'})).status,200);
-   const prompt=refs.at(-1);
+   const {prompt}=await (await worker.fetch(req,{MOODROBE_OWNER_EMAIL:'owner@example.test'})).json();
    assert.equal(prompt.includes('Nest the top hood inside the outer hood'),hooded!==false);
    assert.equal(prompt.includes('outer hood to its jacket shoulder fabric'),hooded!==false);
    assert.equal(prompt.includes('Hide the bottom of the sweatshirt hood inside the jacket hood'),hooded!==false);
@@ -359,5 +343,5 @@ test('new outerwear passes hood construction to the existing fitting call, with 
    if(hooded===false)assert.ok(prompt.includes('"hooded":false'));
   }
  }
- assert.equal(upstream.mock.callCount(),6);
+ assert.equal(upstream.mock.callCount(),0);
 });

@@ -1,3 +1,4 @@
+import {generationTimeout,generationCost,personalStudio} from './generation.js';
 import {personalReference,portraitImage} from './portrait.js';
 import {escapeHTML as esc, hairChoices, normalizeSrc, viewNames} from './common.js';
 import {getViews, photoKey, stockModel, personalModel, fittedStudio} from './fitting.js';
@@ -36,7 +37,7 @@ export function createCombinationFitting({state, dialog, review, isOpen, persist
     if(pendingReview(photoKey(items,profile)))return {label:'피팅 사진 확인'};
     const photos=wornPhotos(items, profile);
     if (Object.values(photos).some(Boolean)) return {label:'착장 사진 보기'};
-    if (needsGarmentFit(items,photos,addedGarment)) return {label:'AI 피팅 만들기 · 크레딧 사용', generate:true};
+    if (needsGarmentFit(items,photos,addedGarment)) return {label:'AI 피팅 만들기 · '+generationCost, generate:true};
     return {label:localStudio(items,profile)?'착장 미리보기':'조합 보기'};
   }
 
@@ -69,11 +70,11 @@ export function createCombinationFitting({state, dialog, review, isOpen, persist
       '<button type="button" class="chip" data-action="combo-fit-angle" data-value="'+a+'" aria-pressed="'+(angle===a)+'">'+viewNames[a]+'</button>').join('')+'</div>' : '';
     const progress = busy ? '<div class="combo-fit-status" role="status"><span class="combo-fit-spinner" aria-hidden="true"></span><strong>앞·옆·뒤 사진 생성 중…</strong></div>' : '';
     const needsFit=needsGarmentFit(items,saved,addedGarment);
-    const generateButton = !busy&&needsFit ? '<button type="button" class="btn primary" data-action="combo-fit-ai">'+(error?'다시 생성하기':'AI 피팅 만들기')+' · 크레딧 사용</button>' : '';
+    const generateButton = !busy&&needsFit ? '<button type="button" class="btn primary" data-action="combo-fit-ai">'+(error?'다시 생성하기':'AI 피팅 만들기')+' · '+generationCost+'</button>' : '';
     const products=!angle&&!busy&&!needsFit?'<div class="combo-look">'+items.map(i=>'<img width="72" height="72" src="'+esc(normalizeSrc(i.img))+'" alt="'+esc(i.name)+'">').join('')+'</div>':'';
     dialog('combo-fitting', '조합 입어보기', photo+tabs+progress+
       (error?'<p role="alert" class="error">'+esc(error)+'</p>':'')+
-      products+'<p class="combo-fit-names">'+esc(names)+'</p>'+(!busy&&needsFit&&items.some(i=>addedGarment(i)&&['상의','아우터'].includes(i.cat))?'<p>무늬 검사에도 크레딧 사용</p>':'')+generateButton,
+      products+'<p class="combo-fit-names">'+esc(names)+'</p>'+(!personalStudio&&!busy&&needsFit&&items.some(i=>addedGarment(i)&&['상의','아우터'].includes(i.cat))?'<p>무늬 검사에도 크레딧 사용</p>':'')+generateButton,
       '<button type="button" class="btn" data-action="combo-edit">조합 다시 고르기</button><button type="button" class="btn primary" data-action="close">닫기</button>');
   }
 
@@ -92,7 +93,7 @@ export function createCombinationFitting({state, dialog, review, isOpen, persist
     session.error = '';
     draw();
     try {
-      await ensureFit({items, state:{...state, profile}, existing, signal:AbortSignal.timeout(240000)});
+      await ensureFit({items, state:{...state, profile}, existing, signal:AbortSignal.timeout(generationTimeout)});
       persist();
     } catch (error) {
       if(error.code==='FIT_REVIEW'){

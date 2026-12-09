@@ -1,0 +1,21 @@
+.gpt-handoff {
+  max-width: 31rem;
+  padding: 1.7rem;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 1rem;
+  color: var(--white);
+}
+.gpt-handoff::backdrop { background: rgb(0 0 0 / 55%); }
+.gpt-handoff h2 { margin: 0 0 .7rem; }
+.gpt-handoff p { line-height: 1.55; }
+.gpt-handoff [role="status"] { color: var(--soft); }
+.gpt-handoff a { display: inline-flex; text-decoration: none; }
+.gpt-handoff { width: min(32rem, calc(100vw - 3rem)); max-height: 85vh; overflow: auto; }
+.gpt-handoff section:not([hidden]), .gpt-handoff details[open] { display: grid; gap: .75rem; }
+.gpt-handoff section > .btn { justify-self: start; }
+.gpt-handoff details { margin: 1rem 0; }
+.gpt-handoff summary { cursor: pointer; }
+.gpt-handoff [data-files] { display: flex; gap: .5rem 1rem; flex-wrap: wrap; }
+.gpt-handoff [data-files] a { text-decoration: underline; color: inherit; }
+.gpt-handoff p:empty { display: none; }

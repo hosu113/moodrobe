@@ -1,3 +1,4 @@
+import {personalStudio} from './generation.js';
 import {accountKey} from './account.js';
 import {normalizeSrc,normalizeSkin,viewNames} from './common.js';
 import {photoKey,selectedFitViews,requestFitSheet,splitFitSheet,registeredSideRevision,personalModel} from './fitting.js';
@@ -313,7 +314,7 @@ export function ensureFit({items,state,focusId,comparisonPose,existing={},replac
    // Start the single print check as soon as the protected front is ready.
    // Keep errors local so side and rear processing can always finish.
    limits.onFront=front=>{
-    if(limits.skipPrint){limits.issues.push({angle:'front',message:'상품의 로고와 무늬도 확인해 주세요.'});return;}
+    if(personalStudio||limits.skipPrint){limits.issues.push({angle:'front',message:'상품의 로고와 무늬도 확인해 주세요.'});return;}
     check=verifyGarmentPrint(items,state,front,signal,limits.printTop).then(photo=>{
      printChecked=true;return photo;
     },err=>{

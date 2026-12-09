@@ -1,3 +1,4 @@
+import {personalStudio} from './generation.js';
 // Pick the garment family first, then adjust for the actual fabric and construction.
 // Ordering matters for names like "니트 가디건" and "데님 셔츠".
 const families = [
@@ -68,6 +69,7 @@ export function validTraits(value){
 }
 
 export async function classifyPhoto(item){
+  if(personalStudio)return classifyGarment(item);
   const photo=await new Promise((resolve,reject)=>{
     const img=new Image();
     img.onload=()=>{

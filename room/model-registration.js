@@ -1,3 +1,4 @@
+import {requestGeneration} from './generation.js';
 import {escapeHTML as esc} from './common.js';
 import {appearanceOf,imageUpload,splitModelPortrait} from './fitting.js';
 
@@ -43,10 +44,10 @@ export async function requestPortrait(references,wearMask,signal,onlyAngles){
  }
  const source=await portraitReference(references.front).catch(()=>null);
  if(source?.blob)data.set('faceDetail',source.blob,'front-detail.png');
- const response=await fetch('/api/model-portrait',{method:'POST',body:data,signal});
+ const response=await requestGeneration('/api/model-portrait',data,signal);
  const result=await response.json().catch(()=>({}));
  if(!response.ok)throw Error(result.error||'모델을 생성하지 못했어요. 다시 시도해 주세요.');
- if(typeof result.photo!=='string'||!result.photo.startsWith('data:image/webp;base64,'))throw Error('생성된 사진을 받지 못했어요. 다시 시도해 주세요.');
+ if(typeof result.photo!=='string'||!/^data:image\/(?:webp|png|jpeg);base64,/.test(result.photo))throw Error('생성된 사진을 받지 못했어요. 다시 시도해 주세요.');
  return splitModelPortrait(result.photo,source,onlyAngles);
 }
 
