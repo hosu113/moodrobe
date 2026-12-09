@@ -238,6 +238,7 @@ export default {async fetch(req,env,ctx){
   return naverAuth.handle(req,env);
  }
  if(path.startsWith('/api/pc-device/'))return pcJobs.handle(req,env,null,bounded,projectPhotos.completeImage);
+ if(path.startsWith('/api/work-image/'))return pcJobs.receiveWorkImage(req,env.WARDROBE,bounded,projectPhotos.completeImage);
  if(read && (path==='/'||path==='/index.html'))return html(homePage,req.method);
  const user=await identity(req,env);
  if(path==='/mcp')return pcJobs.handleWorkMcp(req,env,user?.owner?await wardrobeAccount(user):null,bounded,projectPhotos.completeImage);
@@ -261,7 +262,7 @@ export default {async fetch(req,env,ctx){
   }
   const ownerPage=page.replace('<html lang="ko"','<html data-personal-studio="hosted" lang="ko"')
    .replace('</head>','<link rel="stylesheet" href="/room/personal-studio.css"></head>')
-   .replace('<div class="nav-tools">','<div class="nav-tools"><span class="subtle">ChatGPT Work · v143</span>');
+   .replace('<div class="nav-tools">','<div class="nav-tools"><span class="subtle">ChatGPT Work · v144</span>');
   const response=html(ownerPage,req.method);
   if(user.provider==='sites' && req.headers.get('cookie')?.includes('__Host-moodrobe-naver='))
    response.headers.append('Set-Cookie','__Host-moodrobe-naver=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0');

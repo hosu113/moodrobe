@@ -47,7 +47,7 @@ async function authenticated(req,digest) {
  const proof=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(token));
  return Array.from(new Uint8Array(proof),n=>n.toString(16).padStart(2,'0')).join('')===digest;
 }
-const purge=(bucket,id)=>bucket.delete(['pending','result','rules','lease'].map(p=>key(p,id)));
+const purge=(bucket,id)=>bucket.delete(['pending','result','rules','lease','upload'].map(p=>key(p,id)));
 async function next(bucket,lane,ready) {
  // An older paired PC must never claim new jobs with its Codex runner.
  if(!['image','analysis'].includes(lane))return new Response(null,{status:204,headers:privateHeaders});
@@ -77,7 +77,7 @@ async function next(bucket,lane,ready) {
  return new Response(null,{status:204,headers:privateHeaders});
 }
 export async function cleanup(bucket) {
- for(const part of ['result','pending','rules','lease']){
+ for(const part of ['result','pending','rules','lease','upload']){
   const page=await bucket.list({prefix:key(part,''),limit:70});
   const old=page.objects.filter(o=>!fresh(o.key.split('/').pop()));
   if(old.length)await bucket.delete(old.map(o=>o.key));
@@ -85,7 +85,7 @@ export async function cleanup(bucket) {
 }
 async function finish(bucket,id,job,status,data,type){
  await bucket.put(key('result',id),data,{onlyIf:once(),httpMetadata:{contentType:type},customMetadata:{...job.customMetadata,status}});
- await bucket.delete(['pending','lease','rules'].map(p=>key(p,id)));
+ await bucket.delete(['pending','lease','rules','upload'].map(p=>key(p,id)));
 }
 function validText(kind,data,rules) {
  if(!data||typeof data!=='object')return false;
@@ -172,6 +172,39 @@ export async function handle(req,env,owner,bounded,completeImage){
  return new Response(null,{status:204,headers:privateHeaders});
 }
 
+const imageLimit=24*1024*1024;
+const imageFormat=(bytes,completeImage)=>['image/png','image/jpeg','image/webp'].find(mime=>completeImage(bytes,mime));
+const asHex=bytes=>Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('');
+const digest=value=>crypto.subtle.digest('SHA-256',new TextEncoder().encode(value)).then(asHex);
+
+// Only the authenticated owner tool receives this write-only grant for one live job.
+async function imageUpload(bucket,id,origin){
+ const path=key('upload',id);
+ let saved=await bucket.get(path),token;
+ if(!saved){
+  token=asHex(crypto.getRandomValues(new Uint8Array(32)));
+  const created=await bucket.put(path,token,{onlyIf:once(),customMetadata:{proof:await digest(token)}});
+  if(!created)saved=await bucket.get(path);
+ }
+ if(saved)token=await new Response(saved.body).text();
+ return {url:origin+'/api/work-image/'+id,method:'PUT',headers:{'X-Moodrobe-Result':token},
+  instructions:'Upload the generated file as raw binary from your workspace to this exact HTTPS URL with the supplied header and image Content-Type. Do not display the header or put it in a URL. HTTP 204 means Moodrobe received the image. If outbound networking is unavailable use save_image_data with the same completed image.'};
+}
+export async function receiveWorkImage(req,bucket,bounded,completeImage){
+ const url=new URL(req.url),id=url.pathname.slice('/api/work-image/'.length),token=req.headers.get('X-Moodrobe-Result')||'';
+ if(!bucket||!fresh(id)||req.method!=='PUT'||req.headers.has('Origin')||!(/^[a-f0-9]{64}$/.test(token)))return missing();
+ const grant=await bucket.head(key('upload',id));
+ if(!grant||grant.customMetadata.proof!==await digest(token))return missing();
+ const job=await bucket.head(key('pending',id));
+ if(job?.customMetadata.runner!=='work-chat'||queueFor(job.customMetadata.kind)!=='image')return missing();
+ try{
+  const bytes=await(await bounded(req,imageLimit)).arrayBuffer(),type=imageFormat(bytes,completeImage);
+  if(!type)return error('완성된 이미지가 필요해요.',422);
+  await finish(bucket,id,job,'ready',bytes,type);
+  return new Response(null,{status:204,headers:privateHeaders});
+ }catch(e){return error(e.message==='size'?'24MB 이하의 이미지가 필요해요.':'이미지를 전달하지 못했어요.',e.message==='size'?413:400);}
+}
+
 export async function handleWorkMcp(req,env,owner,bounded,completeImage){
  return serveWorkTools(req,bounded,async(name,args)=>{
   const id=args.job_id,bucket=env.WARDROBE;
@@ -199,22 +232,31 @@ export async function handleWorkMcp(req,env,owner,bounded,completeImage){
    }
    await bucket.put(key('lease',id),'',{onlyIf:once(),customMetadata:{lane:'work-chat',started:'true'}});
    return {kind:job.customMetadata.kind,model:'GPT-6.2 Astra',effort:image?'High':'Extra High',prompt:form.get('prompt'),
-    reference_count:refs.length,has_mask:Boolean(mask),size:form.get('size'),schema:image?null:JSON.parse(form.get('schema'))};
+    reference_count:refs.length,has_mask:Boolean(mask),size:form.get('size'),schema:image?null:JSON.parse(form.get('schema')),
+    ...(image?{image_upload:await imageUpload(bucket,id,new URL(req.url).origin)}:{})};
   }
   if(name==='save_analysis'&&!image){
    const rules=await bucket.get(key('rules',id));
    const data=args.analysis,body=JSON.stringify(data);
    if(!body||new TextEncoder().encode(body).length>32768||!validText(job.customMetadata.kind,data,rules?await new Response(rules.body).json():null))throw Error('요청된 분석 형식과 값을 확인해 주세요.');
    await finish(bucket,id,job,'ready',body,'application/json');
+  }else if(name==='save_image_data'&&image){
+   const encoded=args.content;
+   if(typeof encoded!=='string'||encoded.length>3*1024*1024||!(/^[A-Za-z0-9+/]+={0,2}$/.test(encoded)))throw Error('완성 파일의 Base64 데이터가 필요해요.');
+   const bytes=Uint8Array.from(atob(encoded),c=>c.charCodeAt(0)).buffer,type=imageFormat(bytes,completeImage);
+   if(!type)throw Error('완성된 이미지를 확인해 주세요.');
+   await finish(bucket,id,job,'ready',bytes,type);
   }else if(name==='save_image'&&image){
    const file=args.image;
    if(!file?.file_id)throw Error('완성된 이미지 파일을 선택해 주세요.');
-   const url=new URL(file.download_url);
+   let url;
+   try{url=new URL(file.download_url);}catch{throw Error('read_request의 image_upload로 완성된 파일을 보내 주세요.');}
    if(url.protocol!=='https:'||url.username||url.password||url.port||!(url.hostname.endsWith('.oaiusercontent.com')||url.hostname==='files.openai.com'||(url.hostname==='chatgpt.com'&&url.pathname.startsWith('/backend-api/estuary/content'))))throw Error('ChatGPT에서 생성한 이미지 파일을 전달해 주세요.');
-   const res=await fetch(url.href,{redirect:'error',signal:AbortSignal.timeout(30000)});
-   if(!res.ok)throw Error('완성 파일을 다시 선택해 주세요.');
-   const bytes=await(await bounded(res,24*1024*1024)).arrayBuffer();
-   const type=['image/png','image/jpeg','image/webp'].find(mime=>completeImage(bytes,mime));
+   let res;
+   try{res=await fetch(url.href,{redirect:'error',signal:AbortSignal.timeout(30000)});}catch{}
+   if(!res?.ok)throw Error('파일 링크를 읽지 못했어요. read_request의 image_upload로 같은 파일을 보내 주세요.');
+   const bytes=await(await bounded(res,imageLimit)).arrayBuffer();
+   const type=imageFormat(bytes,completeImage);
    if(!type)throw Error('완성된 PNG, JPG 또는 WebP 파일이 필요해요.');
    await finish(bucket,id,job,'ready',bytes,type);
   }else throw Error('이 요청과 결과의 종류가 달라요.');

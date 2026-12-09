@@ -19,7 +19,7 @@ export function showWorkRequest(id,chat,picture){
   const row=document.createElement('section'),title=document.createElement('strong'),hint=document.createElement('p');
   const copy=document.createElement('button'),link=document.createElement('a'),actions=document.createElement('div');
   const effort=picture?'High':'Extra High';
-  const prompt='무드로브 요청 '+id+'을 처리해 줘. GPT-6.2 Astra '+effort+'로 Moodrobe 플러그인의 read_request를 열고 참고 사진을 확인해 줘. '+(picture?'내장 이미지 생성으로 만든 최종 파일을 save_image로 보내 줘.':'요청 형식에 맞춘 결과를 save_analysis로 보내 줘.');
+  const prompt='무드로브 요청 '+id+'을 처리해 줘. GPT-6.2 Astra '+effort+'로 Moodrobe 플러그인의 read_request를 열고 참고 사진을 확인해 줘. '+(picture?'내장 이미지 생성으로 만든 실제 파일을 응답의 image_upload로 보내 줘. 외부 전송이 안 되면 같은 파일을 save_image_data로 전달해 줘.':'요청 형식에 맞춘 결과를 save_analysis로 보내 줘.');
   title.textContent=(picture?'이미지 생성':'AI 분석')+' · Astra '+effort;
   hint.textContent='채팅을 열면 요청이 복사돼요. 붙여넣고 전송해 주세요.';
   hint.setAttribute('role','status');

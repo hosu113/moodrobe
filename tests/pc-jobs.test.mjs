@@ -121,7 +121,7 @@ test('one owner Work chat handles both efforts on demand and returns results wit
  const rpc=async(method,params,actor=owner)=>(await visit('/mcp',{method:'POST',headers:actor,body:JSON.stringify({jsonrpc:'2.0',id:1,method,params})})).json();
  const tool=async(name,args,actor)=>(await rpc('tools/call',{name,arguments:args},actor)).result;
  assert.equal((await rpc('server/discover',{},{})).result.capabilities.tools.constructor,Object);
- assert.deepEqual((await rpc('tools/list',{},{})).result.tools.map(x=>x.name),['read_request','read_reference','save_analysis','save_image']);
+ assert.deepEqual((await rpc('tools/list',{},{})).result.tools.map(x=>x.name),['read_request','read_reference','save_analysis','save_image','save_image_data']);
  const a=await (await visit('/api/advice',{method:'POST',headers:{...flags,'Content-Type':'application/json'},body:JSON.stringify(advice)})).json();
  assert.equal(a.chatUrl,chat);
  const job={job_id:a.id},poll=()=>visit('/api/pc-jobs/'+a.id+'/result',{headers:owner});
@@ -155,4 +155,31 @@ test('one owner Work chat handles both efforts on demand and returns results wit
  assert.equal(delivered.headers.get('Content-Type'),'image/png');assert.deepEqual(Buffer.from(await delivered.arrayBuffer()),png);
  assert.equal((await save('https://files.oaiusercontent.com/test')).isError,undefined);
  assert.equal(net.mock.callCount(),1);
+});
+
+test('Work returns existing finished files with a job-scoped upload or an owner tool',async()=>{
+ const {visit,env}=setup();env.MOODROBE_WORK_CHAT_URL='https://chatgpt.com/c/00000000-0000-4000-8000-000000000001';
+ const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+iWQAAAABJRU5ErkJggg==','base64');
+ const form=new FormData();form.append('front',new Blob([png],{type:'image/png'}),'front.png');
+ const create=async()=> (await(await visit('/api/model-portrait',{method:'POST',headers:flags,body:form})).json()).id;
+ const tool=async(name,args,headers=owner)=>(await(await visit('/mcp',{method:'POST',headers,body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/call',params:{name,arguments:args}})})).json()).result;
+ const id=await create(),other=await create();
+ assert.equal((await tool('read_request',{job_id:id},{})).isError,true);
+ const read=async(id)=>JSON.parse((await tool('read_request',{job_id:id})).content[0].text);
+ const {image_upload:grant}=await read(id);await read(other);
+ const headers=grant.headers,path=new URL(grant.url).pathname;
+ assert.deepEqual((await read(id)).image_upload,grant);
+ assert.equal((await visit(path,{method:'PUT',body:png})).status,404);
+ assert.equal((await visit(path.replace(id,other),{method:'PUT',headers,body:png})).status,404);
+ assert.equal((await visit(path,{method:'PUT',headers:{...headers,Origin:'https://other.test'},body:png})).status,404);
+ assert.equal((await visit(path,{method:'PUT',headers,body:'partial'})).status,422);
+ assert.equal((await visit(path,{method:'PUT',headers,body:png})).status,204);
+ assert.equal((await visit(path,{method:'PUT',headers,body:png})).status,404);
+ assert.equal((await tool('save_image_data',{job_id:other,content:png.toString('base64')},{})).isError,true);
+ assert.equal((await tool('save_image_data',{job_id:other,content:'YWJj'})).isError,true);
+ assert.equal((await tool('save_image_data',{job_id:other,content:png.toString('base64')})).isError,undefined);
+ for(const job of [id,other]){
+  const result=await visit('/api/pc-jobs/'+job+'/result',{headers:owner});
+  assert.equal(result.headers.get('Content-Type'),'image/png');assert.deepEqual(Buffer.from(await result.arrayBuffer()),png);
+ }
 });

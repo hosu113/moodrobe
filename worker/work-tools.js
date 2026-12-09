@@ -10,7 +10,8 @@ const tools=[
  descriptor('read_request','Read one Moodrobe request by its exact ID, including instructions, reference count, model and required reasoning effort.'),
  descriptor('read_reference','Read one reference image for the requested job. Use indices 1 to reference_count in order. Index 0 is the optional protection mask.',{index:{type:'integer',minimum:0}}),
  descriptor('save_analysis','Return the JSON analysis matching the request schema to the owner’s Moodrobe screen.',{analysis:{type:'object',additionalProperties:true}},true),
- {...descriptor('save_image','Return the completed image made with ChatGPT image generation to the owner’s Moodrobe screen.',{image:file},true),_meta:{'openai/fileParams':['image']}}
+ {...descriptor('save_image','Return the completed image made with ChatGPT image generation to the owner’s Moodrobe screen. If the file reference is unavailable, use image_upload from read_request.',{image:file},true),_meta:{'openai/fileParams':['image']}},
+ descriptor('save_image_data','Return a completed image for this specific job if file references and outbound HTTP are unavailable. Pass the base64 of the actual image with no data URI prefix, using a tool to read the generated file rather than transcribing the data. Up to 3 MiB encoded.',{content:{type:'string',maxLength:3145728}},true)
 ];
 const capabilities={tools:{}};
 const headers={'Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'};
@@ -18,7 +19,7 @@ export async function serveWorkTools(req,bounded,execute){
  if(req.method!=='POST')return new Response(null,{status:405,headers:{...headers,Allow:'POST'}});
  let msg;
  const reply=(values,status=200)=>Response.json({jsonrpc:'2.0',id:msg?.id??null,...values},{status,headers});
- try{msg=await(await bounded(req,100000)).json();}catch{return reply({error:{code:-32700,message:'Invalid JSON'}},400);}
+ try{msg=await(await bounded(req,3*1024*1024+4096)).json();}catch{return reply({error:{code:-32700,message:'Invalid JSON or request too large'}},400);}
  if(msg?.jsonrpc!=='2.0'||typeof msg.method!=='string')return reply({error:{code:-32600,message:'Invalid request'}},400);
  if(msg.method.startsWith('notifications/')&&msg.id==null)return new Response(null,{status:202,headers});
  switch(msg.method){
