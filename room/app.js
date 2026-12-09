@@ -22,7 +22,7 @@ import {outfitNotes} from './outfit-notes.js';
 import {describeOutfit,scoreLook,conditions} from './styling.js';
 import {composeLocal,localPlan} from './local-fit.js';
 import {studioSelection} from './studio-wardrobe.js';
-import {pendingSearches,threadMarkup,useLocalWeather,shoppingPanel,searchNeed,addProduct,shoppingTryOn,loadProductPhoto,retryProductImage} from './schedule-chat.js';
+import {pendingSearches,needsShoppingSearch,shoppingSearchVersion,threadMarkup,useLocalWeather,shoppingPanel,searchNeed,addProduct,shoppingTryOn,loadProductPhoto,retryProductImage} from './schedule-chat.js';
 document.addEventListener('error',retryProductImage,true);
 import {colorSwatches} from './garment-palette.js';
 import {classifyGarment,classifyPhoto,suggestedSlot,hoodState} from './garment.js';
@@ -356,9 +356,9 @@ function suggest(cycle=false){
 }
 async function resolveShopping(chat,need,gender){
  if(pendingSearches.has(need))return;
- pendingSearches.add(need);need.provider='musinsa';need.status='loading';render();
+ pendingSearches.add(need);need.searchVersion=shoppingSearchVersion;need.provider='musinsa';need.status='loading';render();
  try{const {products,source}=await searchNeed(need,gender);Object.assign(need,{products,source,status:'ready'});}
- catch{need.products=[];need.status='error';}
+ catch{need.status='error';}
  pendingSearches.delete(need);if(activeChat()===chat){persist();render();}
 }
 async function submitBrief(comment){
@@ -833,8 +833,8 @@ function rightPanel(){
 function todayView(){
  const chat=activeChat();
  for(const need of chat?.needs||[]){
-  if((need.provider!=='musinsa'||need.status==='loading')&&!pendingSearches.has(need)&&canUsePaidAI&&!localStudio){
-   queueMicrotask(()=>{if(activeChat()===chat&&!pendingSearches.has(need)&&(need.provider!=='musinsa'||need.status==='loading'))void resolveShopping(chat,need,state.profile.gender);});
+  if(needsShoppingSearch(need)&&!pendingSearches.has(need)&&canUsePaidAI&&!localStudio){
+   queueMicrotask(()=>{if(activeChat()===chat&&!pendingSearches.has(need)&&needsShoppingSearch(need))void resolveShopping(chat,need,state.profile.gender);});
   }
  }
  const center=shoppingPanel(chat,[...state.candidates,...state.userItems])||modelStage();

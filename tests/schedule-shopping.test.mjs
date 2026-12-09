@@ -48,3 +48,22 @@ test('photo fetch only accepts official image URLs and image content',async t=>{
  }
  assert.equal(calls,0);assert.equal((await photo(row.thumbnail)).status,502);
 });
+test('strap sandals recover from blocked listings with valid audience, item photos and detail links',async t=>{
+ t.mock.method(globalThis,'fetch',async()=>new Response(null,{status:503}));
+ for(const [q,term] of [['스트랩 샌들','샌들'],['스트랩 샌들','신발'],['스트랩 샌들','스트랩 샌들'],['스트랩샌달','스트랩샌달'],['strap sandals','신발']]){
+  const out=await(await shopRequest(request(q,term,'신발'))).json();
+  assert.equal(out.source,'catalog');assert.deepEqual(new Set(out.products.map(p=>p.id)),new Set(['musinsa-3312608','musinsa-6433538','musinsa-6668669']));
+  assert.ok(out.products.every(isMusinsaProduct));
+ }
+ const women=await(await shopRequest(request('스트랩 샌들','샌들','신발','여성'))).json();
+ assert.deepEqual(new Set(women.products.map(p=>p.id)),new Set(['musinsa-6433538','musinsa-5151982']));
+});
+test('a failed specific search still tries the basic garment term for live results',async t=>{
+ const keys=[];
+ t.mock.method(globalThis,'fetch',async url=>{
+  keys.push(new URL(url).searchParams.get('keyword'));
+  return keys.length===1?new Response(null,{status:503}):new Response(page([row]));
+ });
+ const out=await(await shopRequest(request('얇은 면 반팔 티셔츠','티셔츠'))).json();
+ assert.deepEqual(keys,['얇은 면 반팔 티셔츠','티셔츠']);assert.equal(out.source,'live');assert.equal(out.products[0].shop,row.goodsLinkUrl);
+});

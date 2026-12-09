@@ -50,14 +50,29 @@ export function retryProductImage(event){
  delete image.dataset.shopPhoto;
  image.src='/api/shop-photo?src='+encodeURIComponent(src);
 }
+export const shoppingSearchVersion=2;
+export function needsShoppingSearch(need){
+ return need.provider!=='musinsa'||need.status==='loading'||
+  (need.searchVersion!==shoppingSearchVersion&&(need.status==='error'||!need.products?.length));
+}
 export async function searchNeed(need,gender){
+ const term=need.term||need.query;
  const url=new URL('/api/shop-search',location.origin);
- url.search=new URLSearchParams({q:need.query,term:need.term||need.query,cat:need.cat,gender});
- const res=await fetch(url,{signal:AbortSignal.timeout(18000)});
- if(!res.ok)throw Error('무신사 검색을 다시 시도해 주세요.');
- const {products,source}=await res.json();
- if(source==='unavailable'&&!products.length)throw Error('무신사 검색을 다시 시도해 주세요.');
- return {products:products.filter(isMusinsaProduct).slice(0,3),source};
+ url.search=new URLSearchParams({q:need.query,term,cat:need.cat,gender});
+ const response=await fetch(url,{signal:AbortSignal.timeout(14000)}).catch(()=>null);
+ if(response&&response.status>=400&&response.status<500&&![408,429].includes(response.status))
+  throw Error('상품 검색 요청을 확인해 주세요.');
+ if(response?.ok){
+  const data=await response.json().catch(()=>null);
+  if(Array.isArray(data?.products)){
+   const products=data.products.filter(isMusinsaProduct).slice(0,3);
+   if(products.length||data.source==='live'&&!data.products.length)return {products,source:data.source};
+  }
+ }
+ const {catalogProducts}=await import('./musinsa-match.js');
+ const products=catalogProducts(need.query,term,need.cat,gender);
+ if(products.length)return {products,source:'catalog'};
+ throw Error('무신사 검색을 다시 시도해 주세요.');
 }
 function catalogPiece(product,cat){
  return {id:'musinsa-'+photoProductId(product.photo),name:product.name.slice(0,80),cat,brand:product.brand||product.store,shop:product.shop,
