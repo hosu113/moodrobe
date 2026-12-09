@@ -15,12 +15,15 @@ http.createServer(async(req,res)=>{
    if(previewModel&&path==='/room/preview-puffer.webp'){res.writeHead(200,{'content-type':'image/webp'}).end(await readFile(new URL('./preview-puffer.webp',pathToFileURL(previewModel))));return;}
    if(previewModel&&path==='/room/preview-figure.json'){res.writeHead(200,{'content-type':'application/json'}).end(await readFile(new URL('./front-figure.json',pathToFileURL(previewModel))));return;}
    if(previewModel&&path==='/room/fitting-preview.js'){res.writeHead(200,{'content-type':'text/javascript; charset=utf-8'}).end(await readFile('scripts/fitting-preview.js'));return;}
-   if(previewModel&&['/','/index.html'].includes(path)){
+   if(path==='/'||path==='/index.html'){
+    res.writeHead(200,{'content-type':'text/html; charset=utf-8'}).end(await readFile('worker/home.html'));return;
+   }
+   if(previewModel&&path==='/studio'){
     const page=await readFile('index.html','utf8');
     res.writeHead(200,{'content-type':'text/html; charset=utf-8'}).end(page.replace('/room/app.js','/room/fitting-preview.js'));return;
    }
    if(designPaths.includes(path)){const pages=await buildDesigns();res.writeHead(200,{'content-type':'text/html; charset=utf-8'}).end(pages[path]);return;}
-   if(['/','/index.html','/studio-v4.html'].includes(path)){const f=path==='/studio-v4.html'?'studio-v4.html':'index.html';res.writeHead(200,{'content-type':'text/html; charset=utf-8'}).end(await readFile(f));return;}
+   if(['/studio','/studio-v4.html'].includes(path)){const f=path==='/studio-v4.html'?'studio-v4.html':'index.html';res.writeHead(200,{'content-type':'text/html; charset=utf-8'}).end(await readFile(f));return;}
    if(/^\/room\/(?:[\w-]+\/)*[\w-][\w.-]*$/.test(path)&&Object.hasOwn(types,path.slice(path.lastIndexOf('.')))){const b=await readFile('.'+path);res.writeHead(200,{'content-type':types[path.slice(path.lastIndexOf('.'))]}).end(b);return;}
   }
   const parts=[];for await(const p of req)parts.push(p);

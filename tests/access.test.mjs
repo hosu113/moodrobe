@@ -15,7 +15,22 @@ function visit(path,headers={},settings=env,method='GET'){
 }
 
 test('only the entry page is available before authentication',async()=>{
- assert.equal((await visit('/')).status,200);
+ for(const method of ['GET','HEAD']){
+  assert.equal((await visit('/',{},env,method)).status,200);
+  for(const view of ['today','closet','candidates','me']){
+   const res=await visit('/studio?view='+view,{},env,method);
+   assert.equal(res.status,302);
+   const link=new URL(res.headers.get('location'),origin);
+   assert.equal(link.origin,origin);
+   assert.equal(link.pathname,'/signin-with-chatgpt');
+   assert.equal(link.searchParams.get('return_to'),'/studio?view='+view);
+   assert.match(res.headers.get('cache-control'),/no-store/);
+  }
+  assert.equal((await visit('/studio?view=me',owner,env,method)).status,200);
+  assert.equal((await visit('/studio?view=me',member,env,method)).status,403);
+ }
+ const foreign=await visit('/studio?view=https%3A%2F%2Fexample.org%2F');
+ assert.equal(new URL(foreign.headers.get('location'),origin).searchParams.get('return_to'),'/studio?view=today');
  for(const path of ['/api/status','/api/session','/room/app.js','/studio-v4.html','/room/personal/views/back.webp'])
   assert.equal((await visit(path)).status,401);
  for(const path of paid)assert.equal((await visit(path,{},env,'POST')).status,401);

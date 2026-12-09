@@ -2,6 +2,11 @@ async function loadSession() {
   if (typeof window === 'undefined') return {scope:'preview'};
   try {
     const response = await fetch('/api/session', {cache:'no-store'});
+    if (response.status === 401) {
+      // Re-enter through the server so the selected room survives authentication.
+      location.replace('/studio' + location.search);
+      return new Promise(() => {});
+    }
     if (!response.ok) throw Error('Session unavailable');
     const session = await response.json();
     if (session.scope === 'owner' || session.scope === 'preview' || /^[a-f0-9]{64}$/.test(session.scope)) return session;
@@ -10,10 +15,10 @@ async function loadSession() {
   const message = document.createElement('main');
   const title = document.createElement('h1');
   const link = document.createElement('a');
-  title.textContent = '계정을 확인해 주세요';
-  link.href = '/?login=' + Date.now();
+  title.textContent = '계정 연결을 확인하지 못했어요';
+  link.href = location.href;
   link.target = '_top';
-  link.textContent = 'Moodrobe 로그인으로 이동';
+  link.textContent = '다시 연결';
   message.append(title,link);
   document.body.replaceChildren(message);
   throw Error('로그인 정보를 확인할 수 없어요.');

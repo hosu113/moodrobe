@@ -19,7 +19,8 @@ test('personal desktop prepares matching requests, resumes after restart and ret
   t.after(async()=>{await stop();await rm(root,{recursive:true,force:true});});
   const post=(p,body)=>fetch(origin+p,{method:'POST',headers:{origin},body});
   const get=p=>fetch(origin+p);
-  assert.match(await (await get('/')).text(),/data-personal-studio/);
+  assert.match(await (await get('/')).text(),/id="wordmark"/);
+  assert.match(await (await get('/studio?view=today')).text(),/data-personal-studio/);
   assert.equal((await (await get('/api/session')).json()).provider,'desktop');
   assert.equal((await fetch(origin+'/api/try-on',{method:'POST',headers:{origin:'https://example.org'}})).status,403);
   assert.equal((await get('/.git/config')).status,404);

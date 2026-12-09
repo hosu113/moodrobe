@@ -2,8 +2,8 @@ import {readFile,writeFile,mkdir,copyFile,unlink} from 'node:fs/promises';
 import {buildDesignTemplate,designPaths,names} from '../designs/build.mjs';
 import {buildRoomAssets} from './room-assets.mjs';
 import {build} from 'esbuild';
-const [login, wardrobe, projectPhotos, pcJobs, stylist, naver] = await Promise.all([
- readFile('worker/login.html','utf8'),
+const [home, wardrobe, projectPhotos, pcJobs, stylist, naver] = await Promise.all([
+ readFile('worker/home.html','utf8'),
  build({entryPoints:['worker/wardrobe.js'],bundle:true,write:false,format:'iife',globalName:'wardrobeApi',platform:'browser',target:'es2022'}),
  build({entryPoints:['worker/project-photos.js'],bundle:true,write:false,format:'iife',globalName:'projectPhotos',platform:'browser',target:'es2022'}),
  build({entryPoints:['worker/pc-jobs.js'],bundle:true,write:false,format:'iife',globalName:'pcJobs',platform:'browser',target:'es2022'}),
@@ -19,7 +19,7 @@ const source=worker.replace('/* STUDIO_HTML */ ""',()=>JSON.stringify(page))
  .replace("import * as pcJobs from './pc-jobs.js';",()=>pcJobs.outputFiles[0].text)
  .replace("import * as stylist from './stylist.js';",()=>stylist.outputFiles[0].text)
  .replace("import * as naverAuth from './naver.js';",()=>naver.outputFiles[0].text)
- .replace('/* LOGIN_HTML */ ""',()=>JSON.stringify(login))
+ .replace('/* HOME_HTML */ ""',()=>JSON.stringify(home))
  .replace('/* DESIGN_PAGES */ {}',()=>JSON.stringify({'/studio-v4.html':archive}))
  .replace('/* DESIGN_EDITIONS */ {}',()=>JSON.stringify(editions))
  .replace('/* DESIGN_TEMPLATE */ ""',()=>JSON.stringify(designTemplate))

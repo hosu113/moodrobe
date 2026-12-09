@@ -40,8 +40,11 @@ import {createImageProgress} from './image-progress.js';
 import {storeSyncedFit,fitArchiveReady,pendingReview,decideReview,uploadedFit,completeFit,deleteFits,forgetFits,ensureFit,earlierFitView,fitPieces,fitProfile,loadFitLibrary,needsGarmentFit,reusableOutfit,savedFits} from './fit-library.js';
 
 const today=dayKey(new Date()), orderedViews=Object.keys(viewNames);
-const pageFromHash=()=>({'#closet':'closet','#candidates':'candidates','#me':'me'}[location.hash]||'today');
-let page=pageFromHash(), selectedDay=today, angle='front', filter='전체', search='', catalog=[], tabScroll=0;
+const pageFromLocation=()=>{
+ const view=location.hash.slice(1)||new URLSearchParams(location.search).get('view');
+ return ['closet','candidates','me'].includes(view)?view:'today';
+};
+let page=pageFromLocation(), selectedDay=today, angle='front', filter='전체', search='', catalog=[], tabScroll=0;
 let modal=null, focusReturn=null, albumIndex=0, draftPics=[], draftCover='', fileBusy=false;
 let sequence=0, briefBusy=false, savedSnapshot=null;
 let pendingBrief=null,renderAfterComposition=false;
@@ -219,7 +222,7 @@ const fields=(label,body,wide='')=>'<label class="'+wide+'">'+esc(label)+body+'<
 const opt=(values,selected)=>values.map(v=>'<option '+(String(v)===String(selected)?'selected':'')+' value="'+esc(v)+'">'+esc(v)+'</option>').join('');
 const bullet=color=>'<i class="dot" style="background:'+swatch(color)+'"></i>';
 function dayItemsKey(){return photoKey(worn(),usedProfile());}
-function go(p){if(page!==p&&['closet','candidates'].includes(p)){filter='전체';search='';}if(modal)closeDialog();page=p;const hash=p==='today'?'#today':'#'+p;if(location.hash!==hash)history.pushState(null,'',hash);render();window.scrollTo(0,0);}
+function go(p){if(page!==p&&['closet','candidates'].includes(p)){filter='전체';search='';}if(modal)closeDialog();page=p;const url='/studio?view='+p;if(location.pathname+location.search+location.hash!==url)history.pushState(null,'',url);render();window.scrollTo(0,0);}
 function retainMissing(d,parts){
  const saved=parts.filter(item=>{
   const live=itemById(item.id);
@@ -1812,7 +1815,7 @@ document.addEventListener('submit',async e=>{
  }
  }catch(err){showError(err.message);}
 });
-window.addEventListener('popstate',()=>{if(modal)closeDialog();page=pageFromHash();render();});
+window.addEventListener('popstate',()=>{if(modal)closeDialog();page=pageFromLocation();render();});
 function migrateGarmentSlots(){
  const corrected=new Set();
  for(const item of state.userItems){

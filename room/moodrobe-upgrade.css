@@ -17,6 +17,7 @@
 }
 :root[data-theme="light"]{--accent:#7a5a36}
 
+.navbar a.brand{display:inline-flex;align-items:center;color:inherit;text-decoration:none}
 .brand svg path[fill]{fill:var(--accent)}
 .primary{color:var(--accent-ink)}
 :root[data-theme="light"] .primary{color:#fff}

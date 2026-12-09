@@ -38,6 +38,9 @@ export function createStudio({jobRoot=path.join(process.env.LOCALAPPDATA||os.hom
       const job = /^\/local\/photos\/([a-f0-9-]{36})$/.exec(source);
       if (job) return json(await jobs.result(job[1]));
       if (source==='/' || source==='/index.html') {
+        return new Response(await readFile(path.join(appRoot,'worker/home.html'),'utf8'),{headers:{'Content-Type':'text/html; charset=utf-8'}});
+      }
+      if (source==='/studio') {
         const page = (await readFile(path.join(appRoot,'index.html'),'utf8'))
           .replace('<html lang="ko"','<html data-personal-studio lang="ko"')
           .replace('</head>','<link rel="stylesheet" href="/room/personal-studio.css"></head>')
@@ -77,5 +80,5 @@ if (process.argv[1] && pathToFileURL(path.resolve(process.argv[1])).href===impor
     console.error(error.code==='EADDRINUSE'?'이미 실행 중이거나 포트가 사용 중이에요.':error.message);
     process.exitCode=1;
   });
-  server.listen(port,loopback,()=>console.log('Moodrobe · ChatGPT   http://'+loopback+':'+server.address().port+'/#today'));
+  server.listen(port,loopback,()=>console.log('Moodrobe · ChatGPT   http://'+loopback+':'+server.address().port+'/'));
 }

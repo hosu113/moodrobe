@@ -3,7 +3,9 @@ import * as wardrobeApi from './wardrobe.js';
 import * as projectPhotos from './project-photos.js';
 import * as pcJobs from './pc-jobs.js';
 import * as stylist from './stylist.js';
-const loginPage = /* LOGIN_HTML */ "";
+const homePage = /* HOME_HTML */ "";
+const studioViews = new Set(['today','closet','candidates','me']);
+const homeTextiles = new Set(['/room/closet/g06-detail.webp','/room/closet/g09-detail.webp','/room/closet/g13-detail.webp']);
 const page = /* STUDIO_HTML */ "";
 const roomAssets = /* ROOM_ASSETS */ {};
 const designPages = /* DESIGN_PAGES */ {};
@@ -176,8 +178,8 @@ async function garment(req,env,queue){
  return queue(pcJobs.textForm(body),detectPhoto===true?{photo:true}:undefined);
 }
 const privateHeaders = {'Cache-Control':'private, no-store', 'X-Content-Type-Options':'nosniff', 'Referrer-Policy':'same-origin', Vary:'Cookie'};
-function html(body, method) {
- return new Response(method==='HEAD'?null:body,{headers:{...privateHeaders,'Content-Type':'text/html; charset=utf-8'}});
+function html(body, method, status=200) {
+ return new Response(method==='HEAD'?null:body,{status,headers:{...privateHeaders,'Content-Type':'text/html; charset=utf-8'}});
 }
 async function identity(req, env) {
  const id=req.headers.get('oai-authenticated-user-id');
@@ -208,29 +210,35 @@ export default {async fetch(req,env,ctx){
   return naverAuth.handle(req,env);
  }
  if(path.startsWith('/api/pc-device/'))return pcJobs.handle(req,env,null,bounded,projectPhotos.completeImage);
+ if(read && (path==='/'||path==='/index.html'))return html(homePage,req.method);
  const user=await identity(req,env);
  if(path.startsWith('/api/pc-jobs/'))return pcJobs.handle(req,env,user?.owner?await wardrobeAccount(user):null,bounded,projectPhotos.completeImage);
  if(path.startsWith('/api/project-photos/')){
   return projectPhotos.handle(req,env.WARDROBE,user?.owner?await wardrobeAccount(user):null,bounded);
  }
- const home=path==='/'||path==='/index.html';
  if(!user){
-  if(home && read){
-   const naver=naverAuth.configured(env)?'<a class="naver" target="_top" href="/auth/signin">네이버로 계속</a>':'';
-   return html(loginPage.replace('<!-- NAVER_SIGNIN -->',naver),req.method);
+  if(path==='/studio' && read){
+   const requested=url.searchParams.get('view');
+   const returnTo='/studio?view='+(studioViews.has(requested)?requested:'today');
+   return new Response(null,{status:302,headers:{...privateHeaders,Location:'/signin-with-chatgpt?'+new URLSearchParams({return_to:returnTo})}});
   }
-  return error('로그인 후 이용해 주세요.',401);
+  if(!(read && homeTextiles.has(path) && Object.hasOwn(roomAssets,path)))return error('로그인 후 이용해 주세요.',401);
  }
- if(home && read){
-  const ownerPage=user.owner?page.replace('<html lang="ko"','<html data-personal-studio="hosted" lang="ko"')
+ if(path==='/studio' && read){
+  if(!user.owner){
+   const switchAccount=user.provider==='naver'?'/auth/signout':'/signout-with-chatgpt?return_to=%2F';
+   const notice='<div class="account-notice" role="alert">소유자 계정으로 열 수 있는 스튜디오예요. <a href="'+switchAccount+'" target="_top">계정 전환</a></div>';
+   return html(homePage.replace('<!-- ACCOUNT_STATUS -->',notice),req.method,403);
+  }
+  const ownerPage=page.replace('<html lang="ko"','<html data-personal-studio="hosted" lang="ko"')
    .replace('</head>','<link rel="stylesheet" href="/room/personal-studio.css"></head>')
-   .replace('<div class="nav-tools">','<div class="nav-tools"><span class="subtle">내 ChatGPT · v134</span>'):page;
+   .replace('<div class="nav-tools">','<div class="nav-tools"><span class="subtle">내 ChatGPT · v135</span>');
   const response=html(ownerPage,req.method);
   if(user.provider==='sites' && req.headers.get('cookie')?.includes('__Host-moodrobe-naver='))
    response.headers.append('Set-Cookie','__Host-moodrobe-naver=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0');
   return response;
  }
- if(!user.owner){
+ if(!user?.owner){
   if(path.startsWith('/room/personal/views/')||Object.hasOwn(designEditions,path)||Object.hasOwn(designPages,path))return error('소유자 전용 자료예요.',403);
   if(read && path==='/room/personal/generated-views.js')return new Response(req.method==='HEAD'?null:memberGeneratedViews,{headers:{...privateHeaders,'Content-Type':'text/javascript; charset=utf-8'}});
  }
