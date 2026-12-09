@@ -22,7 +22,12 @@ export async function serveWorkTools(req,bounded,execute,events){
  try{msg=await(await bounded(req,3*1024*1024+4096)).json();}catch{return reply({error:{code:-32700,message:'Invalid JSON or request too large'}},400);}
  if(msg?.jsonrpc!=='2.0'||typeof msg.method!=='string')return reply({error:{code:-32600,message:'Invalid request'}},400);
  if(msg.method.startsWith('notifications/')&&msg.id==null)return new Response(null,{status:202,headers});
- if(msg.method.startsWith('events/'))return reply(await events(msg.method,msg.params));
+ if(msg.method.startsWith('events/')){
+  const value=await events(msg.method,msg.params);
+  if(['events/list','events/subscribe','events/unsubscribe'].includes(msg.method))
+   console.info('Moodrobe Work event',msg.method,value.error?.code??'ok');
+  return reply(value);
+ }
  switch(msg.method){
   case 'server/discover':return reply({result:{resultType:'complete',supportedVersions:['2026-07-28'],capabilities}});
   case 'initialize':return reply({result:{protocolVersion:['2025-03-26','2025-06-18','2025-11-25','2026-07-28'].includes(msg.params?.protocolVersion)?msg.params.protocolVersion:'2026-07-28',capabilities,serverInfo:{name:'moodrobe',version:'1'}}});

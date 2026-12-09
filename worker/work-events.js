@@ -16,7 +16,7 @@ function allowedCallback(raw) {
   const url = new URL(raw);
   // Only first-party ChatGPT callback hosts. Never forward secrets or follow a redirect.
   if (url.protocol !== 'https:' || url.port || url.username || url.password || url.hash ||
-      !['chatgpt.com','api.openai.com','api.chatgpt.com','chat.openai.com'].includes(url.hostname)) throw Error('invalid_endpoint');
+      !['chatgpt.com','api.openai.com','api.chatgpt.com','chat.openai.com','hooks.chatgpt.com','webhooks.chatgpt.com','webhooks.openai.com','mcp-events.openai.com'].includes(url.hostname)) throw Error('invalid_endpoint');
   return url.href;
 }
 function decodeSecret(secret) {
@@ -48,7 +48,15 @@ export async function workEventMethod(method,params,bucket,owner) {
   if (!Object.values(names).includes(name) || Object.keys(params.arguments??{}).length || delivery?.mode !== 'webhook') return invalid;
   const path = key(owner,name);
   let url;
-  try {url = allowedCallback(delivery.url);} catch {return invalid;}
+  try {url = allowedCallback(delivery.url);} catch {
+    let host='invalid';
+    try {
+      const target=new URL(delivery.url).hostname;
+      if (/^[a-z][a-z.-]{1,90}\.(?:openai\.com|chatgpt\.com)$/.test(target)) host=target;
+    } catch {}
+    console.warn('Moodrobe callback host rejected',host);
+    return invalid;
+  }
   const old = await stored(bucket,path);
   if (method === 'events/unsubscribe') {
     if (old?.url === url) await bucket.delete(path);
@@ -65,7 +73,11 @@ export async function workEventMethod(method,params,bucket,owner) {
     const challenge = crypto.randomUUID();
     try {
       const response = await signedPost(sub,crypto.randomUUID(),{type:'verification',challenge});
-      if (!response.ok || (await response.json()).challenge !== challenge) throw Error();
+      if (!response.ok) {
+        console.warn('Moodrobe callback verification HTTP',response.status);
+        throw Error();
+      }
+      if ((await response.json()).challenge !== challenge) throw Error();
     } catch {return {error:{code:-32015,message:'Callback verification failed',data:{reason:'challenge_failed'}}};}
     sub.verified = Date.now();
   } else sub.verified = old.verified;
