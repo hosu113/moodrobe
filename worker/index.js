@@ -5,7 +5,7 @@ import * as pcJobs from './pc-jobs.js';
 import * as stylist from './stylist.js';
 const homePage = /* HOME_HTML */ "";
 const studioViews = new Set(['today','closet','candidates','me']);
-const homeCover = '/room/home/styling-table.webp';
+const homeCovers = new Set(['/room/home/styling-table.webp','/room/home/styling-table-full.webp']);
 const page = /* STUDIO_HTML */ "";
 const roomAssets = /* ROOM_ASSETS */ {};
 const designPages = /* DESIGN_PAGES */ {};
@@ -222,7 +222,7 @@ export default {async fetch(req,env,ctx){
    const returnTo='/studio?view='+(studioViews.has(requested)?requested:'today');
    return new Response(null,{status:302,headers:{...privateHeaders,Location:'/signin-with-chatgpt?'+new URLSearchParams({return_to:returnTo})}});
   }
-  if(!(read && path===homeCover && Object.hasOwn(roomAssets,path)))return error('로그인 후 이용해 주세요.',401);
+  if(!(read && homeCovers.has(path) && Object.hasOwn(roomAssets,path)))return error('로그인 후 이용해 주세요.',401);
  }
  if(path==='/studio' && read){
   if(!user.owner){
@@ -232,7 +232,7 @@ export default {async fetch(req,env,ctx){
   }
   const ownerPage=page.replace('<html lang="ko"','<html data-personal-studio="hosted" lang="ko"')
    .replace('</head>','<link rel="stylesheet" href="/room/personal-studio.css"></head>')
-   .replace('<div class="nav-tools">','<div class="nav-tools"><span class="subtle">내 ChatGPT · v136</span>');
+   .replace('<div class="nav-tools">','<div class="nav-tools"><span class="subtle">내 ChatGPT · v137</span>');
   const response=html(ownerPage,req.method);
   if(user.provider==='sites' && req.headers.get('cookie')?.includes('__Host-moodrobe-naver='))
    response.headers.append('Set-Cookie','__Host-moodrobe-naver=; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=0');
