@@ -1,3 +1,4 @@
+import {photoCategories,colorSwatches} from './garment-palette.js';
 import {localStudio,hostedStudio,requestAnalysis} from './generation.js';
 // Pick the garment family first, then adjust for the actual fabric and construction.
 // Ordering matters for names like "니트 가디건" and "데님 셔츠".
@@ -68,7 +69,7 @@ export function validTraits(value){
   return garmentStyles.includes(value?.style)&&['warmth','formality'].every(k=>Number.isInteger(value[k])&&value[k]>=1&&value[k]<=5);
 }
 
-export async function classifyPhoto(item){
+export async function classifyPhoto(item,{detectPhoto=false}={}){
   if(localStudio)return classifyGarment(item);
   const photo=await new Promise((resolve,reject)=>{
     const img=new Image();
@@ -83,9 +84,10 @@ export async function classifyPhoto(item){
     };
     img.onerror=reject;img.src=item.img;
   });
-  const res=await requestAnalysis('/api/garment',{method:'POST',headers:{'Content-Type':'application/json'},signal:AbortSignal.timeout(hostedStudio?2*60*60*1000:12000),body:JSON.stringify({photo,name:item.name,cat:item.cat,color:item.color})});
+  const res=await requestAnalysis('/api/garment',{method:'POST',headers:{'Content-Type':'application/json'},signal:AbortSignal.timeout(hostedStudio?2*60*60*1000:12000),body:JSON.stringify({photo,name:item.name||'',cat:item.cat,color:item.color,detectPhoto})});
   if(!res.ok)throw Error('classification');
   const value=await res.json();
   if(!validTraits(value))throw Error('classification');
-  return {style:value.style,warmth:value.warmth,formality:value.formality};
+  if(detectPhoto&&(!photoCategories.includes(value.cat)||!Object.hasOwn(colorSwatches,value.color)))throw Error('사진 분류를 확인해 주세요.');
+  return {style:value.style,warmth:value.warmth,formality:value.formality,...(detectPhoto?{cat:value.cat,color:value.color}:{})};
 }

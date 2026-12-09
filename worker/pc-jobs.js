@@ -1,4 +1,5 @@
 // The device credential belongs only to Moodrobe. ChatGPT sign-in stays on the owner's PC.
+import {validPhoto,validSchedule} from './stylist.js';
 const prefix='personal-pc/v1/';
 const ttl=2*60*60*1000, leaseTime=18*60*1000;
 const validId=/^\d{13}-[0-9a-f-]{36}$/;
@@ -75,7 +76,8 @@ async function finish(bucket,id,job,status,data,type){
 }
 function validText(kind,data,rules) {
  if(!data||typeof data!=='object')return false;
- if(kind==='garment')return styleNames.includes(data.style)&&[data.warmth,data.formality].every(n=>Number.isInteger(n)&&n>=1&&n<=5);
+ if(kind==='garment')return (!rules?.photo||validPhoto(data))&&styleNames.includes(data.style)&&[data.warmth,data.formality].every(n=>Number.isInteger(n)&&n>=1&&n<=5);
+ if(kind==='advice'&&rules?.chat)return validSchedule(data,rules);
  if(kind==='advice'){
   if(!Array.isArray(data.ids)||data.ids.length>6||!rules)return false;
   const cats=data.ids.map(id=>rules.find(r=>r.id===id)?.cat);
@@ -135,7 +137,7 @@ export async function handle(req,env,owner,bounded,completeImage){
   }else{
    if(type!=='application/json')return error('분석 형식을 확인해 주세요.',415);
    const data=await(await bounded(req,32768)).json();
-   const rules=kind==='advice'?await bucket.get(key('rules',id)):null;
+   const rules=kind==='advice'||kind==='garment'?await bucket.get(key('rules',id)):null;
    if(!validText(kind,data,rules?await new Response(rules.body).json():null))return error('분석값을 확인해 주세요.',422);
    await finish(bucket,id,job,'ready',JSON.stringify(data),type);
   }
