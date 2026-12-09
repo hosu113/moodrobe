@@ -38,3 +38,6 @@
 .work-chat-tray p { font-size: .9rem; line-height: 1.5; overflow-wrap: anywhere; margin: .4rem 0 .8rem; }
 .work-chat-tray .actions { display: flex; gap: .5rem; }
 .work-chat-tray a { text-decoration: none; }
+.work-chat-tray details { margin-top: .65rem; font-size: .875rem; }
+.work-chat-tray summary { cursor: pointer; }
+.work-chat-tray input { margin-top: .4rem; width: 100%; font: inherit; }

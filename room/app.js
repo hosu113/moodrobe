@@ -1268,7 +1268,7 @@ function addForm(id){
  const primaryText=i?'변경 저장':canUsePaidAI?'저장하고 AI 피팅':'옷장에 저장';
  dialog('item',i?'옷 수정':'옷 추가',form,(i||!canUsePaidAI?footerClose():saveOnly)+'<button type="submit" form="item-form" class="btn primary">'+primaryText+'</button>');syncHoodField($('#item-form'));renderDraft();
  const note=document.createElement('p');note.className='subtle';
- note.textContent=i||!canUsePaidAI?'스타일·보온·격식 자동 분류':personalStudio?'연결된 PC의 ChatGPT가 옷을 분석하고 피팅 사진을 만들어요.':'옷장 저장 무료 · AI 피팅 시 모델·옷 사진을 OpenAI에 전송하고 생성·무늬 검사에 크레딧 사용';
+ note.textContent=i||!canUsePaidAI?'스타일·보온·격식 자동 분류':personalStudio?'ChatGPT에서 옷을 분석하고 피팅 사진을 만들어요.':'옷장 저장 무료 · AI 피팅 시 모델·옷 사진을 OpenAI에 전송하고 생성·무늬 검사에 크레딧 사용';
  $('#draft-photos').after(note);
  if(!i&&canUsePaidAI)note.insertAdjacentHTML('afterend',speedOption());
 }
