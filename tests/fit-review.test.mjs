@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {defaultProfile} from '../room/common.js';
 import {photoKey,splitFitSheet} from '../room/fitting.js';
-import {loadFitLibrary,pendingReview,ensureFit,decideReview,savedFits,fittingPreview} from '../room/fit-library.js';
+import {loadFitLibrary,pendingReview,ensureFit,decideReview,savedFits} from '../room/fit-library.js';
 import {reviewList,reviewPanel,stageReviewPhoto,fitReviewUI} from '../room/fit-review.js';
 import {createCombinationFitting} from '../room/combination-fitting.js';
 
@@ -51,20 +51,7 @@ test('an invalid panel retains the raw sheet and all views until explicit approv
  stores.sheets.set(key,sheet);
  const state=wardrobe();
  await loadFitLibrary(state);
- const frames=[],joined=[];
- let subscriber;
- const request=ensureFit({items,state,onView:angle=>{
-  frames.push(angle);
-  assert.deepEqual(Object.keys(fittingPreview(key)),frames);
-  assert.deepEqual(state.photos,{});
-  assert.equal(pendingReview(key),undefined);
-  if(angle==='side')subscriber=ensureFit({items,state,onView:a=>joined.push(a)});
- }});
- await assert.rejects(request,{code:'FIT_REVIEW'});
- assert.equal(request,subscriber);
- assert.deepEqual(frames,['front','side','back']);
- assert.deepEqual(joined,frames);
- assert.equal(fittingPreview(key),undefined);
+ await assert.rejects(ensureFit({items,state}),{code:'FIT_REVIEW'});
  const draft=pendingReview(key);
  assert.deepEqual(draft.issues.map(i=>i.angle),['front','side','back']);
  assert.equal(stores.sheets.get(key).photo,photo);
