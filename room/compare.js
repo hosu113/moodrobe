@@ -66,7 +66,7 @@ export function createComparison({state,items,candidateById,stockItems,worn,dial
   if(showModels)body+='<div class="compare-angles">'+Object.entries(viewNames).filter(([a])=>supported.includes(a)).map(([a,label])=>'<button data-action="compare-angle" data-value="'+a+'" aria-pressed="'+(a===s.angle)+'">'+label+'</button>').join('')+'</div>';
   body+='<details class="compare-fixed"><summary>두 착장에 고정한 옷</summary><p>'+esc(fixed.map(i=>i.name).join(' · '))+'</p><div>'+categories.filter(k=>k!==c.cat&&all.some(i=>i.cat===k)).map(fixedPicker).join('')+'</div></details>';
   const needed=Number(!complete(left))+Number(!complete(right));
-  if(needed)body+='<div class="compare-fit"><p>모델과 옷 사진을 OpenAI로 보내요. 새 착장 '+needed+'건을 생성하면 사이트의 API 크레딧을 사용해요.</p><button type="button" data-action="compare-fit" class="btn primary" '+(busy?'disabled':'')+'>'+(busy?'착장 생성 중…':'AI 착장 '+needed+'건 만들기')+'</button></div>';
+  if(needed)body+='<p>저장된 착장 사진이 없는 조합이에요.</p>';
   if(s.error)body+='<p class="error" role="alert">'+esc(s.error)+'</p>';
   if(c.decision)body+='<p class="muted">저장한 선택 · '+esc(c.decision)+'</p>';
   const footer='<button class="btn" data-action="compare-decision" data-value="기존 옷 입기">기존 옷 입기</button><button class="btn" data-action="compare-decision" data-value="후보 보관">후보 보관</button><button class="btn primary" data-action="purchased">구매했어요</button>';
