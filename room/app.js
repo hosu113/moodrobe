@@ -559,12 +559,7 @@ function availableAngles(){
  return orderedViews.filter(a=>!innerPreview&&existing[a]||previewPlan(a));
 }
 function fittingStatus(busy,error,withReference=false){
- const title=busy?'AI가 착장 사진을 만들고 있어요':error?'착장 사진을 만들지 못했어요':'이 옷으로 AI 피팅';
- const note=busy?'선택한 옷을 입은 모델의 앞·옆·뒤 모습을 준비하고 있어요.':error||'처음 만드는 조합은 API 크레딧을 사용해요. 완성된 앞·옆·뒤 사진은 이 브라우저에 자동 저장돼요.';
- const action=error?'AI 피팅 다시 시도':'AI 피팅 만들기';
- const button=busy?'':mk('generate',action,action,'btn primary');
- const registration=busy?'':mk('photo-dialog','전신 착장 사진 등록','사진 등록','btn');
- return '<div class="'+(withReference?'fit-callout':'stage-empty fit-status')+'"><div role="status">'+(busy?'<span class="fit-spinner" aria-hidden="true"></span>':'')+'<h2>'+esc(title)+'</h2><p>'+esc(note)+'</p></div><div class="actions">'+button+registration+'</div></div>';
+ return '<div class="'+(withReference?'fit-callout':'stage-empty fit-status')+'"><p>저장된 착장 사진이 없어요.</p>'+mk('photo-dialog','전신 착장 사진 등록','사진 등록','btn')+'</div>';
 }
 function modelStage(){
  const list=worn(),available=availableAngles();
@@ -595,10 +590,7 @@ function modelStage(){
    const toggle=innerPreview?'겉옷 입혀 보기':'안쪽 상의 보기';
    visual+='<div class="studio-layer-toggle">'+mk('layer-view',toggle,toggle,'btn')+'</div>';
   }
-  if(needsFit){
-   const status=busy?'나머지 방향의 착장 사진을 만들고 있어요.':fitError||'없는 방향은 AI 피팅으로 채울 수 있어요. API 크레딧을 사용합니다.';
-   visual+='<div class="fit-callout"><p role="status">'+esc(status)+'</p>'+(busy?'':mk('generate','나머지 방향 생성','나머지 방향 생성','btn'))+'</div>';
-  }else if(personal&&orderedViews.some(a=>!available.includes(a)&&!personalReference(p,a,state))){
+  if(!needsFit&&personal&&orderedViews.some(a=>!available.includes(a)&&!personalReference(p,a,state))){
    visual+='<div class="studio-camera-link">'+mk('model-directions','모델 방향 사진 추가','옆·뒤 사진 추가','btn')+'</div>';
   }
  }else if(needsFit){
@@ -848,9 +840,9 @@ function addForm(id){
   dialog('item',i?'구매 후보 수정':'구매 후보 추가',simple,footerClose()+'<button type="submit" form="item-form" class="btn primary">구매 후보에 저장</button>');
   renderDraft();return;
  }
- dialog('item',i?'옷 수정':'옷 추가',form,(i?footerClose():'<button type="submit" form="item-form" name="save-only" class="btn">옷장에만 저장</button>')+'<button type="submit" form="item-form" class="btn primary">'+(i?'변경 저장':'저장하고 AI 피팅')+'</button>');renderDraft();
+ dialog('item',i?'옷 수정':'옷 추가',form,footerClose()+'<button type="submit" form="item-form" name="save-only" class="btn primary">'+(i?'변경 저장':'옷장에 저장')+'</button>');renderDraft();
  const note=document.createElement('p');note.className='subtle';
- note.textContent=i?'옷 이름과 종류로 스타일·보온·격식을 자동 분류해요.':'옷장에만 저장하면 무료예요. AI 피팅은 모델과 옷 사진을 OpenAI로 보내고, 새 착장을 만들 때 API 크레딧을 사용해요.';
+ note.textContent='옷 이름과 종류로 스타일·보온·격식을 자동 분류해요.';
  $('#draft-photos').after(note);
 }
 function renderDraft(){const box=$('#draft-photos');if(!box)return;box.innerHTML=draftPics.map(p=>'<div class="uploadpic"><img src="'+esc(p.src)+'" alt="'+esc(p.role)+'">'+mk('drop-photo','사진 제거','×','rm','data-id="'+esc(p.id)+'"')+mk('cover-photo','대표 지정',p.id===draftCover?'● 대표':'대표 지정','','data-id="'+esc(p.id)+'"')+'<select data-photo-role="'+esc(p.id)+'" aria-label="사진 구분">'+opt(['정면','옆면','뒷면','디테일','착용컷'],p.role)+'</select></div>').join('');}
@@ -1021,7 +1013,7 @@ async function act(b){
  case 'try-combo':return comboFitting.open(fittingLooks[Number(value)],comboGender,b.dataset.generate==='true');
  case 'combo-edit':return combosDialog(comboBasis,true);
  case 'combo-fit-angle':return comboFitting.setAngle(value);
- case 'combo-fit-ai':return comboFitting.generate();
+
  case 'style-examples':exampleCategory=exampleCategory===value?'':value;return updateCombos();
  case 'register-owned':go('closet');return addForm();
  case 'day-plan':return planDialog();
@@ -1234,8 +1226,7 @@ document.addEventListener('submit',async e=>{
    persist();filter='전체';search='';go('candidates');notify('구매 후보에 저장했어요.');return;
   }
   const n=state.userItems.findIndex(x=>x.id===i.id);if(n<0)state.userItems.unshift(i);else state.userItems[n]=i;delete state.edits[i.id];persist();filter='전체';search='';
-  if(!previous&&e.submitter?.name!=='save-only'){await wearItem(i,true);}
-  else{closeDialog();go('closet');notify('옷장에 저장했어요.');}
+  closeDialog();go('closet');notify('옷장에 저장했어요.');
 
   return;
  }
