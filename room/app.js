@@ -550,12 +550,7 @@ function availableAngles(){
  return orderedViews.filter(a=>!innerPreview&&existing[a]||previewPlan(a));
 }
 function fittingStatus(busy,error,withReference=false){
- const title=busy?'AI가 착장 사진을 만들고 있어요':error?'착장 사진을 만들지 못했어요':'이 옷으로 AI 피팅';
- const note=busy?'선택한 옷을 입은 모델의 앞·옆·뒤 모습을 준비하고 있어요.':error||'처음 만드는 조합은 API 크레딧을 사용해요. 완성된 앞·옆·뒤 사진은 이 브라우저에 자동 저장돼요.';
- const action=error?'AI 피팅 다시 시도':'AI 피팅 만들기';
- const button=busy?'':mk('generate',action,action,'btn primary');
- const registration=busy?'':mk('photo-dialog','전신 착장 사진 등록','사진 등록','btn');
- return '<div class="'+(withReference?'fit-callout':'stage-empty fit-status')+'"><div role="status">'+(busy?'<span class="fit-spinner" aria-hidden="true"></span>':'')+'<h2>'+esc(title)+'</h2><p>'+esc(note)+'</p></div><div class="actions">'+button+registration+'</div></div>';
+ return '<div class="'+(withReference?'fit-callout':'stage-empty fit-status')+'"><p>저장된 착장 사진이 없어요.</p>'+mk('photo-dialog','전신 착장 사진 등록','사진 등록','btn')+'</div>';
 }
 function modelStage(){
  const list=worn(),available=availableAngles();
@@ -585,17 +580,12 @@ function modelStage(){
    const toggle=innerPreview?'겉옷 입혀 보기':'안쪽 상의 보기';
    visual+='<div class="studio-layer-toggle">'+mk('layer-view',toggle,toggle,'btn')+'</div>';
   }
-  if(img&&photoOrigin(pictures,angle,savedSnapshot?.photos,state.photos[key])==='legacy'&&!day().archiveKey&&!savedSnapshot?.archiveKey){
-   const status=busy?'기본 포즈로 다시 생성하고 있어요.':fitError||'기존 착장의 포즈를 바꾸면 API 크레딧을 사용해요.';
-   visual+='<div class="fit-callout" data-old-pose hidden><p role="status">'+esc(status)+'</p>'+(busy?'':mk('repose','기본 포즈로 다시 생성','기본 포즈로 다시 생성','btn'))+'</div>';
-  }
+
   if(!uploaded&&personal&&list.length&&!savedSnapshot&&!day().archiveKey&&!completeFit(exact)){
    visual+=fittingStatus(busy,fitError,true);
   }else if(personal&&orderedViews.some(a=>!available.includes(a)&&!personalReference(p,a,state))){
    visual+='<div class="studio-camera-link">'+mk('model-directions','모델 방향 사진 추가','옆·뒤 사진 추가','btn')+'</div>';
   }else if(custom&&available.length<orderedViews.length){
-   const status=busy?'나머지 방향의 착장 사진을 만들고 있어요.':fitError||'없는 방향은 AI 피팅으로 채울 수 있어요. API 크레딧을 사용합니다.';
-   visual+='<div class="fit-callout"><p role="status">'+esc(status)+'</p>'+(busy?'':mk('generate','나머지 방향 생성','나머지 방향 생성','btn'))+'</div>';
   }
  }else if(list.length&&(custom||busy||fitError)){
   visual+=fittingStatus(busy,fitError,false);
@@ -606,7 +596,7 @@ function modelStage(){
   const missing=orderedViews.filter(a=>!available.includes(a)).map(a=>viewNames[a]).join('·');
   const info=missing?missing+'모습은 해당 방향의 상품 사진이나 전신 착장 사진이 필요해요.':'';
   const controls=(canOpen?mk('layer-view',innerPreview?'겉옷 입혀 보기':'안쪽 상의 보기',innerPreview?'겉옷 입혀 보기':'안쪽 상의 보기','btn'):'')+
-   mk('generate','AI 착장 사진 만들기','AI 착장 사진','btn')+mk('photo-dialog','전신 착장 사진 등록','사진 등록','btn');
+   mk('photo-dialog','전신 착장 사진 등록','사진 등록','btn');
   visual+='<div class="fit-callout"><h2>'+(innerPreview?'안쪽 상의 미리보기':'상품 사진 미리보기')+'</h2><p data-preview-message role="status">'+esc(info)+'</p><div class="actions">'+controls+'</div></div>';
  }else visual='<div class="stage-empty"><h2>옷장에서 입어볼 옷을 선택하세요.</h2></div>';
  return '<section class="stage" aria-label="착장 사진"><div class="model-space">'+visual+'</div><div class="view-switch" role="group" aria-label="착장 사진 방향">'+mk('turn','이전 방향',icon('undo'),'turn','data-value="-1" '+(available.length<2?'disabled':''))+orderedViews.map(a=>mk('angle',viewNames[a]+'모습',viewNames[a],a===angle?'selected':'','data-value="'+a+'" aria-pressed="'+(a===angle)+'" '+(!available.includes(a)?'disabled':''))).join('')+mk('turn','다음 방향',icon('redo'),'turn','data-value="1" '+(available.length<2?'disabled':''))+'</div></section>';
@@ -827,7 +817,7 @@ function detail(id,index=0){
  dialog('detail',i.name,gallery+photoLinks+(i.credit?'<p class="credit">'+esc(i.credit)+'</p>':'')+meta+link+slider('보온','warmth',i.warmth||2,1,5,'','item')+slider('격식','formality',i.formality||2,1,5,'','item')+(state.userItems.some(x=>x.id===id)?mk('edit','아이템 수정','아이템 수정','btn'):''),
   mk('ask-remove','옷 삭제',icon('trash')+'삭제','btn')+
   mk('wear-item','이 옷으로 코디',icon('lock')+'이 옷으로 코디',stockItems.has(i.id)?'btn primary':'btn')+
-  (stockItems.has(i.id)?'':mk('fit-item','이 옷으로 AI 피팅','이 옷으로 AI 피팅','btn primary','title="저장된 착장이 있으면 불러오고, 처음 만드는 착장은 API 크레딧을 사용해요."')));
+  (stockItems.has(i.id)?'':mk('fit-item','저장된 착장 보기','저장된 착장 보기','btn primary','title="저장된 착장 사진을 확인해요."')));
 }
 function addForm(id){
  const candidate=page==='candidates';
@@ -843,9 +833,9 @@ function addForm(id){
   dialog('item',i?'구매 후보 수정':'구매 후보 추가',simple,footerClose()+'<button type="submit" form="item-form" class="btn primary">구매 후보에 저장</button>');
   renderDraft();return;
  }
- dialog('item',i?'옷 수정':'옷 추가',form,(i?footerClose():'<button type="submit" form="item-form" name="save-only" class="btn">옷장에만 저장</button>')+'<button type="submit" form="item-form" class="btn primary">'+(i?'변경 저장':'저장하고 AI 피팅')+'</button>');renderDraft();
+ dialog('item',i?'옷 수정':'옷 추가',form,footerClose()+'<button type="submit" form="item-form" name="save-only" class="btn primary">'+(i?'변경 저장':'옷장에 저장')+'</button>');renderDraft();
  const note=document.createElement('p');note.className='subtle';
- note.textContent=i?'옷 이름과 종류로 스타일·보온·격식을 자동 분류해요.':'옷장에만 저장하면 무료예요. AI 피팅은 모델과 옷 사진을 OpenAI로 보내고, 새 착장을 만들 때 API 크레딧을 사용해요.';
+ note.textContent='옷 이름과 종류로 스타일·보온·격식을 자동 분류해요.';
  $('#draft-photos').after(note);
 }
 function renderDraft(){const box=$('#draft-photos');if(!box)return;box.innerHTML=draftPics.map(p=>'<div class="uploadpic"><img src="'+esc(p.src)+'" alt="'+esc(p.role)+'">'+mk('drop-photo','사진 제거','×','rm','data-id="'+esc(p.id)+'"')+mk('cover-photo','대표 지정',p.id===draftCover?'● 대표':'대표 지정','','data-id="'+esc(p.id)+'"')+'<select data-photo-role="'+esc(p.id)+'" aria-label="사진 구분">'+opt(['정면','옆면','뒷면','디테일','착용컷'],p.role)+'</select></div>').join('');}
@@ -1010,7 +1000,7 @@ async function act(b){
  case 'try-combo':return comboFitting.open(fittingLooks[Number(value)],comboGender,b.dataset.generate==='true');
  case 'combo-edit':return combosDialog(comboBasis,true);
  case 'combo-fit-angle':return comboFitting.setAngle(value);
- case 'combo-fit-ai':return comboFitting.generate();
+
  case 'style-examples':exampleCategory=exampleCategory===value?'':value;return updateCombos();
  case 'register-owned':go('closet');return addForm();
  case 'day-plan':return planDialog();
@@ -1048,7 +1038,7 @@ async function act(b){
  case 'remove-candidate':state.candidates=state.candidates.filter(i=>i.id!==detailId);repairIds();if(day().automatic)suggest();persist();closeDialog();render();return;
  case 'remove-item':return removeItem();
  case 'wear-item':{const i=itemById(detailId);if(!i)return;return wearItem(i);}
- case 'fit-item':{const i=itemById(detailId);if(i)return wearItem(i,true);return;}
+ case 'fit-item':{const i=itemById(detailId);if(i)return wearItem(i,false);return;}
  case 'profile-set':return setProfile(field,value);
  case 'restore-model':{
   prepareChange();
@@ -1219,8 +1209,7 @@ document.addEventListener('submit',async e=>{
    persist();filter='전체';search='';go('candidates');notify('구매 후보에 저장했어요.');return;
   }
   const n=state.userItems.findIndex(x=>x.id===i.id);if(n<0)state.userItems.unshift(i);else state.userItems[n]=i;delete state.edits[i.id];persist();filter='전체';search='';
-  if(!previous&&e.submitter?.name!=='save-only'){await wearItem(i,true);}
-  else{closeDialog();go('closet');notify('옷장에 저장했어요.');}
+  closeDialog();go('closet');notify('옷장에 저장했어요.');
 
   return;
  }
