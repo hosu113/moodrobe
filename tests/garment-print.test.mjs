@@ -4,7 +4,7 @@ import worker from '../worker/index.js';
 import {printReferences} from '../room/garment-print.js';
 
 const image='data:image/jpeg;base64,YQ==';
-const owner={MOODROBE_OWNER_EMAIL:'owner@example.test',OPENAI_API_KEY:'test-only'};
+const owner={MOODROBE_OWNER_EMAIL:'owner@example.test'};
 function review(payload,email='owner@example.test'){
  const request=new Request('https://studio.test/api/fit-print',{method:'POST',headers:{
   origin:'https://studio.test','oai-authenticated-user-id':'user','oai-authenticated-user-email':email
@@ -17,7 +17,7 @@ test('only uploaded upper garments supply a print reference and a separate produ
   {...garment,id:'coat',cat:'아우터',photos:[{role:'정면',src:image},{role:'디테일',src:'/room/detail.webp'}]}];
  assert.deepEqual(printReferences(items,{userItems:[garment]}),[{slot:'상의',src:image,detail:undefined},{slot:'아우터',src:image,detail:'/room/detail.webp'}]);
 });
-test('hosted photo review uses manual inspection and makes no paid API call',async t=>{
+test('hosted photo review uses manual inspection and makes no external request',async t=>{
  const call=t.mock.method(globalThis,'fetch',()=>{throw Error('unexpected paid call')});
  const payload={worn:image,garments:[{slot:'상의',front:image,detail:image}]};
  assert.equal((await review(payload)).status,409);

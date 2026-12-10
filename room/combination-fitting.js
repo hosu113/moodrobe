@@ -1,7 +1,7 @@
 import {createImageProgress} from './image-progress.js';
 import {loadProductPhoto} from './schedule-chat.js';
 import {isPlannerProduct,thumbnail} from './musinsa.js';
-import {generationTimeout,generationCost,personalStudio} from './generation.js';
+import {generationTimeout,generationCost} from './generation.js';
 import {personalReference,portraitImage} from './portrait.js';
 import {escapeHTML as esc, hairChoices, normalizeSrc, viewNames} from './common.js';
 import {getViews, photoKey, stockModel, personalModel, fittedStudio} from './fitting.js';
@@ -37,11 +37,7 @@ export function createCombinationFitting({state, dialog, showResult, showPreview
 
   function actionFor(items, gender, previewOnly=false) {
     const profile = profileFor(gender);
-    if(previewOnly){
-      const key=photoKey(items,profile);
-      const requiresCredits=!personalStudio&&!pendingPreviews.has(key)&&!pendingReview(key)&&!completeFit(state.photos[key])&&items.some(addedGarment);
-      return {label:requiresCredits?'AI 피팅 미리보기 · '+generationCost:'AI 피팅 미리보기'};
-    }
+    if(previewOnly)return {label:'AI 피팅 미리보기'};
     if (generating.has(photoKey(items, profile))) return {label:'생성 중인 착장 보기'};
     if(pendingReview(photoKey(items,profile)))return {label:'피팅 사진 확인'};
     const photos=wornPhotos(items, profile);
@@ -158,7 +154,7 @@ export function createCombinationFitting({state, dialog, showResult, showPreview
 
     dialog('combo-fitting', recommendation?'추천 상품 입어보기':'조합 입어보기', summary+photo+tabs+progress+
       (error?'<p role="alert" class="error">'+esc(error)+'</p>':'')+
-      products+(summary?'':'<p class="combo-fit-names">'+esc(names)+'</p>')+(!personalStudio&&!busy&&needsFit&&items.some(i=>addedGarment(i)&&['상의','아우터'].includes(i.cat))?'<p>무늬 검사에도 크레딧 사용</p>':'')+generateButton,
+      products+(summary?'':'<p class="combo-fit-names">'+esc(names)+'</p>')+generateButton,
       recommendation?'<button type="button" class="btn" data-action="close">추천 목록으로</button>':'<button type="button" class="btn" data-action="combo-edit">조합 다시 고르기</button><button type="button" class="btn primary" data-action="close">닫기</button>');
   }
 

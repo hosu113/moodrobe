@@ -88,7 +88,7 @@ test('only a registered garment with missing outfit photos offers paid generatio
  const dialog=(_id,_title,body)=>{html=body;};
  const stock=createCombinationFitting({state:session,addedGarment:()=>false,dialog});
  stock.open(pieces,profile.gender,true);
- assert.doesNotMatch(html,/combo-fit-ai|크레딧 사용/);
+ assert.doesNotMatch(html,/combo-fit-ai/);
  const uploaded=createCombinationFitting({state:session,addedGarment:i=>i.id===shirt.id,dialog});
  const photo='/room/models/male-default.webp';
  session.photos[key]={front:photo,back:photo};
@@ -96,7 +96,7 @@ test('only a registered garment with missing outfit photos offers paid generatio
  assert.match(html,/combo-fit-ai/);
  session.photos[key].side=photo;
  uploaded.open(pieces,profile.gender,true);
- assert.doesNotMatch(html,/combo-fit-ai|크레딧 사용/);
+ assert.doesNotMatch(html,/combo-fit-ai/);
 });
 
 test('the authenticated fitting route forwards the model, pose and garment bytes in order',async t=>{
@@ -221,7 +221,7 @@ test('the actual personal fitting request transmits the selected full body views
  delete session.models[1].views;
  await requestFitSheet([cap],session);
  assert.deepEqual(source[1],['wearer plate',model.img,...cap.photos.map(p=>p.src)]);
- assert.equal(upstream.mock.calls.filter(c=>c.arguments[0]==='https://api.openai.com/v1/images/edits').length,0);
+ assert.ok(upstream.mock.calls.every(call=>['/room/personal/views/reference.bin','/api/try-on'].includes(call.arguments[0])));
 });
 
 test('archives stay with their model revision and completed wearer edits are not composited twice',async()=>{

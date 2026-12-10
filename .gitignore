@@ -1,5 +1,9 @@
 /dist/
 /node_modules/
+.env
+.env.*
+.dev.vars
+.dev.vars.*
 
 # Owner-only fitting references
 /room/personal/views/

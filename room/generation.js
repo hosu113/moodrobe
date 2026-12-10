@@ -1,7 +1,7 @@
 export const personalStudio = typeof document!=='undefined' && document.documentElement?.hasAttribute('data-personal-studio');
 export const hostedStudio = personalStudio && document.documentElement.getAttribute('data-personal-studio')==='hosted';
 export const localStudio = personalStudio && !hostedStudio;
-export const generationCost = personalStudio?'내 ChatGPT 사용':'크레딧 사용';
+export const generationCost = '내 ChatGPT 사용';
 export const generationTimeout = personalStudio?24*60*60*1000:240000;
 
 function wait(ms,signal) {

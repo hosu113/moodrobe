@@ -25,13 +25,13 @@ async function loadSession() {
 }
 const {scope,provider,wardrobeId} = await loadSession();
 export const wardrobeAccount=scope==='preview'?null:wardrobeId;
-export const canUsePaidAI = scope === 'owner';
+export const canUseOwnerAI = scope === 'owner';
 export const signOutPath = provider === 'naver'
   ? '/auth/signout' : '/signout-with-chatgpt?return_to=%2F';
 
 // The private site's existing wardrobe belongs to the owner on this browser.
 export function accountKey(name) {
-  return canUsePaidAI ? name : name + ':' + scope;
+  return canUseOwnerAI ? name : name + ':' + scope;
 }
 
 if (scope !== 'preview' && typeof window !== 'undefined') {

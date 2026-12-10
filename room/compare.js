@@ -1,6 +1,6 @@
 import {createImageProgress} from './image-progress.js';
-import {generationTimeout,personalStudio} from './generation.js';
-import {canUsePaidAI} from './account.js';
+import {generationTimeout} from './generation.js';
+import {canUseOwnerAI} from './account.js';
 import {portraitImage} from './portrait.js';
 import {categories,escapeHTML as esc,normalizeSrc,viewNames} from './common.js';
 import {photoKey,getViews,stockModel,fittedStudio} from './fitting.js';
@@ -78,14 +78,14 @@ export function createComparison({state,review,items,candidateById,stockItems,wo
   const waiting=[p.leftKey,p.rightKey].find(key=>pendingReview(key));
   if(busy)body+=generating.get(p.rightKey).markup;
   else if(waiting)body+='<button class="btn primary" data-action="review-open" data-id="'+esc(waiting)+'">피팅 사진 확인</button>';
-  else if(canUsePaidAI&&needed)body+='<div class="compare-fit"><p>'+(personalStudio?'내 ChatGPT로 착장 사진을 만들어요.':'모델·옷 사진을 OpenAI에 전송 · 생성·무늬 검사에 크레딧 사용')+'</p><button type="button" data-action="compare-fit" class="btn primary">AI 착장 '+needed+'건 만들기</button></div>';
+  else if(canUseOwnerAI&&needed)body+='<div class="compare-fit"><p>내 ChatGPT로 착장 사진을 만들어요.</p><button type="button" data-action="compare-fit" class="btn primary">AI 착장 '+needed+'건 만들기</button></div>';
   if(s.error)body+='<p class="error" role="alert">'+esc(s.error)+'</p>';
   if(c.decision)body+='<p class="muted">저장한 선택 · '+esc(c.decision)+'</p>';
   const footer='<button class="btn" data-action="compare-decision" data-value="기존 옷 입기">기존 옷 입기</button><button class="btn" data-action="compare-decision" data-value="후보 보관">후보 보관</button><button class="btn primary" data-action="purchased">구매했어요</button>';
   dialog('compare','내 옷과 비교',body,footer);
  }
  async function fit(){
-  if(!canUsePaidAI)return;
+  if(!canUseOwnerAI)return;
   const p=pair();if(!p||generating.has(p.rightKey))return;
   const s=session,focus=s.candidate.id,referenceId=s.base;
   const progress=createImageProgress();

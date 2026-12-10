@@ -5,7 +5,7 @@ import worker from '../worker/index.js';
 
 const origin='https://studio.test';
 const ownerEmail='owner@example.test';
-const env={MOODROBE_OWNER_EMAIL:ownerEmail,OPENAI_API_KEY:'test-only'};
+const env={MOODROBE_OWNER_EMAIL:ownerEmail};
 const native=(id,email)=>({'oai-authenticated-user-id':id,'oai-authenticated-user-email':email});
 const member=native('member','member@example.test');
 const owner=native('original',ownerEmail);

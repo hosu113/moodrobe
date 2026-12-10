@@ -300,7 +300,7 @@ export default {async fetch(req,env,ctx){
  if(!['/api/try-on','/api/fit-print','/api/fit-outfit','/api/advice','/api/garment','/api/model-portrait'].includes(path))return error('페이지를 찾을 수 없어요.',404);
  if(req.method!=='POST')return error('POST 요청을 사용해 주세요.',405);
  if(req.headers.get('origin')!==url.origin)return error('사이트에서 요청해 주세요.',403);
- if(!user.owner)return error('유료 AI는 사이트 소유자만 사용할 수 있어요.',403);
+ if(!user.owner)return error('AI 기능은 사이트 소유자만 사용할 수 있어요.',403);
  const prepare=path==='/api/try-on'?tryOn:path==='/api/model-portrait'?modelPortrait:null;
  if(req.headers.get('X-Moodrobe-Workspace')==='personal-pc'){
   if(!env.MOODROBE_DEVICE_SHA256||!env.WARDROBE)return error('개인 PC 연결을 확인해 주세요.',503);
